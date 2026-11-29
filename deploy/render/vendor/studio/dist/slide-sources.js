@@ -45,8 +45,18 @@
     return primaryReference ? [primaryReference, ...supportingReferences] : [];
   }
 
+  function sameDraft(a,b) {
+    if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+    return a.every((row,i)=>{
+      const other=b[i];
+      if(row.proof&&other.proof)return row.proof===other.proof;
+      const fields=s=>[s.evidenceId,s.title,s.summary||s.evidence,s.notes,s.comparison,referencesFor(s).map(r=>[documentKey(r),r.page,r.citationUrl])];
+      return JSON.stringify(fields(row))===JSON.stringify(fields(other));
+    });
+  }
+
   function describe(rows, options = {}) {
-    const documents = new Set(), allPages = new Set(), primaryDocuments = new Set(), primaryPages = new Set();
+    const documents = new Set(), allPages = new Set(), primaryDocuments = new Set(), primaryPages = new Map();
     const cover = options.template === 'custom' && options.templateCover;
     const closing = options.template === 'custom' && options.templateClosing;
     let citationCount = 0;
@@ -56,7 +66,11 @@
       for (const ref of references) {
         const document = documentKey(ref), page = JSON.stringify([document,ref.page]);
         documents.add(document); allPages.add(page);
-        if (ref === primaryReference) {primaryDocuments.add(document); primaryPages.add(page);}
+        if (ref === primaryReference) {
+          primaryDocuments.add(document);
+          if(!primaryPages.has(page))primaryPages.set(page,{reference:ref,slides:[]});
+          primaryPages.get(page).slides.push(index+1+Number(!!cover));
+        }
       }
       citationCount += references.length;
       return {slide:index + 1 + Number(!!cover), title:row.title, primaryReference, supportingReferences, references};
@@ -64,8 +78,16 @@
     const counts = {outputSlides:rows.length + Number(!!cover) + Number(!!closing),
       sourcePresentations:documents.size, uniqueOriginalPages:allPages.size, citationCount};
     const primaryCounts = {sourcePresentations:primaryDocuments.size, uniqueOriginalPages:primaryPages.size};
-    return {slides, counts, primaryCounts};
+    return {slides, counts, primaryCounts, repeatedPrimaryPages:[...primaryPages.values()].filter(item=>item.slides.length>1)};
   }
 
-  window.SlideSources = {describe, rolesFor, referencesFor, documentKey};
+  function requireDistinctPages(rows) {
+    const {repeatedPrimaryPages}=describe(rows);
+    if(repeatedPrimaryPages.length){
+      const positions=repeatedPrimaryPages.flatMap(group=>group.slides.slice(1)).sort((a,b)=>a-b);
+      throw Error('The original page is reused on slide '+positions.join(', ')+'. To create a new version, ask the live agent to replace repeated source pages or generate a fresh draft. The saved version is still available.');
+    }
+  }
+
+  window.SlideSources = {describe, rolesFor, referencesFor, documentKey, sameDraft, requireDistinctPages};
 })();

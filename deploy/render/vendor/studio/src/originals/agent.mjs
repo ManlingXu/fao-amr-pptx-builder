@@ -51,6 +51,16 @@ function suggest(lib,rows){
   }
   return [...bySource.values()];
 }
+// Canonical evidence IDs identify a particular original file and page together.
+function repeatedPositions(rows){
+  const seen=new Set(), repeated=[];
+  rows.forEach((row,index)=>{
+    if(seen.has(row.evidenceId))repeated.push(index);
+    seen.add(row.evidenceId);
+  });
+  return repeated;
+}
+const contentField=field=>!['slide title','search label','catalogue publication date','catalogue edition'].includes(field);
 function filename(topic){return (clean(topic,75).replace(/[^\p{L}\p{N} -]/gu,'').trim()||'AMR briefing')+'.pptx';}
 export async function originalTurn({body,env,fetcher,visitor}){
   const lib=await env.PPT_ORIGINALS();
@@ -71,6 +81,14 @@ export async function originalTurn({body,env,fetcher,visitor}){
   }
   const previous=clean(body.brief||body.topic,1600);
   function deliver(rows,intent,download){
+    const repeats=repeatedPositions(rows);
+    if(repeats.length){
+      const positions=repeats.map(i=>i+1).join(', ');
+      state.intent='chat';
+      state.reply=t('This draft repeats an earlier original on slide '+positions+'. Ask me to “replace repeated source pages” to rewrite those slides from unused originals. Your saved version is available.',
+        '这份稿的第 '+positions+' 页重复使用了前面的原页。输入“替换重复原页”即可从其他原页重新撰写这些页。已保存的版本仍可查看。');
+      return state;
+    }
     state.intent=intent;state.slides=rows;state.citations=citeAll(rows);
     if(download)state.download={kind:'client',fileName:filename(state.topic),slideCount:rows.length};
     state.reply=t('Your '+rows.length+'-slide '+(download?'PowerPoint':'draft')+' is ready. Open the full preview to review the slides and their sources.',
@@ -119,18 +137,33 @@ export async function originalTurn({body,env,fetcher,visitor}){
     if(recent.length&&plan.scope==='last_sources')intent='answer';
     else{state.reply=t('Which presentation should I edit? You can also ask me to create one from the sources we just found.','你想修改哪份 PPT？也可以让我用刚找到的资料生成初稿。');return state;}
   }
+  const replaceSources=intent==='edit'&&plan.edit==='replace_sources';
+  if(replaceSources){
+    const priorSources=new Set(rowsFor(keysOf(prior),lib).map(p=>p.s));
+    plan.sourceIds=lib.replacementSources(message,[...priorSources],IDs(plan.sourceIds));
+    if(!plan.sourceIds.length){
+      state.reply=t('Which presentation or edition should replace the current sources? Your current draft is still available.','你想换用哪份 PPT 或哪一年度的报告？当前稿已保留。');
+      return state;
+    }
+    plan.scope='library';plan.timeScope='historical';intent='create';
+  }
   const edit=intent==='edit';
+  const rebuild=edit&&['expand','repair_sources'].includes(plan.edit);
   const finding=intent==='find',deck=!finding&&intent!=='answer';
-  let scopedRows=plan.scope==='last_sources'?atPositions(recent,plan.targets):
+  const newSlides=deck&&(!edit||rebuild);
+  const usable=rows=>settings.min_year?rows.filter(p=>Number(String(lib.sources[p.s].issued||'').slice(0,4))>=settings.min_year):rows;
+  let scopedRows=plan.scope==='last_sources'?usable(atPositions(recent,plan.targets)):
     (!edit&&plan.scope==='current_draft'?rowsFor(keysOf(atPositions(prior,plan.targets)),lib):null);
-  const explicitCount=Number.isInteger(plan.count)&&plan.count>0?plan.count:format.count;
+  // An unambiguous absolute resize takes precedence over an inferred planner length.
+  const plannedCount=Number.isInteger(plan.count)&&plan.count>0?plan.count:format.count;
+  const explicitCount=format.resizeOnly&&deck?format.count:plannedCount;
   if(deck&&explicitCount!==null&&(explicitCount<1||explicitCount>20)){
     state.reply=t('A single deck can contain 1 to 20 slides. What length would you like for this part?','每份 PPT 支持 1 至 20 页。这一部分你希望做几页？');return state;
   }
-  const defaultCount=edit?prior.length+(plan.edit==='expand'?1:0):finding?3:
+  const defaultCount=replaceSources?prior.length:edit?prior.length+(plan.edit==='expand'?1:0):finding?3:
     (settings.countExact?settings.count:null)||scopedRows?.length||settings.count||body.count||5;
   const count=Math.max(1,Math.min(20,explicitCount||defaultCount));
-  const research=clean((edit&&plan.edit==='expand'?previous+' ':'')+(plan.subject||message||previous),1600);
+  const research=clean((rebuild?previous+' ':'')+(plan.subject||message||previous),1600);
   let fixedReport=!edit&&deck&&plan.scope!=='last_sources'?lib.namedReport(message):null;
   if(edit&&plan.edit==='expand'&&format.resizeOnly){
     const originalDocuments=new Set(rowsFor(keysOf(prior),lib).map(p=>'S'+(p.s+1)));
@@ -145,12 +178,11 @@ export async function originalTurn({body,env,fetcher,visitor}){
   }
   const query=[research,...(plan.queries||[]).map(q=>q.terms),message].join(' ');
   let candidates,slots=[],unchanged=[],jobs=[],requested=count;
-  const usable=rows=>settings.min_year?rows.filter(p=>Number(String(lib.sources[p.s].issued||'').slice(0,4))>=settings.min_year):rows;
   const search=limit=>lib.search(research,plan,limit,settings.min_year);
   let extraEvidence=[];
+  const rebuiltPositions=[],replacementOptions=new Map();
   if(edit){
     state.intent='revise';state.topic=body.topic||research;
-    if(plan.edit==='expand'&&count<=prior.length&&format.resizeOnly)return deliver(prior,'revise',true);
     if(plan.edit==='condense'&&count<prior.length){
       slots=safeGroups(plan,prior.length);
       if(!slots||slots.length!==count){
@@ -167,16 +199,33 @@ export async function originalTurn({body,env,fetcher,visitor}){
       return deliver(slots.map(([i])=>prior[i-1]),'revise',true);
     }
     const locked=rowsFor(keysOf(prior),lib);
-    if(plan.edit==='expand'){
-      unchanged=prior.slice();requested=Math.max(0,count-prior.length);
-      const searchRows=plan.scope==='last_sources'?scopedRows:search(Math.max(26,count*3));
-      const used=new Set(locked.map(p=>p.key));
-      candidates=searchRows.filter(p=>!used.has(p.key));
-      // A source page can support a different slide as well, especially near the end of a short report.
-      if(fixedReport)candidates.push(...searchRows.filter(p=>used.has(p.key)));
+    if(rebuild){
+      const repeats=repeatedPositions(prior), repeated=new Set(repeats);
+      const extra=plan.edit==='expand'?Math.max(0,count-prior.length):0;
+      rebuiltPositions.push(...repeats,...Array.from({length:extra},(_,i)=>prior.length+i));
+      requested=rebuiltPositions.length;
+      if(!requested)return deliver(prior,'revise',true);
+      unchanged=prior.filter((_,i)=>!repeated.has(i));
+      const reserved=new Set(unchanged.map(p=>p.evidenceId));
+      const additions=extra?(plan.scope==='last_sources'?scopedRows:search(Math.max(26,count*3))):[];
+      const replacements=[];
+      for(const [index,position] of repeats.entries()){
+        // Re-author a legacy duplicate from its own edition; its previous copy stays in place.
+        const old=prior[position],original=lib.pages.get(old.evidenceId);
+        const scope={sourceIds:['S'+(original.s+1)],timeScope:'historical',queries:[]};
+        const choices=lib.search([previous,old.title].join(' '),scope,30,settings.min_year)
+          .filter(p=>p.s===original.s&&!reserved.has(p.key));
+        replacementOptions.set(index,choices.map(p=>p.key));
+        replacements.push(...choices);
+      }
+      if(repeats.length&&extra){
+        const additionIds=additions.filter(p=>!reserved.has(p.key)).map(p=>p.key);
+        for(let i=repeats.length;i<requested;i++)replacementOptions.set(i,additionIds);
+      }
+      candidates=uniquePages([...additions,...replacements]).filter(p=>!reserved.has(p.key));
       jobs=range(requested).map(()=>null);
     }else{
-      if(plan.newEvidence===true)extraEvidence=plan.scope==='last_sources'?recent:search(16);
+      if(plan.newEvidence===true)extraEvidence=plan.scope==='last_sources'?scopedRows:search(16);
       jobs=slots.map((ids,i)=>({position:i,ids,allowed:keysOf(ids.map(n=>prior[n-1]))})).filter(j=>['merge','condense'].includes(plan.edit)?j.ids.length>1:!plan.targets?.length||j.ids.some(n=>plan.targets.includes(n)));
       if(!jobs.length){state.reply=t('Which existing slide should I change?','你想改当前稿里的哪一页？');return state;}
       candidates=uniquePages([...rowsFor(IDs(jobs.flatMap(j=>j.allowed)),lib),...extraEvidence]);
@@ -205,7 +254,7 @@ export async function originalTurn({body,env,fetcher,visitor}){
     }
   }
   const allowed=new Map(context.map(c=>[c.id,c]));
-  const canAuthor=context.some(c=>c.material.some(f=>!['slide title','search label'].includes(f.field)));
+  const canAuthor=context.some(c=>c.material.some(f=>newSlides?contentField(f.field):!['slide title','search label'].includes(f.field)));
   const target=edit?requested:count;
   function insufficient(reason,found){
     state.reply=clean(reason,650)||t('I could not verify the requested detail in the original pages I found.','检索到的原页不足以核实所问的细节。');
@@ -216,7 +265,11 @@ export async function originalTurn({body,env,fetcher,visitor}){
       state.brief=edit?(previous||research):research;}
     state.sourceSuggestions=suggest(lib,candidates);return state;
   }
-  if(!canAuthor)return insufficient(scopedRows?.length===0?t('Which source page or draft slide did you mean? I have no matching selection in this conversation.','在当前对话中没有找到对应的选页。你指的是哪个原页或稿件页？'):'',edit?unchanged.length:0);
+  const distinctGap=t('I could not verify enough distinct original pages for this deck.', '没有找到足够多的不同原页来核实这份简报。');
+  if(!canAuthor){
+    const reason=scopedRows?.length===0?t('Which source page or draft slide did you mean? I have no matching selection in this conversation.','在当前对话中没有找到对应的选页。你指的是哪个原页或稿件页？'):newSlides?distinctGap:'';
+    return insufficient(reason,edit?unchanged.length:0);
+  }
   const editJobs=jobs.filter(Boolean).map(j=>({currentPositions:j.ids,current:j.ids.map(n=>slim(prior[n-1])),
     originalSourceIds:j.allowed,allowedSourceIds:IDs([...j.allowed,...extraEvidence.map(p=>p.key)])}));
   if(edit&&plan.edit==='titles'&&!plan.newEvidence){
@@ -236,22 +289,21 @@ export async function originalTurn({body,env,fetcher,visitor}){
   const writeInput={request:message,subject:research,intent,edit:edit?plan.edit:'none',editFields:fields,
     scope:plan.scope||'library',selection:plan.selection||'pages',outputLanguage:state.language,audience:settings.audience||'',
     ...(plan.scope==='current_draft'&&!edit?{currentDraft:atPositions(prior,plan.targets).map(s=>({position:prior.indexOf(s)+1,...slim(s)}))}:{})};
-  const newSlides=deck&&(!edit||plan.edit==='expand');
   const combinedPositions=new Set(plan.combinedSourceSlides||[]);
-  const outputPosition=index=>index+1+unchanged.length;
+  const outputPosition=index=>(rebuiltPositions[index]??index)+1;
   const singlePageAt=index=>newSlides&&!combinedPositions.has(outputPosition(index));
-  const mixedPages=new Map();
+  const mixedPages=new Map(), repeatedSlots=new Set();
   let reportedGap='',topic='',checkReason='';
   async function writeAndCheck(positions,corpus,existing=[],repair=false,repairPages=new Map()){
     const byId=new Map(corpus.map(c=>[c.id,c]));
     function slotAt(index){
       const allowed=repairPages.get(index);
-      if(!allowed)return editJobs[index];
-      return {currentPositions:[],current:[],originalSourceIds:[],allowedSourceIds:[allowed]};
+      const choices=allowed?[allowed]:replacementOptions.get(index);
+      return choices?{currentPositions:[],current:[],originalSourceIds:[],allowedSourceIds:choices}:editJobs[index];
     }
     const selectedSlots=positions.map(slotAt);
     const slotsForAuthor=selectedSlots.some(Boolean)?selectedSlots.map(slot=>slot||{allowedSourceIds:[...byId.keys()]}):[];
-    const sourceRule=newSlides?'For each output position listed in singlePagePositions, choose ONE original page and use only its passages for the title, body, speaker notes and any chart. Multiple fields on the same original are fine. Use different pages across the deck when they offer distinct relevant content. Where a slot specifies allowedSourceIds, write from the permitted material. For explicitly combined positions cite every contributing original.':'';
+    const sourceRule=newSlides?'For each output position listed in singlePagePositions, choose ONE original page and use only its passages for the title, body, speaker notes and any chart. Multiple fields on the same original are fine. Each output slide must use a distinct primary original, including when expanding a current deck. Never reuse an original as the primary page twice. Where a slot specifies allowedSourceIds, write from the permitted material. For explicitly combined positions cite every contributing original.':'';
     const graphicRule='For a deck slide whose point is a quantitative comparison, include an editable graphic when it will help the audience: give the common measure, unit (% for percentages) and 2 to 4 concise, distinctly labelled values directly recorded in the cited originals. Point to the exact original id and field key for EACH numeric value. Labels describe comparable categories or periods with the same metric and denominator definition. If the original distinguishes two periods without their dates use First period and Second period. Do not graph a target as an observation, unrelated percentages, a causal claim, or a calculated change as if it were a period. When a comparison is unsuitable leave measure/unit empty and points empty. Write labels in the output language.';
     const authored=await ask('write_from_originals',deck?deckAuthorSchema:authorSchema,deck?[authorPrompt,graphicRule,sourceRule].join('\n'):authorPrompt,{...writeInput,requestedItems:deck||finding?positions.length:0,
       ...(newSlides?{outputPositions:positions.map(outputPosition),singlePagePositions:positions.filter(singlePageAt).map(outputPosition)}:{}),
@@ -274,7 +326,7 @@ export async function originalTurn({body,env,fetcher,visitor}){
         for(const key of ['title','body','notes'])if(!fields.includes(key))row[key]=slot.current[0][key];
       }
       const v=validateItem(row,byId,slot?.allowedSourceIds);
-      if(v)verified.push({...v,index:pos,comparison:deck?verifiedComparison(row.comparison,v,byId):null});
+      if(v&&(!newSlides||v.proofs.some(p=>contentField(p.field))))verified.push({...v,index:pos,comparison:deck?verifiedComparison(row.comparison,v,byId):null});
     }
     if(!verified.length){checkReason='';return [];}
     const supported=await ask('check_original_evidence',verifySchema,verifyPrompt+' Evaluate each proposed comparison separately. Include its item index in supportedComparisons only when each label maps to its exact value, the same measure and unit are comparable for the named categories, and the graphic answers the slide title without overstating the source. Do not reject accurate slide text solely because an optional graphic is unsuitable. When there is no graphic return an empty supportedComparisons list. For an explicitly combined slide, each cited original page must contribute to the title, body, graphic or speaker notes. Reject a reference added solely as related reading.',{request:message,language:state.language,
@@ -287,9 +339,15 @@ export async function originalTurn({body,env,fetcher,visitor}){
         ...(edit?{lockedDraft:editJobs[v.index]?.current}:{})}))},1000);
     checkReason=verified.some((_,i)=>!supported.accepted.includes(i+1))?clean(supported.reason,600):'';
     const accepted=[];
+    const occupied=new Set([...unchanged,...existing].map(row=>row.evidenceId));
     for(const [i,v] of verified.entries()){
       if(!supported.accepted.includes(i+1))continue;
       const slot=editJobs[v.index],sources=IDs([...(slot?.originalSourceIds||[]),...v.proofs.map(p=>p.id)]);
+      if(newSlides&&occupied.has(sources[0])){
+        repeatedSlots.add(v.index);
+        continue;
+      }
+      occupied.add(sources[0]);
       const row=richRow(lib,{evidenceId:sources[0],title:v.title,summary:v.summary,notes:v.notes,sourceKeys:sources,evidenceFields:IDs(v.proofs.map(p=>p.field))});
       const preserved=slot?.currentPositions?.length===1&&!fields.includes('body')&&prior[slot.currentPositions[0]-1]?.comparison;
       if(preserved)row.comparison=preserved;
@@ -303,24 +361,26 @@ export async function originalTurn({body,env,fetcher,visitor}){
   if(finding)accepted=shortlist(accepted,plan.selection,count);
   if((deck||finding)&&accepted.length<target){
     const missing=positions.filter(i=>!accepted.some(a=>a.index===i));
-    const used=new Set(accepted.flatMap(a=>a.row.sourceKeys));
+    const used=new Set([...unchanged.map(row=>row.evidenceId),...accepted.map(a=>a.row.evidenceId)]);
     const sameSource=finding&&plan.selection==='one_presentation'&&accepted[0]?.row;
     const seedPlan=sameSource?{...plan,sourceIds:['S'+(lib.pages.get(sameSource.evidenceId).s+1)]}:plan;
-    const extra=scopedRows!==null||edit&&plan.edit!=='expand'?[]:usable(lib.neighbors(candidates,seedPlan,Math.min(28,12+missing.length*3)));
+    const extra=scopedRows!==null||edit&&!rebuild?[]:usable(lib.neighbors(candidates,seedPlan,Math.min(28,12+missing.length*3)));
     const additional=lib.context(extra,query,1400);
-    const locked=edit&&plan.edit!=='expand'?new Set(missing.flatMap(i=>editJobs[i]?.allowedSourceIds||[])):null;
+    const locked=edit&&!rebuild?new Set(missing.flatMap(i=>editJobs[i]?.allowedSourceIds||[])):null;
+    const candidatesById=new Map([...context,...additional].map(c=>[c.id,c]));
+    const eligibleForRepair=[...candidatesById.values()].filter(c=>c.material.some(f=>contentField(f.field)));
     const repairPages=new Map(),assigned=new Set(used);
     for(const i of missing){
-      const options=mixedPages.get(i);
-      if(!options)continue;
-      const selected=options.find(id=>!assigned.has(id))||options[0];
-      repairPages.set(i,selected);assigned.add(selected);
+      const mixed=mixedPages.get(i);
+      if(!mixed&&!repeatedSlots.has(i))continue;
+      const slotOptions=editJobs[i]?.allowedSourceIds||replacementOptions.get(i);
+      const eligible=eligibleForRepair.filter(c=>!assigned.has(c.id)&&(!slotOptions||slotOptions.includes(c.id)));
+      const selected=eligible.find(c=>mixed?.includes(c.id))||eligible[0];
+      if(selected){repairPages.set(i,selected.id);assigned.add(selected.id);}
     }
-    // Keep each rejected slide's chosen original available even if another slide used it too.
-    const pinnedIds=new Set(repairPages.values());
-    const pins=[...pinnedIds].map(id=>allowed.get(id));
+    const pins=[...repairPages.values()].map(id=>candidatesById.get(id));
     const pool=repairPages.size===missing.length?pins:[...pins,...additional,...context];
-    const eligible=[...new Map(pool.map(c=>[c.id,c])).values()].filter(c=>(!sameSource||lib.sources[lib.pages.get(c.id).s].id===sameSource.sourceId)&&(pinnedIds.has(c.id)||(locked?locked.has(c.id):!used.has(c.id))));
+    const eligible=[...new Map(pool.map(c=>[c.id,c])).values()].filter(c=>(!sameSource||lib.sources[lib.pages.get(c.id).s].id===sameSource.sourceId)&&(locked?locked.has(c.id):!used.has(c.id)));
     if(eligible.some(c=>c.material.some(f=>!['slide title','search label'].includes(f.field)))){
       const repairs=await writeAndCheck(missing,eligible.slice(0,Math.max(20,missing.length*5)),accepted.map(a=>a.row),true,repairPages);
       accepted=accepted.concat(repairs).sort((a,b)=>a.index-b.index);
@@ -350,8 +410,8 @@ export async function originalTurn({body,env,fetcher,visitor}){
     return state;
   }
   if(result.length!==target){
-    const retained=edit?(plan.edit==='expand'?unchanged.length:slots.length-jobs.length):0;
-    insufficient(checkReason||reportedGap,retained+result.length);
+    const retained=edit?(rebuild?unchanged.length:slots.length-jobs.length):0;
+    insufficient(checkReason||reportedGap||(newSlides?distinctGap:''),retained+result.length);
     // A shortfall must not silently replace the draft or throw away the verified work.
     if(result.length){
       state.citations=citeAll(result);state.researchKeys=state.citations.map(r=>r.evidenceId).slice(0,32);
@@ -361,9 +421,14 @@ export async function originalTurn({body,env,fetcher,visitor}){
     return state;
   }
   let finalRows=result;
-  if(edit && plan.edit==='expand')finalRows=unchanged.concat(result);
+  if(rebuild){
+    finalRows=prior.slice();
+    for(const [i,row] of result.entries())finalRows[rebuiltPositions[i]]=row;
+  }
   else if(edit){const updated=new Map(accepted.map(a=>[jobs[a.index].position,a.row]));finalRows=slots.map((ids,i)=>updated.get(i)||prior[ids[0]-1]);}
   state.topic=edit?(body.topic||topic):(topic||research);
   state.brief=edit?(previous||research):(fixedReport?message:research);state.requestedCount=finalRows.length;
-  return deliver(finalRows,edit?'revise':intent==='outline'?'outline':'generate',intent!=='outline');
+  if(replaceSources)state.brief=plan.sourceIds.map(id=>lib.sources[lib.resolveSource(id)].title).join(' / ');
+  if(rebuild&&repeatedPositions(prior).length)state.workSummary='Replaced repeated source pages with newly verified material';
+  return deliver(finalRows,edit||replaceSources?'revise':intent==='outline'?'outline':'generate',intent!=='outline');
 }

@@ -66,6 +66,20 @@ export function createOriginalLibrary(data, searchNotes={}) {
   const newest=new Map();
   editions.forEach((e,i)=>{if(e&&(!newest.has(e.series)||editions[newest.get(e.series)].year<e.year))newest.set(e.series,i);});
   const editionSource=(i,scope)=>scope==='latest'&&Number.isInteger(i)&&editions[i]?newest.get(editions[i].series):i;
+  function replacementSources(request,priorIndexes,sourceIds) {
+    const current=priorIndexes.length===1?editions[priorIndexes[0]]:null;
+    const years=new Set(String(request).match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
+    if(current)years.delete(String(current.year));
+    const year=years.size===1?Number([...years][0]):null;
+    const proposed=[...new Set(sourceIds)].filter(id=>{
+      const idx=resolveSource(id);
+      if(idx===null||priorIndexes.length===1&&idx===priorIndexes[0])return false;
+      return !year||!editions[idx]||editions[idx].year===year;
+    });
+    if(proposed.length||!year||!current)return proposed;
+    const index=editions.findIndex(e=>e?.series===current.series&&e.year===year);
+    return index<0?[]:['S'+(index+1)];
+  }
   const byKey=new Map(),bySource=sources.map(()=>[]),postings=new Map();
   const pages=data.pages.map((p,index)=>{
     const s=sources[p.s];if(!s||p.p!==bySource[p.s].length+1||!p.part||!p.hash)throw Error('Invalid original page sequence.');
@@ -126,12 +140,22 @@ export function createOriginalLibrary(data, searchNotes={}) {
     rankedRows.sort((a,b)=>b.score-a.score||a.p.p-b.p.p);
     return rankedRows.map(r=>r.p);
   }
-  function search(message,plan,limit=22,minYear=0) {
+  // Resolve the same document and page constraints for initial retrieval and retries.
+  function sourceQueries(plan,message) {
+    const keys=plan.sourceIds||[];
+    const explicit=[...new Set(keys.map(id=>editionSource(resolveSource(id),plan.timeScope)).filter(Number.isInteger))];
+    if(keys.length&&!explicit.length)return [];
     const queries=plan.queries?.length?plan.queries:[{terms:message,source:'',page:0}];
-    const explicit=(plan.sourceIds||[]).map(id=>editionSource(resolveSource(id),plan.timeScope)).filter(Number.isInteger);
-    const lists=queries.slice(0,6).map(q=>{
-      const i=editionSource(resolveSource(q.source),plan.timeScope), scoped=i!==null?(!explicit.length||explicit.includes(i)?[i]:explicit):explicit;
-      const matches=ranked(q.terms||message,scoped,Number.isInteger(q.page)&&q.page>0?q.page:0,minYear);
+    return queries.slice(0,6).flatMap(q=>{
+      const source=editionSource(resolveSource(q.source),plan.timeScope);
+      if(q.source&&source===null&&!explicit.length)return [];
+      const documents=source!==null&&(!explicit.length||explicit.includes(source))?[source]:explicit;
+      return [{terms:q.terms||message,documents,page:Number.isInteger(q.page)&&q.page>0?q.page:0}];
+    });
+  }
+  function search(message,plan,limit=22,minYear=0) {
+    const lists=sourceQueries(plan,message).map(q=>{
+      const matches=ranked(q.terms,q.documents,q.page,minYear);
       return plan.timeScope==='latest'?matches.filter(p=>editionSource(p.s,'latest')===p.s):matches;
     });
     const selected=new Map();
@@ -141,11 +165,14 @@ export function createOriginalLibrary(data, searchNotes={}) {
     return [...selected.values()];
   }
   function neighbors(seed,plan,limit=22){
-    const scoped=[...new Set((plan.sourceIds||[]).map(id=>editionSource(resolveSource(id),plan.timeScope)).filter(Number.isInteger))];
-    const pools=scoped.length?scoped:IDsFromRows(seed,4);
+    const queries=sourceQueries(plan,'');
+    if(!queries.length)return [];
+    const allowed=queries.flatMap(q=>q.documents);
+    const pools=[...new Set([...allowed,...IDsFromRows(seed,4)])];
     const already=new Set(seed.map(p=>p.key));
     const added=[];
-    const ordered=pools.map(s=>bySource[s].filter(p=>!already.has(p.key)&&substantive(p))
+    const ordered=pools.map(s=>bySource[s].filter(p=>!already.has(p.key)&&substantive(p)&&
+      queries.some(q=>(!q.documents.length||q.documents.includes(s))&&(!q.page||q.page===p.p)))
       .sort((a,b)=>Number(!a.fields.charts&&!a.fields.tables&&!a.fields.notes)-Number(!b.fields.charts&&!b.fields.tables&&!b.fields.notes)||a.p-b.p));
     for(let i=0;added.length<limit&&ordered.some(rows=>i<rows.length);i++){
       for(const rows of ordered){if(rows[i])added.push(rows[i]);if(added.length===limit)break;}
@@ -173,6 +200,6 @@ export function createOriginalLibrary(data, searchNotes={}) {
     });
   }
   function legacyKey(id){const old=reviewed.pages.find(p=>p.evidenceId===id);if(!old)return null;const i=sources.findIndex(s=>s.id===old.sourceId);return bySource[i]?.[old.page-1]?.key||null;}
-  return {pages:byKey,sources,matchSources,namedReport,reference,search,neighbors,context,legacyKey,resolveSource,
+  return {pages:byKey,sources,matchSources,namedReport,replacementSources,reference,search,neighbors,context,legacyKey,resolveSource,
     at:(index,page)=>bySource[index]?.[page-1],sourceRows:index=>bySource[index]||[]};
 }

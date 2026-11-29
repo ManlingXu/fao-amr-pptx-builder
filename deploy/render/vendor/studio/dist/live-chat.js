@@ -71,6 +71,7 @@
     await window.StudioTemplates.validate(file);customFile=file;
   }
   async function versionFiles(v,recover=false){
+    if(!recover)window.SlideSources.requireDistinctPages(v.slides);
     if(cachedFiles.has(v.id))return cachedFiles.get(v.id);
     const files={};
     try{
@@ -79,14 +80,14 @@
       else if(!recover)throw Error('Choose your PowerPoint file again in the setup card.');
       const sources=window.SlideSources.describe(v.slides,v);
       files.sources=reportLink({version:v.id,topic:v.topic,language:v.language,sourceSummary:sources.counts,primarySourceSummary:sources.primaryCounts,slides:v.slides.map((s,i)=>({slide:sources.slides[i].slide,evidenceId:s.evidenceId,title:s.title,summary:s.summary,source:sources.slides[i].primaryReference?.sourceTitle||s.sourceTitle,originalPage:sources.slides[i].primaryReference?.page,primaryReference:sources.slides[i].primaryReference,supportingReferences:sources.slides[i].supportingReferences,references:sources.slides[i].references,evidenceFields:s.evidenceFields||[],sourceUrl:s.sourceUrl,citationUrl:s.citationUrl}))});
-      const checks=[{name:'Slides returned',count:v.slides.length},{name:'Every output slide has an evidence identifier and original page',pass:v.slides.every(s=>s.evidenceId&&s.page>0)},{name:'Publisher and citation links present',pass:v.slides.every(s=>url(s.sourceUrl)&&url(s.citationUrl))}];
+      const checks=[{name:'Slides returned',count:v.slides.length},{name:'Distinct primary original page for each content slide',pass:sources.primaryCounts.uniqueOriginalPages===v.slides.length},{name:'Every output slide has an evidence identifier and original page',pass:v.slides.every(s=>s.evidenceId&&s.page>0)},{name:'Publisher and citation links present',pass:v.slides.every(s=>url(s.sourceUrl)&&url(s.citationUrl))}];
       files.qa=reportLink({version:v.id,scope:'Structural source and slide checks',checks,warnings:v.warnings});
       if(files.pptx)cachedFiles.set(v.id,files);return files;
     }catch(e){Object.values(files).forEach(release);throw e;}
   }
   async function history(){
     const versions=[];
-    for(const v of state.versions)versions.push({id:v.id,slide_count:v.slides.length+(v.template==='custom'?Number(!!v.templateCover)+Number(!!v.templateClosing):0),language:v.language,template:v.template,templateCover:!!v.templateCover,templateClosing:!!v.templateClosing,layout:v.layout||(v.template==='briefing'?'split':'stacked'),filename:v.filename,rows:v.slides,files:await versionFiles(v,true)});
+    for(const v of state.versions)versions.push({id:v.id,slide_count:v.slides.length+(v.template==='custom'?Number(!!v.templateCover)+Number(!!v.templateClosing):0),language:v.language,template:v.template,preparedId:v.preparedId||'',templateCover:!!v.templateCover,templateClosing:!!v.templateClosing,layout:v.layout||(v.template==='briefing'?'split':'stacked'),filename:v.filename,rows:v.slides,files:await versionFiles(v,true)});
     return {...state,slides:slidesForDisplay(state.slides),settings:{...state.settings,model:'live'},messages:state.messages,
       versions,model_used:state.modelUsed===true,warnings:[...state.warnings,...(versions.some(v=>!v.files.pptx)?['A previous custom-template file was cleared on reload. Choose your template and generate again.']:[])]};
   }
@@ -99,9 +100,23 @@
       slides:state.slides.map(({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields,comparison})=>({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields,comparison})),previousLanguage:state.settings.language||settings.language||'en',topic:String(state.topic||'').slice(0,300),language:settings.language||'en',theme,
       settings:{count:settings.count,countExact:settings.countExact===true,language:settings.language||'en',audience:settings.audience||'',template:'custom',mode:settings.mode,min_year:settings.min_year}};
     if(!generate&&state.awaitingTopic)payload.action='generate';
-    const recent=state.researchKeys??[...state.messages].reverse().find(t=>t.role==='assistant'&&!t.versionId&&t.citations?.length)?.citations?.map(c=>c.evidenceId);
+    const recent=state.researchKeys??[...state.messages].reverse().find(t=>t.role==='assistant'&&t.citations?.length)?.citations.map(c=>c.evidenceId);
     if(recent?.length)payload.recentSources=[...new Set(recent.filter(id=>/^P[1-9]\d{0,3}\.[1-9]\d{0,4}$/.test(id)))].slice(0,32);
     if(state.pendingBrief||state.brief)payload.brief=(state.slides.length?state.brief:state.pendingBrief)||state.brief||state.pendingBrief;
+    // A shorter follow-up to an unfinished new brief belongs to that brief.
+    // Keep the signed draft in the tab until the replacement succeeds.
+    const pendingNew=state.pendingIsNew??(state.pendingBrief!==state.brief);
+    if(!generate&&state.pendingBrief&&pendingNew&&state.slides.length){
+      const {readBrief}=await import('./evidence/brief-request.mjs');
+      const resize=readBrief(payload.message);
+      if(resize.resizeOnly){
+        payload.action='generate';payload.slides=[];payload.topic='';payload.brief=state.pendingBrief;
+        payload.settings.count=resize.count;payload.settings.countExact=true;
+        const subject=readBrief(state.pendingBrief).wording;
+        payload.message=('Create a '+resize.count+'-slide presentation for this brief: '+subject).slice(0,1600);
+        delete payload.recentSources;
+      }
+    }
     const signature=JSON.stringify(payload);
     if(!pending||pending.signature!==signature)pending={id:uniqueId(),signature};
     // A proxy may close the connection while the model is still writing. Poll
@@ -149,8 +164,10 @@
     state.modelUsed=data.modelUsed===true;state.modelName=data.modelName;
     if(updatesDraft){
       state.topic=topic;state.slides=slides;state.brief=data.brief||state.brief;
-      state.pendingBrief='';
-    }else if(data.brief && data.availableCount!=null)state.pendingBrief=data.brief;
+      state.pendingBrief='';state.researchKeys=(data.citations||[]).map(c=>c.evidenceId);
+    }else if(data.brief && data.availableCount!=null){
+      state.pendingBrief=data.brief;state.pendingIsNew=data.intent!=='revise';
+    }
     else if(!state.slides.length&&data.intent==='answer'&&data.citations?.length)state.brief=body.message;
     if(Array.isArray(data.researchKeys)){state.researchKeys=data.researchKeys;if(data.availableCount==null)state.pendingBrief='';}
     state.settings={...settings,language:updatesDraft||!state.slides.length?language:state.settings.language,model:'live',theme:data.theme||theme,count:data.requestedCount??settings.count};
@@ -161,6 +178,23 @@
     state.messages.push({role:'user',content:userText},{role:'assistant',content:data.reply,citations:state.citations,sourceSuggestions:state.sourceSuggestions,versionId:v?.id,modelUsed:state.modelUsed,modelName:state.modelName,workSummary:data.workSummary,modelCalls:data.modelCalls});state.messages=state.messages.slice(-60);
     if(v){state.sequence=(state.sequence||0)+1;state.versions.push(v);if(state.versions.length>12)clearFiles(state.versions.shift());}
     pending=null;persist();return history();
+  }
+  async function applySetup(choice){
+    const languageChanged=choice.language!==state.settings.language;
+    const audienceChanged=(choice.audience||'')!==(state.settings.audience||'');
+    // Translate/adapt every existing slide before resizing, so retained slides and
+    // new slides use the same language. A count-only edit preserves old wording.
+    let result;
+    if(languageChanged||audienceChanged){
+      const instructions=[];
+      if(languageChanged)instructions.push('Translate every slide title, body and speaker notes into '+new Intl.DisplayNames(['en'],{type:'language'}).of(choice.language)+' ('+choice.language+').');
+      if(audienceChanged)instructions.push(choice.audience?'Adapt the wording throughout the draft for this audience: '+choice.audience+'.':'Adapt the draft for a general audience.');
+      instructions.push('Keep the current slide order, slide count and original sources.');
+      result=await turn({message:instructions.join(' '),settings:{...choice,count:state.slides.length}});
+      if(!result.showDraft)return result;
+    }
+    if(choice.count!==state.slides.length)return turn({message:'Make the current presentation '+choice.count+' slides.',settings:choice});
+    return result||turn({settings:choice},true);
   }
   async function offline(method,path,body={}){
     if(path==='/api/reset'||path==='/api/logout')reset();
@@ -175,9 +209,11 @@
     state.sequence=seq;state.versions.push(v);
     if(state.versions.length>12)clearFiles(state.versions.shift());
     state.slides=v.slides;state.topic=v.topic;state.brief=v.brief||v.topic;state.pendingBrief='';state.awaitingTopic=false;
+    state.citations=v.slides.flatMap(row=>window.SlideSources.referencesFor(row));
+    state.researchKeys=[...new Set(state.citations.map(ref=>ref.evidenceId))];state.sourceSuggestions=[];
     state.settings={...state.settings,...choice,language:v.language,count:v.slides.length};state.reply='Applied the selected design to all '+v.slides.length+' slides from '+prior.id+'.';
     state.showDraft=true;state.modelUsed=false;state.modelName=undefined;
     state.messages.push({role:'assistant',content:state.reply,versionId:v.id});persist();return history();
   }
-  window.liveStudio={libraryOrigin,probe,choose,get active(){return active;},get offlineSelected(){return wantsOffline;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,restyle,offline,publicDeck};
+  window.liveStudio={libraryOrigin,probe,choose,get active(){return active;},get offlineSelected(){return wantsOffline;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,restyle,applySetup,offline,publicDeck};
 })();

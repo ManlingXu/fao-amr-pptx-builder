@@ -61,12 +61,22 @@
     return {id:row.id,evidenceId:row.id,sourceId:row.sourceId,source:row.source,sourceTitle:row.source,page:row.page,url:row.url,sourceUrl:row.url,
       publisherUrl:row.publisherUrl,citationUrl:row.citationUrl,archiveMember:row.archiveMember,issued:row.issued,title:text.title,evidence:text.summary,summary:text.summary,notes,method:'Checked source summary'};
   }
+  const pageKey=row=>JSON.stringify([row.sourceId,row.page]);
+  function distinctPages(rows){
+    const seen=new Set();
+    return rows.filter(row=>{
+      if(!row)return false;
+      const key=pageKey(row);
+      if(seen.has(key))return false;
+      seen.add(key);return true;
+    });
+  }
   function slidesFor(query,cfg,rows,library){
     if(!query||query.length>500)return [];
     const result=library.run('assessEvidenceCoverage',{q:query,limit:20},libraryOrigin());
     if(result.status!=='candidate_evidence'||result.mayUseCheckedNotes!==true)return [];
     const available=new Map(rows.filter(r=>!cfg.min_year||Number(String(r.issued||'').slice(0,4))>=cfg.min_year).map(r=>[r.id,r]));
-    return result.qualifiedEvidence.map(p=>available.get(p.evidenceId)).filter(Boolean).map(r=>localized(r,cfg.language)).filter(Boolean).slice(0,cfg.count);
+    return distinctPages(result.qualifiedEvidence.map(p=>available.get(p.evidenceId)).filter(Boolean).map(r=>localized(r,cfg.language))).slice(0,cfg.count);
   }
   const citations=slides=>slides.map(({evidenceId,sourceId,sourceTitle,page,sourceUrl,citationUrl,publisherUrl,archiveMember})=>({evidenceId,sourceId,sourceTitle,page,sourceUrl,citationUrl,publisherUrl,archiveMember}));
   function qa(version) {
@@ -74,13 +84,14 @@
     const checks=[
       {name:'Requested slide count',pass:slides.length===version.settings.count,detail:slides.length+' / '+version.settings.count},
       {name:'Traceable external source and original slide',pass:slides.every(s=>/^https?:\/\//.test(s.url)&&Number(s.page)>0)},
-      {name:'Unique evidence',pass:new Set(slides.map(s=>s.id)).size===slides.length},
+      {name:'Distinct primary original page for each content slide',pass:distinctPages(slides).length===slides.length},
       {name:'Speaker notes on every slide',pass:slides.every(s=>Boolean(s.notes))},
       {name:'Minimum source year',pass:slides.every(s=>!version.settings.min_year||Number(String(s.issued).slice(0,4))>=version.settings.min_year)},
     ];
     return {version:version.id,edition:'Browser public-source collection',scope:'Structural checks; human review of relevance, translation and suitability remains necessary.',checks,passed:checks.every(c=>c.pass)};
   }
   async function buildFiles(v,required=false) {
+    if(required)window.SlideSources.requireDistinctPages(v.slides);
     if(files.has(v.id))return files.get(v.id);
     const cfg=v.settings,own=cfg.template==='custom';
     const prepared=own?await window.preparedTemplate.load():null;
@@ -97,7 +108,7 @@
   }
   async function snapshot(rows) {
     const versions=[];
-    for(const v of state.versions) versions.push({id:v.id,slide_count:v.slides.length+(v.settings.template==='custom'?Number(!!v.settings.templateCover)+Number(!!v.settings.templateClosing):0),template:v.settings.template,templateCover:!!v.settings.templateCover,templateClosing:!!v.settings.templateClosing,layout:v.settings.layout||(v.settings.template==='briefing'?'split':'stacked'),rows:v.slides,mode:v.settings.mode,language:v.settings.language,created_at:v.created_at,files:await buildFiles(v)});
+    for(const v of state.versions) versions.push({id:v.id,slide_count:v.slides.length+(v.settings.template==='custom'?Number(!!v.settings.templateCover)+Number(!!v.settings.templateClosing):0),template:v.settings.template,preparedId:v.settings.preparedId||'',templateCover:!!v.settings.templateCover,templateClosing:!!v.settings.templateClosing,layout:v.settings.layout||(v.settings.template==='briefing'?'split':'stacked'),rows:v.slides,mode:v.settings.mode,language:v.settings.language,created_at:v.created_at,files:await buildFiles(v)});
     return {...state,versions,stats:scope(rows),model_used:'offline',edition:'browser'};
   }
   const addMessage=(role,content)=>{state.messages.push({role,content,text:content,...(role==='assistant'?{citations:state.citations||[],sourceSuggestions:state.sourceSuggestions||[]}:{})}); if(state.messages.length>60)state.messages.splice(0,2);};
@@ -131,8 +142,8 @@
         if(move){state.slides.splice(dst,0,state.slides.splice(idx,1)[0]);state.reply='Moved slide '+(idx+1)+' to '+(dst+1)+'.';}
         if(remove){state.slides.splice(idx,1);state.settings.count=Math.max(1,state.slides.length);state.reply='Removed slide '+(idx+1)+'.';}
         if(replace){
-          const used=new Set(state.slides.map(s=>s.id));
-          const options=slidesFor(replace[2],{...settings,count:1},rows.filter(x=>!used.has(x.id)),library);
+          const used=new Set(state.slides.map(pageKey));
+          const options=slidesFor(replace[2],{...settings,count:1},rows.filter(x=>!used.has(pageKey(x))),library);
           if(options.length){state.slides[idx]=options[0];state.reply='Replaced slide '+(idx+1)+' with '+options[0].title+'.';state.citations=citations(options);}
           else {state.reply='No unused checked source page supports this replacement. The existing slide is retained.';state.sourceSuggestions=await originalPages(replace[2]);}
 
@@ -145,9 +156,18 @@
       const query=settingsOnly||ask.resizeOnly?(state.pendingBrief||state.topic):msg;
       const subject=briefs.briefSubject(briefs.readBrief(query).wording);
       const source=briefs.wholeReport(subject,sources);
-      const matches=source?rows.filter(r=>r.sourceId===source&&(!settings.min_year||Number(r.issued.slice(0,4))>=settings.min_year))
-        .sort((a,b)=>a.page-b.page).map(r=>localized(r,settings.language)).filter(Boolean).slice(0,settings.count):
+      const candidates=source?rows.filter(r=>r.sourceId===source&&(!settings.min_year||Number(r.issued.slice(0,4))>=settings.min_year))
+        .sort((a,b)=>a.page-b.page).map(r=>localized(r,settings.language)):
         slidesFor(ask.deck||settingsOnly?subject:query,settings,rows,library);
+      let retained=[];
+      if((ask.resizeOnly||settingsOnly)&&!state.pendingBrief&&state.slides.length){
+        const available=new Map(rows.filter(r=>!settings.min_year||Number(r.issued.slice(0,4))>=settings.min_year).map(r=>[pageKey(r),r]));
+        retained=state.slides.map(slide=>{
+          const original=available.get(pageKey(slide));
+          return original&&localized(original,settings.language);
+        });
+      }
+      const matches=distinctPages([...retained,...candidates]).slice(0,settings.count);
       if((ask.count!==null||settingsOnly||settings.countExact||settings.count!==5)&&settings.count!==matches.length){
         state.showDraft=false;state.pendingBrief=query;state.settings=settings;state.warnings=[];state.citations=[];state.sourceSuggestions=[];
         state.reply=!query?(isZh(settings)?'想用什么主题，或哪份原始 PPT？':'Which topic or source presentation should I use?'):
@@ -171,12 +191,12 @@
       if(!(prior?.slides||state.slides).length)throw Error('Choose a topic with matching sources before generating a PowerPoint.');
       const cfg={...(prior?.settings||state.settings),...(body.settings||{})};
       if(body.template)cfg.template=body.template;
-      const v={id:'v'+((state.sequence||0)+1),topic:'Evidence briefing',settings:cfg,created_at:new Date().toISOString(),slides:structuredClone(prior?.slides||state.slides)};
+      const v={id:'v'+((state.sequence||0)+1),topic:prior?.topic||state.topic||'Evidence briefing',settings:cfg,created_at:new Date().toISOString(),slides:structuredClone(prior?.slides||state.slides)};
       await buildFiles(v,true);
       state.sequence=(state.sequence||0)+1; state.versions.push(v);
       if(state.versions.length>12){const old=state.versions.shift();Object.values(files.get(old.id)||{}).forEach(url=>URL.revokeObjectURL(url));files.delete(old.id);}
       state.reply=isZh(cfg)?'可编辑的 PowerPoint、逐页来源和质量报告已生成。':'Your editable PowerPoint, slide-by-slide source report and QA report are ready.';
-      state.citations=citations(v.slides);state.sourceSuggestions=[];
+      state.slides=structuredClone(v.slides);state.topic=v.topic;state.settings=cfg;state.pendingBrief='';state.citations=citations(v.slides);state.sourceSuggestions=[];
       addMessage('assistant',state.reply);state.messages.at(-1).versionId=v.id;state.showDraft=true;save();return snapshot(rows);
     }
     throw Error('This operation requires the local edition.');

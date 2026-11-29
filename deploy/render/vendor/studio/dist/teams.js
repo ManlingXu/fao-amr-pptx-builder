@@ -234,7 +234,7 @@
     parent.append(more);
   }
   function versionSources(version){
-    const {slides,primaryCounts}=window.SlideSources.describe(version.rows,version);
+    const {slides,primaryCounts,repeatedPrimaryPages}=window.SlideSources.describe(version.rows,version);
     if(!primaryCounts.uniqueOriginalPages)return null;
     const details=el('details',null,'version-sources');
     details.append(el('summary','Primary source pages · '+quantity(primaryCounts.uniqueOriginalPages,'original page')+' from '+quantity(primaryCounts.sourcePresentations,'presentation')));
@@ -257,6 +257,10 @@
       }
     }
     details.append(list);
+    for(const {reference,slides:positions} of repeatedPrimaryPages){
+      const document=primaryCounts.sourcePresentations>1?(reference.sourceTitle||reference.sourceId)+' · ':'';
+      details.append(el('p',document+'Original p. '+reference.page+' is used on output slides '+positions.join(', ')+'.'));
+    }
     if(slides.some(s=>s.supportingReferences.length))details.append(additional);
     return details;
   }
@@ -328,17 +332,19 @@
         await readPrepared();if(!prepared)throw Error('Select a PowerPoint template to continue.');
         choice.preparedId=prepared.id;
       }
-      const next=live?.active?await live.restyle(id,choice):await window.browserAPI('POST','/api/export',{version:id,settings:{...choice,templateCover:false,templateClosing:false}});
+      const next=live&&!live.offlineSelected?await live.restyle(id,choice):await window.browserAPI('POST','/api/export',{version:id,settings:{...choice,templateCover:false,templateClosing:false}});
       transcript.push({role:'assistant',text:next.reply,versionId:next.versions.at(-1)?.id});applyState(next);storeMessages();return next.versions.at(-1);
     });
   }
   async function previewCurrent(){
     if(busy)return;
     let v=current.versions?.at(-1);
-    const same=(a,b)=>a?.length===b?.length&&a?.every((r,i)=>r.evidenceId===b[i].evidenceId&&r.title===b[i].title&&(r.summary||r.evidence)===(b[i].summary||b[i].evidence));
-    if(!v||!same(v.rows,current.slides)){
+    const matches=version=>version?.template===settings.template&&version.language===settings.language&&
+      (settings.template!=='custom'||version.preparedId===settings.preparedId)&&
+      window.SlideSources.sameDraft(version.rows,current.slides);
+    if(!matches(v)){
       await requestTurn(true);v=current.versions?.at(-1);
-      if(!v||!same(v.rows,current.slides))return;
+      if(!matches(v))return;
     }
     await previewVersion(v);
   }
@@ -577,8 +583,9 @@
         if(choice.template==='custom'||current.slides?.length)showWorking(true);
         if(choice.template==='custom'&&!current.slides?.length)await usePrepared(choice);
         if(current.slides?.length) {
-          const msg=live?.active?'Make the current presentation '+choice.count+' slides.':'';
-          const next=await api('POST','/api/chat',{message:msg,settings:choice});
+          if(live&&!live.offlineSelected&&!live.active)await live.probe();
+          if(live&&!live.offlineSelected&&!live.active)throw Error('Reconnect to live GPT before editing the current draft.');
+          const next=live?.active?await live.applySetup(choice):await api('POST','/api/chat',{message:'',settings:choice});
           const receipt=next.messages?.at(-1);
           transcript.push({role:'user',text:'Updated presentation setup · '+line},{role:'assistant',text:next.reply||'Outline updated.',citations:next.citations,sourceSuggestions:next.sourceSuggestions,versionId:receipt?.versionId,modelUsed:receipt?.modelUsed,modelName:receipt?.modelName,workSummary:receipt?.workSummary});
           dismissSetup();applyState(next);rememberSetup(settings);

@@ -35,7 +35,9 @@ export function readBrief(message){
   let wording=input.replace(countUnit,remove).replace(hanCount,remove).replace(unitCount,remove);
   if(count===null)wording=wording.replace(toCount,remove);
   const resizeWords=new RegExp('\\b(?:based|above|earlier|before|from|total|length|longer|previously|discussed|'+numeral+')\\b','giu');
-  const resizeOnly=count!==null&&!wording.replace(knownAudience,' ').replace(structuralWords,'').replace(resizeWords,'').replace(/[\s\p{P}]/gu,'');
+  // Relative edits use the planner's new total ("two slides longer", "增加两页").
+  const relative=/\b(?:longer|shorter|fewer|more)\s*[.?!]?\s*$|\b(?:increase|reduce|extend|shorten)\s+by\b|(?:增加|再加|再做|减少|缩减|删去|删掉)\s*(?:[0-9零〇一二两三四五六七八九十百])/iu.test(input);
+  const resizeOnly=count!==null&&!relative&&!wording.replace(knownAudience,' ').replace(structuralWords,'').replace(resizeWords,'').replace(/[\s\p{P}]/gu,'');
   return {count,resizeOnly,deck:count!==null||formatWords.test(input),wording:wording.trim()};
 }
 
