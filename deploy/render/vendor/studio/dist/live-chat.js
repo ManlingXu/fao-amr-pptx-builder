@@ -99,15 +99,32 @@
     if(state.pendingBrief||state.brief)payload.brief=state.pendingBrief||state.brief;
     const signature=JSON.stringify(payload);
     if(!pending||pending.signature!==signature)pending={id:uniqueId(),signature};
-    const timed=new AbortController(),timer=setTimeout(()=>timed.abort(),190000);
-    let data;
-    try{
-      const response=await fetch('/api/live/chat',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,requestId:pending.id}),signal:timed.signal});
-      data=await response.json().catch(()=>({}));
-      if(!response.ok){const error=data.message||(typeof data.detail==='string'?data.detail:'')||data.error?.message||(typeof data.error==='string'?data.error:'');throw Error(error||'The live service could not complete this request. Retry or choose Offline demo.');}
-      if(typeof data.reply!=='string')throw Error('The live service returned an incomplete answer. Please retry.');
-    }catch(e){if(e.name==='AbortError')throw Error('The live request is taking longer than expected. Retry the same message to check its result.');throw e;}
-    finally{clearTimeout(timer);}
+    // A proxy may close the connection while the model is still writing. Poll
+    // with the very same request ID so the server returns that turn's result.
+    const liveId=pending.id,serialized=JSON.stringify({...payload,requestId:liveId});
+    const started=Date.now(),deadline=started+240000;
+    let data,delay=1500;
+    while(Date.now()<deadline){
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),Math.min(65000,deadline-Date.now()));
+      let response;
+      try{
+        response=await fetch('/api/live/chat',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:serialized,signal:controller.signal});
+        data=await response.json().catch(()=>null);
+      }catch{data=null;}
+      finally{clearTimeout(timer);}
+      if(response?.ok&&typeof data?.reply==='string')break;
+      const code=data?.code||data?.error;
+      const temporary=code==='in_progress'||code==='cooldown'||!response||(!data&&[502,503,504].includes(response.status));
+      if(!temporary){
+        if(['model_failed','recover_failed','different_request'].includes(code))pending=null;
+        throw Error(data?.message||'The live service could not complete this request.');
+      }
+      const requested=Number(response?.headers.get('Retry-After')||0)*1000;
+      await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(delay,requested),8000)));
+      delay=Math.min(delay*1.6,6000);
+    }
+    if(typeof data?.reply!=='string')throw Error('Your briefing is still processing. Send the same request again to retrieve its result.');
     const slides=Array.isArray(data.slides)?data.slides.map(normalized):state.slides;
     const warnings=Array.isArray(data.warnings)?data.warnings.filter(x=>typeof x==='string'):[];
     const language=data.language||settings.language||'en',topic=data.topic||state.topic||body.message||'AMR briefing';
