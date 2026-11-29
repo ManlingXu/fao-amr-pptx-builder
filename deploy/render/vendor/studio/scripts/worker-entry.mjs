@@ -25,7 +25,6 @@ async function buildTransfer(request,env){
 const pages = new Map([
   ["/", "/index.html"],
   ["/index", "/index.html"],
-  ["/studio", "/studio.html"],
 ]);
 
 function staticResponse(request, selected = request) {
@@ -41,8 +40,11 @@ function staticResponse(request, selected = request) {
     return new Response("Malformed URL", {status: 400});
   }
 
-  // Both legacy HTML documents use relative asset links.
-  if (pathname === "/studio/" || pathname === "/index/") {
+  if (["/studio", "/studio/", "/studio.html", "/studio.html/"].includes(pathname)) {
+    return Response.redirect(new URL("/", url).href, 302);
+  }
+  // The chat page uses relative asset links.
+  if (pathname === "/index/") {
     url.pathname = pathname.slice(0, -1);
     return Response.redirect(url.href, 308);
   }

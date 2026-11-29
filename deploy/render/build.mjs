@@ -44,7 +44,7 @@ async function buildStudio(origin, output) {
   const publicConfig = 'window.PPT_PUBLIC_ORIGINS=Object.freeze(' +
     JSON.stringify({libraryOrigin:origin, studioOrigin:origin}) + ');\n' +
     "const canonical=document.createElement('link');canonical.rel='canonical';" +
-    "canonical.href=window.PPT_PUBLIC_ORIGINS.studioOrigin+(/^\\/studio(?:\\.html)?\\/?$/.test(location.pathname)?'/studio':'/');" +
+    "canonical.href=window.PPT_PUBLIC_ORIGINS.studioOrigin+'/';" +
     "document.head.append(canonical);\n";
   assets['/public-origins.js'] = {
     type:'text/javascript; charset=utf-8', size:Buffer.byteLength(publicConfig), body:publicConfig,

@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFile,readdir } from "node:fs/promises";
 import path from "node:path";
+// Authoring materials stay in the full workspace and are excluded from the public demo.
+const privateRootEntries = new Set([
+  "server", "studio.html", "developer.js", "developer.css", "studio-config.json",
+  "deck-settings.card.json", "deploy", "integrations",
+]);
 const mimeTypes = new Map(Object.entries({
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
@@ -16,7 +21,7 @@ export async function publicFiles(dir, prefix = "") {
   const assets = Object.create(null);
   const entries = await readdir(dir, {withFileTypes: true});
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, "en"))) {
-    if (entry.name.startsWith(".") || (!prefix && entry.name === "server")) continue;
+    if (entry.name.startsWith(".") || (!prefix && privateRootEntries.has(entry.name))) continue;
     const filename = path.join(dir, entry.name);
     const key = prefix + "/" + entry.name;
     if (entry.isDirectory()) Object.assign(assets, await publicFiles(filename, key));

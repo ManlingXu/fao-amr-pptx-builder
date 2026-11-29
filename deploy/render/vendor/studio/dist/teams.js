@@ -142,7 +142,7 @@
       return live?live.offline(method,path,body):window.browserAPI(method,path,body);
     }
     const response = await fetch(path, {method, credentials: 'same-origin', cache:'no-store', headers:body ? {'Content-Type':'application/json'} : {}, body:body ? JSON.stringify(body) : undefined});
-    if (!response.headers.get('content-type')?.includes('application/json')) throw Error('The local app is unavailable. Start Studio and open its localhost address.');
+    if (!response.headers.get('content-type')?.includes('application/json')) throw Error('The presentation service is unavailable. Please try again.');
     const data = await response.json();
     if (!response.ok) {
       const error = Error(typeof data.detail === 'string' ? data.detail : data.error || 'The request could not be completed.');
@@ -705,7 +705,6 @@
       const options=[
         ['PPT Builder · Chat',()=>setView('chat')],
         ['Shared files',()=>setView('files')],
-        ['Developer Mode',()=>{location.href='studio.html';}],
         ...transcript.map((m,i)=>[m.text,()=>{setView('chat');$('thread').children[i]?.scrollIntoView({block:'center'});}]),
         ...(current.slides||[]).map((s,i)=>['Slide '+(i+1)+' · '+s.title,()=>inspect([s])]),
         ...(current.versions||[]).map(v=>['PowerPoint · '+v.id,()=>setView('files')])
