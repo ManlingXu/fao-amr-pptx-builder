@@ -142,18 +142,22 @@ function choice(val,values) {if(!values.includes(val))throw new RequestIssue();r
 function int(val,min,max) {if(!Number.isInteger(val)||val<min||val>max)throw new RequestIssue();return val;}
 
 function validate(raw, headerId) {
-  exact(raw,['requestId','message','action','history','slides','topic','language','previousLanguage','theme','count','settings']);
+  exact(raw,['requestId','message','action','history','slides','topic','brief','language','previousLanguage','theme','count','settings']);
   const id=raw.requestId ?? headerId;
   if(!UUID.test(id || '') || (headerId && id!==headerId))throw new RequestIssue();
   const action=choice(raw.action??'chat',['chat','generate','export']);
   const body={requestId:id.toLowerCase(), action, message:str(raw.message??'',1600,action==='chat'?1:0)};
-  optStr(raw,'topic',300,body);optStr(raw,'language',65,body);optStr(raw,'previousLanguage',65,body);
+  optStr(raw,'topic',300,body);optStr(raw,'brief',1600,body);optStr(raw,'language',65,body);optStr(raw,'previousLanguage',65,body);
   if(raw.theme!==undefined)body.theme=choice(raw.theme,['slate','teal','sand']);
   if(raw.count!==undefined)body.count=int(raw.count,1,20);
   if(raw.settings!==undefined){
-    const s=raw.settings;exact(s,['language','count','audience','template','mode','min_year','model']);
+    const s=raw.settings;exact(s,['language','count','countExact','audience','template','mode','min_year','model']);
     body.settings={}; for(const [key,max] of [['language',65],['audience',180],['template',60],['mode',32],['model',40]])optStr(s,key,max,body.settings);
     if(s.count!==undefined)body.settings.count=int(s.count,1,20);
+    if(s.countExact!==undefined){
+      if(typeof s.countExact!=='boolean')throw new RequestIssue();
+      body.settings.countExact=s.countExact;
+    }
     if(s.min_year!==undefined && s.min_year!==null)body.settings.min_year=int(s.min_year,1900,2100);
   }
   if(raw.history!==undefined) {

@@ -1,7 +1,8 @@
 import notes from './evidence/notes.json' with {type:'json'};
 import discoveryIndex from './evidence/discovery.json' with {type:'json'};
 import {createDiscovery} from './evidence/discovery.mjs';
-import {createLibrary, countryAliases} from './evidence/knowledge.mjs';
+import {createLibrary, countryAliases, briefingPages} from './evidence/knowledge.mjs';
+import {wholeReport} from './evidence/brief-request.mjs';
 import {callDeckTool} from './evidence/deck.mjs';
 
 // Pinned to the published AMR Presentation Library. Keep the publisher's original
@@ -16,6 +17,11 @@ export const snapshotDate = notes.verifiedAt;
 
 export function assessChecked(input) {
   return library.run('assessEvidenceCoverage', input, origin);
+}
+
+export function briefingPool(subject){
+  const report=wholeReport(subject,notes.sources);
+  return {wholeReport:!!report,ids:briefingPages(subject,notes,library,origin,report)};
 }
 
 function publicURL(value) {

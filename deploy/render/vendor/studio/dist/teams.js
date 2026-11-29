@@ -41,7 +41,7 @@
   const languageChoices = [['en','English'],['zh','中文 · Chinese'],['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский']];
   function templateLabel(value){return value==='custom'?preparedLabel():value==='briefing'?'Briefing':'NSA template';}
   function setupKey(){return 'ppt-builder.setup.v5.'+(live?.active?'live':'offline');}
-  function rememberSetup(choice){if(browserEdition)try{sessionStorage.setItem(setupKey(),JSON.stringify({count:choice.count,language:choice.language,audience:choice.audience,template:choice.template,preparedId:choice.preparedId||'',templateCover:!!choice.templateCover,templateClosing:!!choice.templateClosing}));}catch{}}
+  function rememberSetup(choice){if(browserEdition)try{sessionStorage.setItem(setupKey(),JSON.stringify({count:choice.count,countExact:choice.countExact===true,language:choice.language,audience:choice.audience,template:choice.template,preparedId:choice.preparedId||'',templateCover:!!choice.templateCover,templateClosing:!!choice.templateClosing}));}catch{}}
   function restoreSetup(){
     if(!browserEdition)return {};
     try{return JSON.parse(sessionStorage.getItem(setupKey())||'{}')||{};}catch{return {};}
@@ -255,7 +255,7 @@
         choice.preparedId=prepared.id;
       }
       const next=live?.active?await live.restyle(id,choice):await window.browserAPI('POST','/api/export',{version:id,settings:{...choice,templateCover:false,templateClosing:false}});
-      transcript.push({role:'assistant',text:next.reply});applyState(next);storeMessages();return next.versions.at(-1);
+      transcript.push({role:'assistant',text:next.reply,versionId:next.versions.at(-1)?.id});applyState(next);storeMessages();return next.versions.at(-1);
     });
   }
   async function previewCurrent(){
@@ -314,6 +314,11 @@
     let lastBody;
     for (const turn of transcript) {
       const item=bubble(turn.role,turn.text,turn.problem);
+      if(turn.role==='assistant'&&turn.modelUsed && turn.modelName){
+        item.body.querySelector('.bubble-meta').textContent='PPT Builder · '+turn.modelName;
+      }
+      const produced=turn.versionId&&current.versions?.find(v=>v.id===turn.versionId);
+      if(produced)item.body.append(fileCard(produced));
       if(Array.isArray(turn.citations)&&turn.citations.length){
         const refs=el('div',null,'reply-citations');
         for(const c of turn.citations){
@@ -339,7 +344,7 @@
     if ((current.slides?.length || current.versions?.length || current.warnings?.length) && !lastBody) {
       const item=bubble('assistant',current.reply || 'Your current draft'); thread.append(item.row); lastBody=item.body;
     }
-    if (lastBody && current.slides?.length) {
+    if (lastBody && current.slides?.length && current.showDraft!==false) {
       const card=el('div',null,'result-card'), actions=el('div',null,'result-actions'), slides=current.slides;
       card.append(el('h3','Presentation outline'),el('div',[slideCountLabel(slides.length),browserEdition?templateLabel(settings.template):settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
       const ol=el('ol',null,'slide-list'); slides.slice(0,3).forEach(s=>ol.append(el('li',s.title))); card.append(ol);
@@ -355,7 +360,7 @@
     if (lastBody) {
       (current.warnings || []).forEach(w=>lastBody.append(el('p',formatted(w),'notes')));
       const latest=current.versions?.at(-1);
-      if(latest) lastBody.append(fileCard(latest));
+      if(latest&&current.showDraft!==false&&current.slides?.length&&!transcript.some(turn=>turn.versionId===latest.id))lastBody.append(fileCard(latest));
     }
     if(browserEdition&&transcript.length&&!openSetup){
       const replies=el('div',null,'thread-replies');
@@ -375,7 +380,7 @@
   }
   function applyState(next) {
     current=next || {};
-    settings={...defaults,...settings,...current.settings,...(!current.topic?restoreSetup():{})};
+    settings={...defaults,...settings,...current.settings,...(!current.topic&&!current.awaitingTopic&&!current.pendingBrief?restoreSetup():{})};
     if(browserEdition){
       const savedId=settings.preparedId||restoreSetup().preparedId;
       const matched=settings.template==='custom'&&prepared&&savedId===prepared.id;
@@ -407,7 +412,9 @@
     renderThread(); showWorking(true);
     try {
       const next=await api('POST',generate?'/api/export':'/api/chat', generate ? {template:settings.template,settings} : {message:msg,settings});
-      transcript.push({role:'assistant',text:next.reply || (generate?'Presentation generated.':'Draft updated.'),citations:next.citations,sourceSuggestions:next.sourceSuggestions});
+      const receipt=next.messages?.at(-1);
+      transcript.push({role:'assistant',text:next.reply || (generate?'Presentation generated.':'Draft updated.'),citations:next.citations,sourceSuggestions:next.sourceSuggestions,
+        versionId:receipt?.versionId,modelUsed:receipt?.modelUsed,modelName:receipt?.modelName});
       applyState(next); storeMessages();
     } catch (e) {
       transcript.push({role:'assistant',text:e.message,problem:true});
@@ -468,7 +475,7 @@
       }
       if(t.value==='custom'&&!prepared){problem.textContent='Select a .pptx or .potx file.';upload.focus();return null;}
       const selected=t.value==='custom'?prepared:null;
-      return {...defaults,count:Number(count.value),language,audience:audience.value.trim(),template:currentPreset(t.value),model:live?.active?'live':'offline',
+      return {...defaults,count:Number(count.value),countExact:true,language,audience:audience.value.trim(),template:currentPreset(t.value),model:live?.active?'live':'offline',
         preparedId:selected?.id||'',templateCover:!!selected?.cover,templateClosing:!!selected?.closing};
     }
     const stencil=el('p',null,'prepared-card-note');
@@ -493,10 +500,10 @@
         if(choice.template==='custom'||current.slides?.length)showWorking(true);
         if(choice.template==='custom'&&!current.slides?.length)await usePrepared(choice);
         if(current.slides?.length) {
-          const msg=live?.active?'Revise the current presentation to use '+choice.count+' slides in '+choice.language+
-            (choice.audience?' for '+choice.audience:'')+' using the selected presentation template.':'';
+          const msg=live?.active?'Make the current presentation '+choice.count+' slides.':'';
           const next=await api('POST','/api/chat',{message:msg,settings:choice});
-          transcript.push({role:'user',text:'Updated presentation setup · '+line},{role:'assistant',text:next.reply||'Outline updated.',citations:next.citations,sourceSuggestions:next.sourceSuggestions});
+          const receipt=next.messages?.at(-1);
+          transcript.push({role:'user',text:'Updated presentation setup · '+line},{role:'assistant',text:next.reply||'Outline updated.',citations:next.citations,sourceSuggestions:next.sourceSuggestions,versionId:receipt?.versionId,modelUsed:receipt?.modelUsed,modelName:receipt?.modelName});
           dismissSetup();applyState(next);rememberSetup(settings);
         } else {
           settings=choice;rememberSetup(choice);dismissSetup();
@@ -657,7 +664,7 @@
   async function loadHistory() {
     const snapshot=await api('GET','/api/history');
     if(Array.isArray(snapshot.messages) && snapshot.messages.length) {
-      transcript=snapshot.messages.filter(m=>m?.role==='user'||m?.role==='assistant').map(m=>({role:m.role,text:formatted(m.text||m.content||m.message),citations:m.citations,sourceSuggestions:m.sourceSuggestions})).filter(m=>m.text);
+      transcript=snapshot.messages.filter(m=>m?.role==='user'||m?.role==='assistant').map(m=>({role:m.role,text:formatted(m.text||m.content||m.message),citations:m.citations,sourceSuggestions:m.sourceSuggestions,versionId:m.versionId,modelUsed:m.modelUsed,modelName:m.modelName})).filter(m=>m.text);
     }
     if(!transcript.length && transcriptKey()) {
       try{const stored=JSON.parse(sessionStorage.getItem(transcriptKey()) || '[]');if(Array.isArray(stored))transcript=stored.filter(m=>['user','assistant'].includes(m.role)&&typeof m.text==='string');}catch{}

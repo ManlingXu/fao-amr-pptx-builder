@@ -3,8 +3,6 @@
   const node=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
   const btn=(label,fn,cls='')=>{const el=node('button',cls,label);el.type='button';el.onclick=fn;return el;};
   const templates={briefing:'Briefing',nsa:'NSA template',custom:'Uploaded template'};
-  const layouts={split:'Side by side',stacked:'Figure below text'};
-  const signature=v=>[v.template,v.layout].join('|');
   async function show(first,restyle){
     const dia=node('dialog','deck-review'),shell=node('div','review-shell');
     dia.setAttribute('aria-label','Full PowerPoint preview');
@@ -16,7 +14,7 @@
     const workspace=node('div','review-workspace'),toc=node('nav','review-toc'),pages=node('section','review-pages');
     toc.setAttribute('aria-label','All slides');pages.tabIndex=0;pages.setAttribute('aria-label','Full slide pages');
     workspace.append(toc,pages);
-    const controls=node('div','review-controls'),source=btn('View source',sourceToggle),choose=btn('Choose layout & template',design,'review-primary'),download=node('a','review-download','Download PPTX');
+    const controls=node('div','review-controls'),source=btn('View source',sourceToggle),choose=btn('Change template',design,'review-primary'),download=node('a','review-download','Download PPTX');
     const versions=node('select','review-versions');versions.setAttribute('aria-label','Preview version');
     versions.onchange=()=>load(list.find(v=>v.id===versions.value));
     controls.append(versions,source,choose,download);
@@ -54,7 +52,7 @@
       hideDrawer();notify('Opening PowerPoint…');choose.disabled=true;source.disabled=true;
       reader?.close();reader=null;active=v;toc.replaceChildren();pages.replaceChildren();papers=[];navs=[];
       versions.replaceChildren(...list.map(item=>{const op=node('option','','Version '+item.id.replace(/^v/,'')+' · '+(templates[item.template]||item.template));op.value=item.id;return op;}));versions.value=v.id;
-      small.textContent=(templates[v.template]||v.template)+'  /  '+(layouts[v.layout]||'Layout')+'  /  '+v.slide_count+' slides';
+      small.textContent=(templates[v.template]||v.template)+'  /  '+v.slide_count+' slides';
       download.href=v.files.pptx;download.download=v.filename||'AMR-'+v.template+'-'+v.id+'.pptx';
       try{
         const next=await window.DeckReader.open(v.files.pptx);
@@ -87,25 +85,24 @@
     function design(){
       if(!drawer.hidden&&drawer.dataset.mode==='design'){hideDrawer();return;}
       hideDrawer();drawer.hidden=false;drawer.dataset.mode='design';
-      const heading=node('h3','','Choose layout & template'),form=node('form','review-form');
-      const temp=node('select'),layout=node('select'),file=node('input');file.type='file';file.accept='.pptx,.potx';let chosen=null;
+      const heading=node('h3','','Change template'),form=node('form','review-form');
+      const temp=node('select'),file=node('input');file.type='file';file.accept='.pptx,.potx';let chosen=null;
       const label=(txt,input)=>{const w=node('label','',txt);w.append(input);return w;};
       function option(el,id,text){const op=node('option','',text);op.value=id;el.append(op);}
       option(temp,'briefing','Briefing');option(temp,'nsa','NSA template');option(temp,'custom','Upload my PowerPoint');
-      for(const [id,text] of Object.entries(layouts))option(layout,id,text);
-      temp.value=active.template;layout.value=active.layout||'split';
+      temp.value=active.template;
       const own=label('PowerPoint template',file);own.hidden=temp.value!=='custom';
       const problem=node('span','review-form-error');problem.setAttribute('role','alert');
-      temp.onchange=()=>{own.hidden=temp.value!=='custom';if(temp.value!==active.template)layout.value=temp.value==='briefing'?'split':'stacked';problem.textContent='';};
+      temp.onchange=()=>{own.hidden=temp.value!=='custom';problem.textContent='';};
       file.onchange=()=>{chosen=file.files[0]||null;};
       const apply=node('button','review-primary','Apply & preview');apply.type='submit';
       const cancel=btn('Back',hideDrawer);
-      form.append(label('Template',temp),label('Slide layout',layout),own,apply,cancel,problem);drawer.append(heading,form);temp.focus();
+      form.append(label('Template',temp),own,apply,cancel,problem);drawer.append(heading,form);temp.focus();
       form.onsubmit=async e=>{
         e.preventDefault();if(applying)return;
         if(temp.value==='custom'&&!chosen&&active.template!=='custom'){problem.textContent='Choose a .pptx or .potx file.';file.focus();return;}
-        const choice={template:temp.value,layout:layout.value};
-        if(signature(choice)===signature(active)&&!chosen){hideDrawer();return;}
+        if(temp.value===active.template&&!chosen){hideDrawer();return;}
+        const choice={template:temp.value,layout:temp.value==='briefing'?'split':'stacked'};
         applying=true;apply.disabled=cancel.disabled=versions.disabled=choose.disabled=true;apply.textContent='Applying…';problem.textContent='';
         try{
           const next=await restyle(active.id,choice,chosen);

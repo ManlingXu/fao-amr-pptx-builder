@@ -1,4 +1,5 @@
-import {assessChecked, checkedPage, coversQuestion, suggestOriginalPages, snapshotDate} from './evidence-fallback.mjs';
+import {assessChecked, briefingPool, checkedPage, coversQuestion, suggestOriginalPages, snapshotDate} from './evidence-fallback.mjs';
+import {readBrief,briefSubject,sizeMessage} from './evidence/brief-request.mjs';
 const RESPONSES = 'https://api.openai.com/v1/responses';
 const KNOWN_LANGUAGES = new Set(['en', 'zh', 'fr', 'es', 'ar']);
 const THEMES = new Set(['slate', 'teal', 'sand']);
@@ -45,7 +46,7 @@ async function remote(fetcher,url,options,costly=false){
   }
   try{return await res.json();}catch{throw problem(502,costly?'The GPT service returned an unreadable response.':'The evidence service returned an unreadable response.');}
 }
-async function model(fetcher,env,schemaName,schema,instructions,payload,tokens) {
+async function model(fetcher,env,schemaName,schema,instructions,payload,tokens,onCompletion) {
   const modelName=env.OPENAI_MODEL||env.PPT_STUDIO_OPENAI_MODEL||'gpt-6.2-sol';
   if(!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,100}$/.test(modelName))throw problem(503,'A valid server-side OpenAI model is required.');
   const result=await remote(fetcher,RESPONSES,{method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
@@ -55,7 +56,7 @@ async function model(fetcher,env,schemaName,schema,instructions,payload,tokens) 
   if(parts.some(p=>p.type==='refusal'))throw problem(422,'GPT declined this request. Please rephrase the brief.');
   if(result.status==='incomplete'||result.status==='failed'||result.error)throw problem(502,'GPT did not return a complete response. Try a shorter brief.');
   const content=parts.filter(p=>p.type==='output_text').map(p=>p.text).join('');
-  try{const data=JSON.parse(content);if(!data||typeof data!=='object'||Array.isArray(data))throw 0;return data;}
+  try{const data=JSON.parse(content);if(!data||typeof data!=='object'||Array.isArray(data))throw 0;onCompletion(clip(result.model,100)||modelName);return data;}
   catch{throw problem(502,'GPT returned an invalid structured result.');}
 }
 function evidenceWording(raw,lang){
@@ -188,8 +189,9 @@ export async function liveTurn({body,env,fetcher=fetch}) {
   const prior=checkedPrior(body.slides||[],priorLang,minYear);
   const count=clampCount(body.count??settings.count,prior.length||5);
   const history=historyItems(body.history);
-  const state={intent:'chat',reply:'',topic:safeTopic(prior,priorLang),language:requested,
+  const state={intent:'chat',reply:'',topic:safeTopic(prior,priorLang),language:requested,modelUsed:false,
     theme:resolveTheme(body,settings),slides:[],citations:[],sourceSuggestions:[],warnings:[],evidenceVerifiedAt:snapshotDate};
+  const onCompletion=name=>{state.modelUsed=true;state.modelName=name;};
 
   function abstain(language) {
     state.reply=(messages[language]||messages.en).empty;
@@ -200,7 +202,9 @@ export async function liveTurn({body,env,fetcher=fetch}) {
     state.slides=rows;state.citations=rows.map(reference);state.topic=safeTopic(rows,state.language);
     state.download={kind:'client',url:null,fileName:'AMR_Evidence_Brief.pptx',slideCount:rows.length,
       artifact:{slides:rows,language:state.language,theme:state.theme},reason:'checked_original_source_links'};
-    state.reply=(messages[state.language]||messages.en).local;
+    state.reply=state.requestedCount
+      ? (state.language==='en'?'Your '+rows.length+'-slide PowerPoint is ready.':state.language==='zh'?'已生成 '+rows.length+' 页 PowerPoint。':(messages[state.language]||messages.en).ready)
+      : (messages[state.language]||messages.en).local;
     return state;
   }
   const unknownLanguage=()=>{state.reply='A checked text edition is available in English, Chinese, French, Spanish or Arabic. Please choose one of those editions.';return state;};
@@ -225,20 +229,39 @@ export async function liveTurn({body,env,fetcher=fetch}) {
     state.reply=state.sourceSuggestions.length?(locatorText[requested]||locatorText.en):(messages[requested]||messages.en).empty;
     return state;
   }
-  const canReuse=prior.length && purelyStructural(message);
-  const initialScope=canReuse || help.test(message) ? null : independentScope(message,requested);
-  if(!canReuse && !help.test(message) && !initialScope) {
+  const request=readBrief(message);
+  if(request.count!==null&&(request.count<1||request.count>20)){
+    state.reply=requested==='zh'?'当前支持 1 至 20 页，请选择这个范围内的页数。':'Choose a slide count between 1 and 20 for this presentation.';
+    return state;
+  }
+  const previousBrief=clip(body.brief,1600) || [...history].reverse().find(t=>
+    t.role==='user' && !readBrief(t.content).resizeOnly && !purelyStructural(t.content) && !help.test(t.content))?.content ||
+    (prior.length && prior.every(p=>p.sourceId===prior[0].sourceId)?prior[0].sourceTitle:'');
+  if(request.resizeOnly&&!previousBrief){
+    state.requestedCount=request.count;
+    state.awaitingTopic=true;
+    state.reply=requested==='zh'?'可以做 '+request.count+' 页。你想讲什么主题，或使用哪份 PPT？':
+      'I can prepare '+request.count+' slides. What topic or source presentation should I use?';
+    return state;
+  }
+  const canReuse=prior.length && purelyStructural(message) && !request.resizeOnly;
+  const plan=(request.deck||action==='generate')&&!canReuse&&!help.test(message);
+  const effective=request.resizeOnly?previousBrief:message;
+  const subject=briefSubject(evidenceWording(readBrief(effective).wording,requested));
+  const initialScope=canReuse || plan || help.test(message) ? null : independentScope(message,requested);
+  if(!canReuse && !plan && !help.test(message) && !initialScope) {
     state.intent=action==='generate'?'generate':'answer';
     return abstain(requested);
   }
 
   const route=await model(fetcher,env,'studio_route',routeSchema,routingInstructions,{
-    message,action,history,current:{theme:state.theme,language:requested,count,
-      slides:prior.map(({evidenceId,page,title})=>({evidenceId,page,title}))}},450);
+    message,action,history,current:{theme:state.theme,language:requested,count:request.count??count,
+      brief:previousBrief||undefined,slides:prior.map(({evidenceId,page,title})=>({evidenceId,page,title}))}},450,onCompletion);
   if(!intents.includes(route.intent))throw problem(502,'GPT returned an unsupported conversation action.');
   state.language=locale(route.language,requested);state.replyLanguage=state.language;
   state.theme=THEMES.has(route.theme)?route.theme:state.theme;
   state.intent=action==='chat'?route.intent:'generate';
+  if(request.resizeOnly||(plan&&request.count!==null&&['revise','export'].includes(state.intent)))state.intent='generate';
   const phrase=messages[state.language]||messages.en;
   if(state.intent==='chat') {
     if(help.test(message)) {state.reply=helpText[state.language]||helpText.en;state.slides=prior;return state;}
@@ -248,19 +271,44 @@ export async function liveTurn({body,env,fetcher=fetch}) {
   const reuse=canReuse && ['revise','export','generate'].includes(state.intent);
   if(reuse && state.intent==='export' && !route.adapt && state.language===priorLang &&
      /^(?:(?:please\s+)?(?:export|download|generate|save|send)(?:\s+(?:the|my|this|current|deck|presentation|pptx?|powerpoint|file|it|now))*|(?:请)?(?:导出|下载|生成)(?:当前)?(?:大纲|简报|幻灯片|PPT)?)[\s.!！。]*$/iu.test(message))return exportRows(prior);
-  const ids=reuse?prior.map(row=>row.evidenceId):assessOriginal(initialScope||independentScope(message,state.language),route);
+  const deck=plan&&['generate','outline','revise','export'].includes(state.intent);
+  const pool=deck?briefingPool(subject):null;
+  const ids=pool?pool.ids:reuse?prior.map(row=>row.evidenceId):assessOriginal(initialScope||independentScope(message,state.language),route);
+  const n=request.count??(deck&&(body.count!=null||settings.count!=null)?count:clampCount(route.count,count));
+  const mustMatch=deck&&(request.count!==null||body.count!=null||settings.countExact||count!==5);
+  if(deck){
+    state.brief=effective;
+    state.requestedCount=n;
+  }
+  function insufficient(have){
+    state.reply=sizeMessage(n,have,state.language);
+    state.availableCount=have;
+    state.sourceSuggestions=suggestOriginalPages(subject);
+    return state;
+  }
   const candidates=new Map();
   for(const id of ids) {
     const row=checkedPage(id,state.language);
     if(row && recent(row,minYear))candidates.set(id,row);
   }
-  if(!candidates.size)return abstain(state.language);
-  const n=clampCount(route.count,count);
-  const ranked=await model(fetcher,env,'studio_grounded',finalSchema,groundedInstructions,{
-    intent:state.intent,message,count:n,history,language:state.language,current:prior.map(row=>row.evidenceId),
-    verifiedNotes:[...candidates.values()].map(compact)},450);
-  const picked=selectedIds(ranked.evidenceIds,candidates,state.intent==='answer'?5:n);
-  if(!picked.length || (!reuse && !coversQuestion(evidenceWording(message,state.language),picked)))return abstain(state.language);
+  if(!candidates.size)return deck?insufficient(0):abstain(state.language);
+  const orderInstructions=deck?'\nFor a briefing, rank enough distinct suitable pages to meet the requested total. Broad briefs can include relevant context, findings and implications. For a linked report overview every substantive section of that edition is in scope. Honor the full wording and any narrower constraints. Slide count, audience, language and design are presentation instructions. Never use unrelated material to fill a gap.':'';
+  const ranked=await model(fetcher,env,'studio_grounded',finalSchema,groundedInstructions+orderInstructions,{
+    intent:state.intent,message,brief:deck?effective:undefined,count:n,history,language:state.language,current:prior.map(row=>row.evidenceId),
+    verifiedNotes:[...candidates.values()].map(compact)},600,onCompletion);
+  let picked=selectedIds(ranked.evidenceIds,candidates,state.intent==='answer'?5:n);
+  if(!picked.length)return deck?insufficient(0):abstain(state.language);
+  if(deck && pool.wholeReport && picked.length<n){
+    // The explicitly named edition is the scope. Reuse only its other checked pages.
+    picked=[...new Set([...picked,...candidates.keys()])].slice(0,n);
+  }
+  if(request.resizeOnly&&deck&&n>prior.length){
+    const carry=prior.map(s=>s.evidenceId).filter(id=>candidates.has(id));
+    picked=[...new Set([...carry,...picked])].slice(0,n);
+    if(pool.wholeReport)picked.sort((x,y)=>candidates.get(x).page-candidates.get(y).page);
+  }
+  if(!deck&&!reuse&&!coversQuestion(evidenceWording(message,state.language),picked))return abstain(state.language);
+  if(mustMatch&&picked.length!==n)return insufficient(picked.length);
   const rows=picked.map(id=>candidates.get(id));state.citations=rows.map(reference);
   if(state.intent==='answer') {
     state.reply=rows.map(row=>row.summary).join('\n\n');

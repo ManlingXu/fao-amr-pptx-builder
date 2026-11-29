@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   if (!window.BROWSER_EDITION) return;
-  const libraryOrigin=window.PPT_PUBLIC_ORIGINS?.libraryOrigin||location.origin;
+  const libraryOrigin=window.PPT_PUBLIC_ORIGINS?.libraryOrigin||'https://amr-evidence-library.light-sun-3036.chatgpt.site';
   const key='ppt-builder.hosted-chat.v5';
   const preference='ppt-builder.hosted-mode';
   const initial=()=>({topic:'',slides:[],messages:[],versions:[],reply:'',settings:{model:'live'},warnings:[],citations:[]});
@@ -85,7 +85,7 @@
     const versions=[];
     for(const v of state.versions)versions.push({id:v.id,slide_count:v.slides.length+(v.template==='custom'?Number(!!v.templateCover)+Number(!!v.templateClosing):0),language:v.language,template:v.template,layout:v.layout||(v.template==='briefing'?'split':'stacked'),filename:v.filename,rows:v.slides,files:await versionFiles(v,true)});
     return {...state,slides:slidesForDisplay(state.slides),settings:{...state.settings,model:'live'},messages:state.messages,
-      versions,model_used:true,warnings:[...state.warnings,...(versions.some(v=>!v.files.pptx)?['A previous custom-template file was cleared on reload. Choose your template and generate again.']:[])]};
+      versions,model_used:state.modelUsed===true,warnings:[...state.warnings,...(versions.some(v=>!v.files.pptx)?['A previous custom-template file was cleared on reload. Choose your template and generate again.']:[])]};
   }
   function uniqueId(){return crypto.randomUUID();}
   async function turn(body={},generate=false){
@@ -94,7 +94,9 @@
     const theme='teal';
     const payload={action:generate?'export':'chat',message:generate?'':(body.message||'Apply the selected settings to the current brief.'),history:historyTurns,
       slides:state.slides.map(({evidenceId,sourceId,page,title,summary,notes,proof,adapted})=>({evidenceId,sourceId,page,title,summary,notes,proof,adapted})),previousLanguage:state.settings.language||settings.language||'en',topic:String(state.topic||'').slice(0,300),language:settings.language||'en',theme,
-      settings:{count:settings.count,language:settings.language||'en',audience:settings.audience||'',template:'custom',mode:settings.mode,min_year:settings.min_year}};
+      settings:{count:settings.count,countExact:settings.countExact===true,language:settings.language||'en',audience:settings.audience||'',template:'custom',mode:settings.mode,min_year:settings.min_year}};
+    if(!generate&&state.awaitingTopic)payload.action='generate';
+    if(state.pendingBrief||state.brief)payload.brief=state.pendingBrief||state.brief;
     const signature=JSON.stringify(payload);
     if(!pending||pending.signature!==signature)pending={id:uniqueId(),signature};
     const timed=new AbortController(),timer=setTimeout(()=>timed.abort(),110000);
@@ -119,11 +121,21 @@
         filename:(typeof download.fileName==='string'?download.fileName:'AMR-Briefing.pptx').split(/[\\/]/).pop()};
       await versionFiles(v);
     }
-    state.topic=topic;state.settings={...settings,language,model:'live',theme:data.theme||theme};state.slides=slides;state.warnings=warnings;state.reply=data.reply;
+    const updatesDraft=slides.length>0&&(v||['outline','revise','generate'].includes(data.intent));
+    state.showDraft=!!updatesDraft;
+    state.awaitingTopic=data.awaitingTopic===true;
+    state.modelUsed=data.modelUsed===true;state.modelName=data.modelName;
+    if(updatesDraft){
+      state.topic=topic;state.slides=slides;state.brief=data.brief||state.brief;
+      state.pendingBrief='';
+    }else if(data.brief && data.availableCount!=null)state.pendingBrief=data.brief;
+    else if(!state.slides.length&&data.intent==='answer'&&data.citations?.length)state.brief=body.message;
+    state.settings={...settings,language,model:'live',theme:data.theme||theme,count:data.requestedCount??settings.count};
+    state.warnings=warnings;state.reply=data.reply;
     state.citations=Array.isArray(data.citations)?data.citations:[];
     state.sourceSuggestions=Array.isArray(data.sourceSuggestions)?data.sourceSuggestions.filter(s=>s.coverage==='original_page_locator'&&url(s.downloadUrl)).slice(0,3):[];
     const userText=generate?'Generate PowerPoint':body.message||'Update deck settings';
-    state.messages.push({role:'user',content:userText},{role:'assistant',content:data.reply,citations:state.citations,sourceSuggestions:state.sourceSuggestions});state.messages=state.messages.slice(-60);
+    state.messages.push({role:'user',content:userText},{role:'assistant',content:data.reply,citations:state.citations,sourceSuggestions:state.sourceSuggestions,versionId:v?.id,modelUsed:state.modelUsed,modelName:state.modelName});state.messages=state.messages.slice(-60);
     if(v){state.sequence=(state.sequence||0)+1;state.versions.push(v);if(state.versions.length>12)clearFiles(state.versions.shift());}
     pending=null;persist();return history();
   }
@@ -140,7 +152,8 @@
     state.sequence=seq;state.versions.push(v);
     if(state.versions.length>12)clearFiles(state.versions.shift());
     state.settings={...state.settings,...choice};state.reply='Applied the selected design to all '+v.slides.length+' slides from '+prior.id+'.';
-    state.messages.push({role:'assistant',content:state.reply});persist();return history();
+    state.showDraft=true;state.modelUsed=false;state.modelName=undefined;
+    state.messages.push({role:'assistant',content:state.reply,versionId:v.id});persist();return history();
   }
   window.liveStudio={libraryOrigin,probe,choose,get active(){return active;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,restyle,offline,publicDeck};
 })();

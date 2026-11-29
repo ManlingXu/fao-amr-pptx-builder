@@ -327,4 +327,22 @@ function assess(input,corpus,origin,run){
     limits:'Lexical scope alignment is a conservative screening aid. It cannot establish entailment of an arbitrary question or an unrecognized constraint. Specify project names or specialist entities with requiredConcepts. Check the publisher’s original before extending any note.'};
 }
 
+// A briefing may cover several aspects of a topic on different slides. Keep
+// place and time constraints while letting the model rank individual pages.
+export function briefingPages(subject,corpus,library,origin,reportId){
+  if(!subject||subject.length>500)return [];
+  if(reportId)return corpus.pages.filter(p=>p.sourceId===reportId&&p.evidenceId&&p.summary)
+    .sort((a,b)=>a.page-b.page).map(p=>p.evidenceId);
+  const sources=new Map(corpus.sources.map(s=>[s.id,s]));
+  const places=countryCodes.filter(code=>[...countryAliases[code]].some(alias=>literal(subject,alias)));
+  const years=[...subject.matchAll(/\b(?:19|20)\d{2}\b/g)].map(m=>m[0]);
+  const rows=library.run('searchPages',{q:subject,scope:'evidence',limit:50},origin).results;
+  return rows.filter(p=>{
+    const s=sources.get(p.sourceId);
+    const context=[s.country,s.title,p.title,p.summary,p.summaryZh].join(' ');
+    return (!places.length||places.some(code=>[...countryAliases[code]].some(alias=>literal(context,alias)))) &&
+      (!years.length||years.some(year=>context.includes(year)));
+  }).map(p=>p.evidenceId);
+}
+
 export {createLibrary, ApiProblem, countryAliases, countryCodes};
