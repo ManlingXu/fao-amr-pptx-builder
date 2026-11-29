@@ -5,6 +5,8 @@ import {gunzipSync} from 'node:zlib';
 import {createOriginalLibrary} from '../src/originals/library.mjs';
 import {originalTurn} from '../src/originals/agent.mjs';
 import {validateItem} from '../src/originals/draft.mjs';
+import {verifiedComparison} from '../src/originals/comparison.mjs';
+import {runInNewContext} from 'node:vm';
 
 const privatePack=process.env.PPT_PRIVATE_CORPUS_FILE||new URL('../.sites-runtime/originals/private-corpus.json.gz',import.meta.url);
 const data=existsSync(privatePack)?JSON.parse(gunzipSync(readFileSync(privatePack))):null;
@@ -28,6 +30,29 @@ test('OCR discovery labels cannot substantiate a number',()=>{
   const row={title:'Result',body:'A number',refs:[{id:'P1.1',field:'labels.0',quote:'Farmers'}]};
   const corpus=new Map([['P1.1',{material:[{field:'search label',key:'labels.0',text:'Farmers'}]}]]);
   assert.equal(validateItem(row,corpus),null);
+});
+
+test('an editable numerical comparison requires matching source values and retains the same scale in both templates',()=>{
+  const fields=[{key:'text.1',field:'slide text',text:'67% casos tratados com AB'},
+    {key:'text.2',field:'slide text',text:'59,3% casos tratados com AB'},{key:'labels.0',field:'search label',text:'99%'}];
+  const ctx=new Map([['P17.3',{material:fields}]]),item={proofs:[{id:'P17.3'}]};
+  const chart={measure:'Cases treated with antibiotics',unit:'%',points:[
+    {label:'First period',value:67,id:'P17.3',field:'text.1'},{label:'Second period',value:59.3,id:'P17.3',field:'text.2'}]};
+  const verified=verifiedComparison(chart,item,ctx);
+  assert.deepEqual(verified.visual.points.map(p=>p.value),[67,59.3]);
+  for(const change of [{value:59.7},{value:99,field:'labels.0'},{id:'P18.3'},{field:'text.1'}]){
+    assert.equal(verifiedComparison({...chart,points:[chart.points[0],{...chart.points[1],...change}]},item,ctx),null);
+  }
+  const runtime={window:{}};runInNewContext(readFileSync(new URL('../dist/brief-layout.js',import.meta.url),'utf8'),runtime);
+  const row={title:'A smaller share required treatment',summary:'The reported share fell.',sourceTitle:'A dairy case',page:3,comparison:verified.visual};
+  for(const template of ['briefing','nsa','custom']){
+    const parts=runtime.window.BriefLayout.compose(row,{width:12192000,height:6858000},{template,layout:template==='briefing'?'split':'stacked',language:'en'},0,1);
+    assert.deepEqual(Array.from(parts.filter(p=>p.name.startsWith('Comparison value')),p=>p.txt),['67%','59.3%']);
+    for(const [i,p] of chart.points.entries()){
+      const bar=parts.find(s=>s.name==='Comparison bar '+(i+1)),track=parts.find(s=>s.name==='Comparison scale '+(i+1));
+      assert.ok(Math.abs(bar.w/track.w-p.value/100)<1e-9);assert.ok(bar.y>0&&bar.y+bar.h<.88);
+    }
+  }
 });
 test('general research, locked title edits, selective edits, merges and tampered state',{skip:!lib},async()=>{
   const source=lib.matchSources('the importance of guidelines Ghana',1)[0].id;

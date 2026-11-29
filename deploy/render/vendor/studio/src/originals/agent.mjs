@@ -1,8 +1,9 @@
 import {model} from './model.mjs';
-import {planSchema,authorSchema,headingsSchema,groupsSchema,coachingSchema,verifySchema,plannerPrompt,authorPrompt,coachingPrompt,verifyPrompt} from './prompts.mjs';
+import {planSchema,authorSchema,deckAuthorSchema,headingsSchema,groupsSchema,coachingSchema,verifySchema,plannerPrompt,authorPrompt,coachingPrompt,verifyPrompt} from './prompts.mjs';
 import {draftSigner,priorRows,richRow,citeAll,validateItem,IDs,clean} from './draft.mjs';
 import {chooseVisual,readVisual,visualSchema,visualPrompt,pairedReading} from './visual.mjs';
 import {readBrief} from '../evidence/brief-request.mjs';
+import {verifiedComparison} from './comparison.mjs';
 
 const range=n=>Array.from({length:n},(_,i)=>[i+1]);
 const slim=s=>({title:s.title,body:s.summary,notes:s.notes,sourceKeys:s.sourceKeys});
@@ -224,10 +225,11 @@ export async function originalTurn({body,env,fetcher,visitor}){
   async function writeAndCheck(positions,corpus,existing=[],repair=false){
     const byId=new Map(corpus.map(c=>[c.id,c]));
     const selectedSlots=positions.map(i=>editJobs[i]).filter(Boolean);
-    const authored=await ask('write_from_originals',authorSchema,authorPrompt,{...writeInput,requestedItems:deck||finding?positions.length:0,
+    const graphicRule='For a deck slide whose point is a quantitative comparison, include an editable graphic when it will help the audience: give the common measure, unit (% for percentages) and 2 to 4 concise, distinctly labelled values directly recorded in the cited originals. Point to the exact original id and field key for EACH numeric value. Labels describe comparable categories or periods with the same metric and denominator definition. If the original distinguishes two periods without their dates use First period and Second period. Do not graph a target as an observation, unrelated percentages, a causal claim, or a calculated change as if it were a period. When a comparison is unsuitable leave measure/unit empty and points empty. Write labels in the output language.';
+    const authored=await ask('write_from_originals',deck?deckAuthorSchema:authorSchema,deck?authorPrompt+'\n'+graphicRule:authorPrompt,{...writeInput,requestedItems:deck||finding?positions.length:0,
       slots:selectedSlots,existingOutline:[...unchanged.map(s=>s.title),...existing.map(s=>s.title)],originalPages:corpus,
       ...(repair?{instruction:'Check these passages for what was missing. Return only distinct supported items, preserve any restrictions and edit fields. For a briefing write the missing slides only. Do not fill any gap with a made-up claim.'}:{})},
-      deck||finding?Math.min(12500,1000+positions.length*(finding?235:435)):2100);
+      deck||finding?Math.min(14000,1000+positions.length*(finding?235:580)):2100);
     if(!topic)topic=clean(authored.topic,250);reportedGap=clean(authored.gap,650);
     const verified=[];
     for(const [i,item] of (authored.items||[]).slice(0,deck||finding?positions.length:5).entries()){
@@ -237,11 +239,12 @@ export async function originalTurn({body,env,fetcher,visitor}){
         for(const key of ['title','body','notes'])if(!fields.includes(key))row[key]=slot.current[0][key];
       }
       const v=validateItem(row,byId,slot?.allowedSourceIds);
-      if(v)verified.push({...v,index:pos});
+      if(v)verified.push({...v,index:pos,comparison:deck?verifiedComparison(row.comparison,v,byId):null});
     }
     if(!verified.length){checkReason='';return [];}
-    const supported=await ask('check_original_evidence',verifySchema,verifyPrompt,{request:message,language:state.language,
+    const supported=await ask('check_original_evidence',verifySchema,verifyPrompt+' Evaluate each proposed comparison separately. Include its item index in supportedComparisons only when each label maps to its exact value, the same measure and unit are comparable for the named categories, and the graphic answers the slide title without overstating the source. Do not reject accurate slide text solely because an optional graphic is unsuitable. When there is no graphic return an empty supportedComparisons list.',{request:message,language:state.language,
       items:verified.map((v,i)=>({index:i+1,title:v.title,body:v.summary,notes:v.notes,
+        ...(v.comparison?{proposedComparison:v.comparison.visual,comparisonEvidence:v.comparison.evidence}:{}),
         evidence:IDs(v.proofs.map(p=>p.id)).map(id=>{const c=byId.get(id);return {id,source:c.document,page:c.page,
           cited:v.proofs.filter(p=>p.id===id).map(p=>({field:p.field,text:p.segment})),
           supportingContext:c.material.filter(m=>!['search label','slide title'].includes(m.field)).map(m=>m.text).join(' ').slice(0,1300)};}),
@@ -252,6 +255,9 @@ export async function originalTurn({body,env,fetcher,visitor}){
       if(!supported.accepted.includes(i+1))continue;
       const slot=editJobs[v.index],sources=IDs([...(slot?.originalSourceIds||[]),...v.proofs.map(p=>p.id)]);
       const row=richRow(lib,{evidenceId:sources[0],title:v.title,summary:v.summary,notes:v.notes,sourceKeys:sources,evidenceFields:IDs(v.proofs.map(p=>p.field))});
+      const preserved=slot?.currentPositions?.length===1&&!fields.includes('body')&&prior[slot.currentPositions[0]-1]?.comparison;
+      if(preserved)row.comparison=preserved;
+      else if(v.comparison&&supported.supportedComparisons?.includes(i+1))row.comparison=v.comparison.visual;
       row.proof=await signer.sign(row);accepted.push({index:v.index,row});
     }
     return accepted;

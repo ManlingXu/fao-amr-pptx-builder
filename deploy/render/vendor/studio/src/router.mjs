@@ -187,6 +187,14 @@ function validate(raw, headerId) {
         if(typeof s.proof!=='string' || !/^[0-9a-f]{64}$/.test(s.proof))throw new RequestIssue();
         row.proof=s.proof;
       }
+      if(s.comparison!==undefined){
+        const c=s.comparison;exact(c,['measure','unit','points']);
+        if(!Array.isArray(c.points)||c.points.length<2||c.points.length>4)throw new RequestIssue();
+        row.comparison={measure:str(c.measure,90,1),unit:str(c.unit,24,1),points:c.points.map(p=>{
+          exact(p,['label','value']);if(!Number.isFinite(p.value)||p.value<0||p.value>1e12)throw new RequestIssue();
+          return {label:str(p.label,65,1),value:p.value};
+        })};
+      }
       if(s.adapted!==undefined) {
         if(typeof s.adapted!=='boolean')throw new RequestIssue();
         row.adapted=s.adapted;

@@ -312,6 +312,7 @@
       const d={sourceId:clean(r.sourceId),title:clean(r.title),summary:clean(r.summary||r.evidence||r.body),url:safeURL(r.sourceUrl||r.url||r.publisherUrl),
         page:Number(r.page??r.originalPage),sourceTitle:clean(r.sourceTitle||r.source||r.publisher||'Source'),recordUrl:safeURL(r.citationUrl||r.recordUrl),publisherUrl:safeURL(r.publisherUrl),archiveMember:clean(r.archiveMember),notes:clean(r.notes),references:(r.references||[]).map(ref=>[clean(ref.sourceTitle)+' · '+words(lang)[2]+' '+Number(ref.page),safeURL(ref.citationUrl)]).flat().filter(Boolean)};
       if(!d.title||!d.summary||!d.url||!Number.isInteger(d.page)||d.page<1)throw Error('Slide '+(i+1)+' needs checked text, an original page number and a source link.');
+      if(r.comparison)d.comparison=r.comparison;
       return d;
     });
     const layout=s.selected,items=[...(options.cover?[{title:clean(options.title)||rows[0].title}]:[]),...rows,...(options.closing?[{title:clean(options.closingTitle)||words(lang)[3]}]:[])];

@@ -8,7 +8,11 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'
 export async function draftSigner(env,visitor='') {
   const material=env.LIVE_STATE_SECRET||env.PPT_STUDIO_STATE_SECRET||env.OPENAI_API_KEY;
   const signingKey=await crypto.subtle.importKey('raw',encoder.encode(material),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
-  const sigData=(s)=>encoder.encode(JSON.stringify(['original-draft/1',visitor,s.evidenceId,s.sourceKeys,s.title,s.summary,s.notes,s.evidenceFields||[]]));
+  const sigData=(s)=>{
+    const values=['original-draft/1',visitor,s.evidenceId,s.sourceKeys,s.title,s.summary,s.notes,s.evidenceFields||[]];
+    if(s.comparison)values.push([s.comparison.measure,s.comparison.unit,s.comparison.points.map(p=>[p.label,p.value])]);
+    return encoder.encode(JSON.stringify(values));
+  };
   return {
     sign:async row=>hex(await crypto.subtle.sign('HMAC',signingKey,sigData(row))),
     valid:async row=>/^[\da-f]{64}$/.test(row.proof||'')&&crypto.subtle.verify('HMAC',signingKey,Uint8Array.from(row.proof.match(/../g),h=>parseInt(h,16)),sigData(row))

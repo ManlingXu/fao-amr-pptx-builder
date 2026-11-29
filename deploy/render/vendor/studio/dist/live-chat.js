@@ -95,7 +95,7 @@
     const historyTurns=state.messages.filter(t=>t.role==='user'||t.role==='assistant').slice(-8).map(t=>({role:t.role,content:String(t.content).slice(0,700)}));
     const theme='teal';
     const payload={action:generate?'export':'chat',message:generate?'':(body.message||'Apply the selected settings to the current brief.'),history:historyTurns,
-      slides:state.slides.map(({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields})=>({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields})),previousLanguage:state.settings.language||settings.language||'en',topic:String(state.topic||'').slice(0,300),language:settings.language||'en',theme,
+      slides:state.slides.map(({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields,comparison})=>({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields,comparison})),previousLanguage:state.settings.language||settings.language||'en',topic:String(state.topic||'').slice(0,300),language:settings.language||'en',theme,
       settings:{count:settings.count,countExact:settings.countExact===true,language:settings.language||'en',audience:settings.audience||'',template:'custom',mode:settings.mode,min_year:settings.min_year}};
     if(!generate&&state.awaitingTopic)payload.action='generate';
     const recent=state.researchKeys??[...state.messages].reverse().find(t=>t.role==='assistant'&&!t.versionId&&t.citations?.length)?.citations?.map(c=>c.evidenceId);

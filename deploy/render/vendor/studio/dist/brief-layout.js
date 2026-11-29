@@ -47,6 +47,22 @@
         text('Evidence',row.summary,header,visualTop-.045,.90,.13,row.summary.length>265?13:16);
         fitPic('Publisher figure, slide '+row.page,original,...fig,.055,visualTop+.085,.89,.875-visualTop-.085);
       }
+    }else if(row.comparison){
+      const chart=row.comparison,top=side?visualTop+.02:visualTop+.195;
+      const x=side?.48:header,w=side?.45:.875;
+      text('Evidence',row.summary,header,visualTop+.012,side?.35:.89,side?.54:.16,row.summary.length>230?15:18);
+      text('Comparison measure',chart.measure,x,top,w,.069,16,true,accent);
+      const max=chart.unit==='%'?100:Math.max(...chart.points.map(p=>p.value));
+      const step=Math.min(.145,(.855-top-.09)/chart.points.length);
+      const number=new Intl.NumberFormat(language,{maximumFractionDigits:6});
+      chart.points.forEach((p,i)=>{
+        const y=top+.082+i*step;
+        const label=number.format(p.value)+(chart.unit==='%'?'%':' '+chart.unit);
+        text('Comparison label '+(i+1),p.label,x,y,w*.67,step*.64,p.label.length>28?12:15);
+        text('Comparison value '+(i+1),label,x+w*.70,y,w*.30,step*.64,16,true);
+        rect('Comparison scale '+(i+1),x,y+step*.66,w,.016,light);
+        if(p.value>0)rect('Comparison bar '+(i+1),x,y+step*.66,w*p.value/max,.016,accent);
+      });
     }else if(details){
       text('Evidence',row.summary,header,visualTop,.87,.16,18);
       const top=visualTop+.195;
