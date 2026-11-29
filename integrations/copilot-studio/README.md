@@ -2,6 +2,8 @@
 
 This directory defines the core search, planning, slide-analysis, draft, template and layout-report operations exposed by the connector. It also contains manual Copilot prompt blueprints for the AI decision layer.
 
+For the conversation setup, add **Ask with Adaptive Card** in a topic and bind the four submitted values: template, slide count, output language and audience. The [downloadable card used as the hosted demo reference](https://ppt-builder-studio.light-sun-3036.chatgpt.site/deck-settings.card.json) uses the Teams-supported schema version 1.5. Populate its template choices with the presets and files available to the actual renderer. For organizational files, show filenames, resolve the chosen identifier using the requester's permissions, and pass the original file to the template operation. The web simulation and the deployed Teams agent require separate testing. [Microsoft setup instructions](https://learn.microsoft.com/en-us/microsoft-copilot-studio/authoring-ask-with-adaptive-card)
+
 | File | Use |
 |---|---|
 | `openapi-entra.swagger.json` | Swagger 2 OAuth template for production organizational identity |

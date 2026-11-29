@@ -216,6 +216,7 @@ class StudioHost:
         role = s.role if s else None
         return {"authenticated": bool(s), "role": role, "sessionId": s.session_id if s else None,
                 "requiresLogin": not bool(s), "modelAvailable": self.enabled(role),
+                "hasTemplate": bool(s and (s.folder / "template.pptx").is_file()),
                 "runtime": "local", "tunnelEnabled": self.tunnel}
 
     def present(self, s, result):

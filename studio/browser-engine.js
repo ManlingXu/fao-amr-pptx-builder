@@ -152,7 +152,10 @@
       const msg=String(body.message||'').trim();
       const settings=configuration(state.settings,body.settings||{},msg);
       if(!['zh','en'].includes(settings.language))throw Error('The browser collection supports English and Chinese. Choose one of these languages.');
-      if(!msg&&!state.topic)throw Error('Enter a briefing topic first.');
+      if(!msg&&!state.topic){
+        if(!body.settings)throw Error('Enter a briefing topic first.');
+        state.settings=settings;state.reply='Brief settings updated.';save();return snapshot(rows);
+      }
       const why=msg.match(/^(?:why (?:did you )?(?:select |choose )?|explain |source (?:for )?)(?:slide )?(\d+)[?.! ]*$/i)||msg.match(/^(?:为什么选|解释|来源).*?第?\s*(\d+)\s*页[？?]?$/);
       const move=msg.match(/^move (?:slide )?(\d+) to (?:slide )?(\d+)[.! ]*$/i)||msg.match(/^(?:把|将)?第?(\d+)页移(?:到|至)第?(\d+)页$/);
       const remove=msg.match(/^(?:remove|delete) (?:slide )?(\d+)[.! ]*$/i)||msg.match(/^(?:删除|移除)第?(\d+)页$/);

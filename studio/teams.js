@@ -14,6 +14,7 @@
   let transcript = [];
   let busy = false;
   let custom = false;
+  let openSetup = null;
   let requiredLogin = false;
   let toastTimer;
   function el(tag, content, cls) {
@@ -98,7 +99,7 @@
     return browserEdition ? 'Browser demo · Public source sample' : 'Local workspace · ' + (settings.model === 'openai' ? 'OpenAI selected' : settings.model === 'ollama' ? 'Ollama selected' : 'Offline retrieval');
   }
   function summary() {
-    $('setting-summary').textContent = settings.count + ' slides · ' + String(settings.language).toUpperCase() + ' · ' + settings.mode[0].toUpperCase() + settings.mode.slice(1);
+    $('setting-summary').textContent = settings.count + (settings.count===1?' slide · ':' slides · ') + String(settings.language).toUpperCase() + ' · ' + templateName(settings.template);
     $('edition-note').textContent = editionText();
   }
   for (const [name, color, title, subtitle, prompt] of suggestions) {
@@ -227,6 +228,11 @@
       const latest=current.versions?.at(-1);
       if(latest) lastBody.append(fileCard(latest));
     }
+    if ((transcript.length || current.topic) && !openSetup) {
+      const replies=el('div',null,'thread-replies');
+      const setup=button(current.slides?.length?'Edit presentation setup':'Set up a presentation',presentationSetup,'suggested-reply','slide');
+      setup.disabled=busy;setup.dataset.busy='true';replies.append(setup);thread.append(replies);
+    }
     renderFiles(); renderRecents(); summary();
   }
   function transcriptKey() { return session.sessionId ? 'ppt-builder.teams.messages.'+session.sessionId : null; }
@@ -240,6 +246,7 @@
   }
   function applyState(next) {
     current=next || {};
+    if (current.settings?.template==='custom' || session.hasTemplate)custom=true;
     settings={...defaults,...settings,...current.settings};
     if (settings.model==='openai' && !session.modelAvailable) settings.model='offline';
     renderThread();
@@ -248,7 +255,14 @@
     if (busy || requiredLogin) return;
     const field=$('message'), msg=field.value.trim();
     if (!generate && !msg) { field.focus(); return; }
+    if (!generate && /^(?:(?:set up (?:a |my )?presentation|(?:edit )?presentation setup|deck settings)|(?:设置演示文稿|演示设置|修改演示设置))[.!。！]?$/i.test(msg)) {
+      field.value='';presentationSetup();return;
+    }
     if (!generate && msg.length>1600) { info('Keep your message under 1,600 characters.'); return; }
+    if (openSetup) {
+      const choice=openSetup.values();if(!choice)return;
+      settings=choice;dismissSetup();
+    }
     setView('chat');
     if (generate) transcript.push({role:'user',text:'Generate PowerPoint'});
     else {transcript.push({role:'user',text:msg}); field.value='';}
@@ -276,73 +290,113 @@
     const wrap=el('label',label,wide?'wide':''),input=el('input'); input.type=type;
     if(type!=='file') input.value=value==null?'':value;wrap.append(input);grid.append(wrap);return input;
   }
-  function deckSettings() {
-    if(requiredLogin||busy) return;
+  const templates=[['original','Standard'],['field','Field briefing']];
+  function templateName(value) {
+    return value==='custom'?'Workspace template':templates.find(([id])=>id===value)?.[1] || 'Standard';
+  }
+  function dismissSetup() {
+    openSetup=null;$('setup-outlet').replaceChildren();$('setup-outlet').hidden=true;
+  }
+  async function saveSettings(choice, label) {
+    const next=await api('POST','/api/chat',{message:'',settings:choice});
+    transcript.push({role:'user',text:label});
+    transcript.push({role:'assistant',text:next.topic?next.reply:'Setup saved. What topic should the deck cover?'});
+    applyState(next);storeMessages();scrollBottom();
+  }
+  function presentationSetup() {
+    if(busy || requiredLogin || !session.authenticated)return;
+    setView('chat');
+    if(openSetup){openSetup.focus();return;}
+    const panel=el('article',null,'setup-turn'),wrap=el('div',null,'setup-card-wrap');
+    const form=el('form',null,'presentation-card'),heading=el('h2',current.slides?.length?'Edit presentation setup':'Set up a presentation');
+    heading.id='setup-title';form.setAttribute('aria-labelledby',heading.id);
+    const head=el('div',null,'presentation-card-head'),mark=el('span',null,'presentation-mark');
+    mark.append(icon('slide'));head.append(mark,heading);
+    const grid=el('div',null,'presentation-fields'),presets=templates.slice();
+    if(!browserEdition && (custom || settings.template==='custom'))presets.push(['custom','Workspace template']);
+    const template=selectField('Template',presets,settings.template,grid);
+    const count=field('Slide count','number',settings.count,grid);
+    count.min=1;count.max=20;count.step=1;count.required=true;
+    const languages=[['en','English'],['zh','中文 · Chinese']];
+    if(!browserEdition)languages.push(['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский'],['other','Other language…']);
+    const known=languages.some(([id])=>id===settings.language);
+    const lang=selectField('Output language',languages,known?settings.language:'other',grid);
+    const audience=field('Audience (optional)','text',settings.audience==='General audience'?'':settings.audience,grid);
+    audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';
+    const other=field('Language name or code','text',known?'':settings.language,grid,true);
+    other.maxLength=60;other.placeholder='e.g. Japanese or ja';
+    function updateLanguage(){other.required=lang.value==='other';other.parentElement.hidden=!other.required;other.setCustomValidity('');}
+    lang.onchange=updateLanguage;other.oninput=()=>other.setCustomValidity('');updateLanguage();
+    const problem=el('p',null,'error-msg');problem.setAttribute('role','alert');
+    function values() {
+      if (other.required && !other.value.trim())other.setCustomValidity('Enter a language name or code.');
+      if (!form.reportValidity())return;
+      return {...settings,count:Number(count.value),language:other.required?other.value.trim():lang.value,
+        audience:audience.value.trim(),template:template.value};
+    }
+    const actions=el('div',null,'presentation-actions');
+    const submit=el('button',current.slides?.length?'Apply to outline':'Save setup','regular-btn primary');submit.type='submit';
+    const cancel=button('Cancel',()=>{dismissSetup();renderThread();$('message').focus();});
+    actions.append(submit,cancel);form.append(head,grid,problem,actions);
+    form.onsubmit=async e=>{
+      e.preventDefault();if(busy)return;const choice=values();if(!choice)return;
+      submit.disabled=cancel.disabled=true;problem.textContent='';showWorking(true);
+      try {
+        const line=[templateName(choice.template),choice.count+(choice.count===1?' slide':' slides'),choice.language,choice.audience].filter(Boolean).join(' · ');
+        await saveSettings(choice,'Presentation setup · '+line);
+        dismissSetup();renderThread();$('message').focus();
+      } catch(err){problem.textContent=err.message;}
+      finally{showWorking(false);submit.disabled=cancel.disabled=false;}
+    };
+    wrap.append(el('div','PPT Builder','bubble-meta'),form);panel.append(avatar(),wrap);
+    openSetup={values,focus:()=>{template.focus({preventScroll:true});scrollBottom();}};
+    $('setup-outlet').replaceChildren(panel);$('setup-outlet').hidden=false;renderThread();openSetup.focus();
+  }
+  $('welcome-setup').onclick=presentationSetup;
+  function workspaceTools() {
+    if(busy || requiredLogin)return;
     const form=el('form'),grid=el('div',null,'form-grid');
-    const count=field('Number of slides','number',settings.count,grid);count.min=1;count.max=20;count.required=true;
-    const langOptions=[['en','English'],['zh','中文 · Chinese']];
-    if (!browserEdition) langOptions.push(['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский']);
-    if(!langOptions.some(([code])=>code===settings.language)) langOptions.push([settings.language,settings.language]);
-    const lang=selectField('Output language',langOptions,settings.language,grid);
-    const audience=field('Audience','text',settings.audience,grid);audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';
     const year=field('Earliest source year','number',settings.min_year,grid);year.min=1900;year.max=2099;year.placeholder='Any year';
     const mode=selectField('Generation mode',[['hybrid','Hybrid'],['compilation','Compilation'],['reconstruction','Reconstruction']],settings.mode,grid);
-    const templates=[['original','Standard'],['field','Field briefing · Warm']];
-    if(!browserEdition) templates.push(['custom','Upload a template…']);
-    const template=selectField('PowerPoint template',templates,settings.template,grid);
-    let upload;
-    if(!browserEdition) {
-      upload=field('Template file (.pptx)','file','',grid,true);
-      upload.accept='.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation';
-      upload.parentElement.hidden=template.value!=='custom';
-      template.onchange=()=>{upload.parentElement.hidden=template.value!=='custom';};
+    const models=[['offline','Offline · Slide retrieval'],['ollama','Ollama · Local model']];
+    if(session.modelAvailable)models.push(['openai','OpenAI · Metered API']);
+    const model=browserEdition?null:selectField('Model',models,settings.model,grid,true);
+    const upload=browserEdition?null:field('Use a workspace template (.pptx)','file','',grid,true);
+    if(upload)upload.accept='.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    const note=el('p',null,'form-note');
+    function describe() {
+      const explanation={hybrid:'Combines source and reconstructed slides.',compilation:'Prioritizes original slide content.',reconstruction:'Rebuilds editable slides from retrieved evidence.'};
+      const modelNote=model?.value==='openai'?'Selected requests use the host’s API budget.':model?.value==='ollama'?'Requires Ollama running on the host.':'Offline output follows the available source languages.';
+      note.textContent=browserEdition?'These browser controls apply to the public sample.':explanation[mode.value]+' '+modelNote+' An uploaded .pptx is stored on this host for this session and selected for your next export.';
     }
-    const models=[['offline','Offline · Slide retrieval']];
-    if(!browserEdition) models.push(['ollama','Ollama · Local model']);
-    if(session.modelAvailable&&!browserEdition)models.push(['openai','OpenAI · Metered API']);
-    const model=selectField('Model',models,settings.model,grid,true);
-    const note=el('p','', 'form-note');
-    const modeDescription=()=> {
-      const descriptions=browserEdition
-        ? {hybrid:'Alternates source briefs and rewritten evidence in the public sample.',compilation:'Uses source-brief layouts tied to the original slide numbers.', reconstruction:'Builds new editable slides from the public evidence summaries.'}
-        : {hybrid:'Combines source slides and reconstructed content when the source files support it.',compilation:'Prioritizes original slide content and visuals.',reconstruction:'Rebuilds editable slides from the retrieved evidence.'};
-      note.textContent=descriptions[mode.value]+' '+(model.value==='openai'?'Selected requests use the host’s API budget.':model.value==='ollama'?'Requires Ollama running on the host.':browserEdition?'English and Chinese are available.':'Offline output follows the languages available in the source material.');
-    }; modeDescription();model.onchange=modeDescription;mode.onchange=modeDescription;
-    const formError=el('p',null,'error-msg');formError.setAttribute('role','alert');
-    const footer=el('div',null,'form-foot');
-    const submit=el('button',current.slides?.length?'Apply to outline':'Save settings','regular-btn primary');submit.type='submit';
-    footer.append(button('Cancel',close),submit);form.append(grid,note,formError,footer);
+    describe();mode.onchange=describe;if(model)model.onchange=describe;
+    const error=el('p',null,'error-msg');error.setAttribute('role','alert');
+    const footer=el('div',null,'form-foot'),submit=el('button','Apply workspace options','regular-btn primary');submit.type='submit';
+    const cancel=button('Cancel',close);footer.append(cancel,submit);form.append(grid,note,error,footer);
     form.onsubmit=async e=>{
-      e.preventDefault(); submit.disabled=true;formError.textContent='';
+      e.preventDefault();if(busy || !form.reportValidity())return;
+      submit.disabled=cancel.disabled=true;error.textContent='';showWorking(true);
       try {
-        if(template.value==='custom'&&upload){
-          const file=upload.files[0];
-          if (!file && !custom && settings.template!=='custom') throw Error('Choose a .pptx file for the custom template.');
-          if(file){
-            const response=await fetch('/api/template',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.presentationml.presentation'},body:file});
-            if(!response.ok){const d=await response.json().catch(()=>({}));throw Error(d.detail||'Template upload failed.');}
-            custom=true;
-          }
+        const choice={...settings,min_year:year.value?Number(year.value):null,mode:mode.value,model:model?.value||'offline'};
+        const file=upload?.files[0];
+        if(file){
+          const resp=await fetch('/api/template',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.presentationml.presentation'},body:file});
+          if(!resp.ok){const d=await resp.json().catch(()=>({}));throw Error(d.detail||'Template upload failed.');}
+          custom=true;choice.template='custom';
         }
-        const choice={count:Number(count.value),language:lang.value,audience:audience.value.trim(),min_year:year.value?Number(year.value):null,mode:mode.value,template:template.value,model:model.value};
-        if(current.topic) {
-          const updated=await api('POST','/api/chat',{message:'',settings:choice});
-          transcript.push({role:'user',text:'Updated deck settings · '+choice.count+' slides · '+choice.language.toUpperCase()+' · '+choice.mode});
-          transcript.push({role:'assistant',text:updated.reply || 'Outline settings updated.'});
-          applyState(updated);storeMessages();scrollBottom();
-        } else { settings=choice;summary(); }
-        close();info('Deck settings updated.');
-      } catch(err){formError.textContent=err.message;} finally{submit.disabled=false;}
+        await saveSettings(choice,'Workspace options · '+[choice.mode,choice.model,choice.min_year,file?'Workspace template':''].filter(Boolean).join(' · '));
+        dismissSetup();renderThread();close();info('Workspace options updated.');
+      }catch(err){error.textContent=err.message;}
+      finally{showWorking(false);submit.disabled=cancel.disabled=false;}
     };
-    showDialog('PPT Builder','Deck settings',form);
+    showDialog(browserEdition?'Browser demonstration':'Local demonstration','Workspace options',form);
   }
-  document.querySelectorAll('[data-open-settings]').forEach(b=>{b.onclick=deckSettings;});
   function help() {
     const panel=el('div');
-    panel.append(el('p','Choose a sample prompt or enter your own briefing. Set the language, slide count and audience in Deck settings, then send your message.'));
+    panel.append(el('p','Choose a sample prompt or enter your own briefing. Choose “Set up a presentation” in chat to select a template, slide count, output language and audience.'));
     panel.append(el('p','Use Preview to read the outline and speaker notes. Sources & checks shows the source deck, original page and available evidence. Send a follow-up to refine the draft before generating.'));
     panel.append(el('p','Generate PowerPoint creates a version. Open Shared files to download the editable deck and its source and QA reports.'));
-    panel.append(el('p',browserEdition?'This browser edition searches a curated public sample and keeps the current session in this tab. The local edition also supports host-configured models and the full prepared library.':'This session uses the corpus prepared on the host. Deck settings shows the available model options. Model-based output requires the corresponding service on the host.'));
+    panel.append(el('p',browserEdition?'This browser edition searches a curated public sample and keeps the current session in this tab. The local edition also supports host-configured models and the full prepared library.':'This session uses the corpus prepared on the host. Open Session details → Workspace options to select a host model, upload a .pptx or change the search year and generation mode.'));
     showDialog('Teams Mode','Using PPT Builder',panel);
   }
   $('help').onclick=help;
@@ -358,7 +412,7 @@
       try {
         const s=await api('POST','/api/login',{role:role.value,password:pw.value});
         const same=!!s.sessionId && s.sessionId===session.sessionId;
-        if(!same){forgetMessages();transcript=[];settings={...defaults};custom=false;}
+        if(!same){forgetMessages();dismissSetup();transcript=[];settings={...defaults};custom=false;}
         session=s;requiredLogin=false;close();
         await loadHistory();showAccount();
       } catch(ex) {error.textContent=ex.message;} finally {submit.disabled=false;}
@@ -373,10 +427,11 @@
     if(requiredLogin){loginDialog();return;}
     const body=el('div');
     body.append(el('p',browserEdition?'You are using the public sample in this browser tab.':'Signed in as '+(session.role==='developer'?'a developer.':'a participant.')));
+    body.append(button('Workspace options',workspaceTools));
     if(!browserEdition){
       const controls=el('div',null,'form-foot');
       controls.append(button('Switch role',()=>{ loginDialog(); }),button('Sign out',async()=>{
-        try{await api('POST','/api/logout',{});forgetMessages();transcript=[];current={};settings={...defaults};session={};custom=false;renderThread();requiredLogin=true;loginDialog();}
+        try{await api('POST','/api/logout',{});forgetMessages();dismissSetup();transcript=[];current={};settings={...defaults};session={};custom=false;renderThread();requiredLogin=true;loginDialog();}
         catch(e){info(e.message);}
       }));body.append(controls);
     }
@@ -389,8 +444,8 @@
     const reset=button('Start new brief',async()=>{
       reset.disabled=true;try{
         const result=await api('POST','/api/reset',{});forgetMessages();
-        if(result.sessionId) session={...session,sessionId:result.sessionId};
-        transcript=[];current={};settings={...defaults};custom=false;$('message').value='';close();setView('chat');renderThread();$('message').focus();
+        if(result.sessionId) session={...session,...result};
+        dismissSetup();transcript=[];current={};settings={...defaults};custom=false;$('message').value='';close();setView('chat');renderThread();$('message').focus();
       }catch(e){info(e.message);}finally{reset.disabled=false;}
     },'regular-btn primary');
     footer.append(button('Cancel',close),reset);panel.append(footer);showDialog('Current session','Start a new brief?',panel);
