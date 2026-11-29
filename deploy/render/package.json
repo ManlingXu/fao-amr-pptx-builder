@@ -1,0 +1,9 @@
+{
+  "name": "amr-studio-render-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22 <25"},
+  "scripts": {"start": "node build.mjs && node server.mjs"},
+  "dependencies": {"esbuild": "0.25.12", "pg": "8.23.1"}
+}

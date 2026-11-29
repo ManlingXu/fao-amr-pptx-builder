@@ -1,0 +1,26 @@
+{
+  "name": "ppt-builder-studio",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-07-01",
+  "no_bundle": true,
+  "find_additional_modules": false,
+  "vars": {
+    "OPENAI_MODEL": "gpt-6.2-sol",
+    "LIVE_BUDGET_GRANT": "live-demo-v1",
+    "LIVE_TOTAL_TURN_LIMIT": "20",
+    "PUBLIC_LIBRARY_ORIGIN": "",
+    "PUBLIC_STUDIO_ORIGIN": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ppt-builder-studio",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_UUID",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "build": {
+    "command": "npm run build"
+  },
+  "workers_dev": true
+}

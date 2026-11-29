@@ -1,0 +1,95 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { pathToFileURL } from 'node:url';
+import { createDatabase } from './db.mjs';
+
+const libraryPath = /^\/(?:library\/?$|(?:sources|evidence|coverage|build|assets)(?:\/|$)|api\/(?:v1(?:\/|$)|health$|mcp$)|mcp$|openapi(?:-v2)?\.json$|mcp-connector\.swagger\.json$|robots\.txt$|sitemap\.xml$|404\.html$)/;
+const allowedHeaders = ['accept','accept-language','content-type','content-length','cookie','origin','sec-fetch-site','if-none-match','idempotency-key','mcp-protocol-version','mcp-method','mcp-name','mcp-session-id','last-event-id','authorization'];
+
+function settings(config) {
+  const env = { OPENAI_MODEL: config.OPENAI_MODEL || 'gpt-6.2-sol' };
+  for (const key of ['OPENAI_API_KEY','LIVE_TOTAL_TURN_LIMIT','LIVE_VISITOR_TURN_LIMIT','LIVE_NETWORK_TURN_LIMIT','LIVE_COOLDOWN_SECONDS','LIVE_BUDGET_GRANT','LIVE_STATE_SECRET']) {
+    if (config[key]) env[key] = config[key];
+  }
+  if (env.LIVE_STATE_SECRET) env.PPT_STUDIO_STATE_SECRET = env.LIVE_STATE_SECRET;
+  return env;
+}
+
+export function createBindings(config, database, migration) {
+  const base = settings(config);
+  let pending, ready = false, retryAt = 0;
+  return async () => {
+    if (!database) return base;
+    if (!ready && Date.now() >= retryAt) {
+      pending ??= database.migrate(migration).then(() => { ready = true; }).catch(() => {
+        retryAt = Date.now() + 30_000;
+        console.warn('The quota database is unavailable. Live GPT is paused.');
+      }).finally(() => { pending = undefined; });
+      await pending;
+    }
+    return ready ? { ...base, DB: database } : base;
+  };
+}
+
+export function createWebServer({origin,studio,library,bindings}) {
+  const canonical = new URL(origin);
+  return http.createServer({headersTimeout:15_000, requestTimeout:90_000}, async (input, output) => {
+    const fail = (code,message) => { output.writeHead(code,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}); output.end(message); };
+    try {
+      if (input.url === '/healthz' && (input.method === 'GET' || input.method === 'HEAD')) { output.writeHead(200,{'cache-control':'no-store'}); output.end('ok'); return; }
+      if (input.headers.host?.toLowerCase() !== canonical.host.toLowerCase()) return fail(421,'Unknown host');
+      if (!/^\/(?!\/)/.test(input.url) || input.url.includes('\\')) return fail(400,'Invalid request path');
+      let u = new URL(input.url, canonical.origin);
+      const libraryRequest = libraryPath.test(u.pathname);
+      if (u.pathname === '/library' && ['GET','HEAD'].includes(input.method)) { output.writeHead(308,{location:'/library/'+u.search}); output.end(); return; }
+      if (u.pathname === '/library/') u.pathname = '/';
+      const headers = new Headers();
+      for (const name of allowedHeaders) {
+        const value = input.headers[name];
+        if (typeof value === 'string') headers.set(name,value);
+      }
+      // Only the configured origin defines the public scheme/host. Address headers
+      // supplied by the visitor never become trusted quota identities.
+      const hasBody = input.method !== 'GET' && input.method !== 'HEAD';
+      const request = new Request(u,{method:input.method,headers,...(hasBody ? {body:Readable.toWeb(input),duplex:'half'} : {})});
+      const response = libraryRequest ? await library.fetch(request) : await studio.fetch(request,u.pathname.startsWith('/api/live/') ? await bindings() : {},{});
+      output.statusCode = response.status;
+      for (const [key,value] of response.headers) if (key !== 'set-cookie') output.setHeader(key,value);
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length) output.setHeader('set-cookie',cookies);
+      if (input.method === 'HEAD' || !response.body) output.end();
+      else await pipeline(Readable.fromWeb(response.body),output);
+    } catch {
+      if (output.headersSent || output.destroyed) { output.destroy(); return; }
+      fail(500,'Request could not be completed');
+    }
+  });
+}
+
+async function main(){
+  const port = Number(process.env.PORT || 10000);
+  const origin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${port}`;
+  const [{default:studio},{default:library}] = await Promise.all([import('./built/studio.mjs'),import('./built/library.mjs')]);
+  const canonical = new URL(origin).origin;
+  // Both tools are in this process. Use the same published API without sending
+  // publisher lookups through the hosting provider's external ingress.
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = (input,init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.origin === canonical && ['/api/v1/assess','/api/v1/decks/build'].includes(url.pathname)) {
+      return library.fetch(new Request(input,init));
+    }
+    return nativeFetch(input,init);
+  };
+  let database;
+  try { if (process.env.DATABASE_URL) database = createDatabase({connectionString:process.env.DATABASE_URL}); }
+  catch { console.warn('The quota database is not configured. Live GPT is paused.'); }
+  const migration = await readFile(new URL('./vendor/studio/drizzle/0000_live_quota.sql',import.meta.url),'utf8');
+  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migration)});
+  server.listen(port,'0.0.0.0',()=>console.log(`Studio listening on port ${port}`));
+  const stop = () => server.close(async ()=> { await database?.close(); });
+  process.once('SIGTERM',stop);process.once('SIGINT',stop);
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

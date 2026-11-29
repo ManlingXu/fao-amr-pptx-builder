@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: amr-studio-demo
+    branch: render-leadership-demo
+    rootDir: deploy/render
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: amr-studio-ledger
+          property: connectionString
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-6.2-sol
+      - key: LIVE_TOTAL_TURN_LIMIT
+        value: "20"
+      - key: LIVE_BUDGET_GRANT
+        value: live-demo-v1
+      - key: LIVE_STATE_SECRET
+        generateValue: true
+
+databases:
+  - name: amr-studio-ledger
+    region: frankfurt
+    plan: free
+    ipAllowList: []

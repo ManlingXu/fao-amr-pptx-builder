@@ -1,0 +1,63 @@
+{
+  "$schema": "https://adaptivecards.microsoft.com/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "fallbackText": "Send the template, slide count, output language and audience in chat.",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Set up a presentation",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "template",
+      "label": "Template",
+      "style": "compact",
+      "value": "teal",
+      "isRequired": true,
+      "errorMessage": "Choose a template.",
+      "choices": [
+        { "title": "Standard · Teal", "value": "teal" },
+        { "title": "Field briefing · Warm", "value": "field" },
+        { "title": "Slate", "value": "slate" }
+      ]
+    },
+    {
+      "type": "Input.Number",
+      "id": "count",
+      "label": "Slide count",
+      "min": 1,
+      "max": 20,
+      "value": 5,
+      "isRequired": true,
+      "errorMessage": "Enter a whole number from 1 to 20."
+    },
+    {
+      "type": "Input.Text",
+      "id": "language",
+      "label": "Output language",
+      "value": "en",
+      "placeholder": "Language name or code, e.g. French or fr",
+      "isRequired": true,
+      "maxLength": 60,
+      "errorMessage": "Enter an output language."
+    },
+    {
+      "type": "Input.Text",
+      "id": "audience",
+      "label": "Audience (optional)",
+      "placeholder": "e.g. Veterinary officers",
+      "maxLength": 160
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Submit",
+      "title": "Save setup",
+      "data": { "action": "applyDeckSettings" }
+    }
+  ]
+}
