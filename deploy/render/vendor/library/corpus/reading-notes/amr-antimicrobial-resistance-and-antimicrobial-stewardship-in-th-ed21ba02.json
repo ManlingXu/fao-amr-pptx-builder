@@ -1,0 +1,29 @@
+{
+  "id": "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+  "sha": "ed21ba02287ed4d49db59da7bd0be378374d9d2d3dad38b5a0b3c9f0c7903343",
+  "summary": "Zambia’s veterinary stewardship programme connects national policy with work on farms. Use the outreach pages for radio, farm visits and training, and the later slides for livestock vaccination, species-specific guidance, surveillance and workforce development.",
+  "pages": [
+    ["cover", "Introduces Zambia’s animal and veterinary perspective on antimicrobial resistance and stewardship."],
+    ["content", "Introduces resistance as a public-health concern in Zambia and cites examples reported for several bacteria and antibiotic classes."],
+    ["checked", ""],
+    ["content", "Distinguishes treatment from other antimicrobial uses in the meat value chain, including disease prevention and growth promotion."],
+    ["checked", ""],
+    ["checked", ""],
+    ["section", "Opens the section on actions Zambia has taken to address antimicrobial resistance."],
+    ["checked", ""],
+    ["checked", ""],
+    ["checked", ""],
+    ["checked", ""],
+    ["checked", ""],
+    ["visual", "Keeping livestock vaccinations up to date is the stated activity. Two photographs illustrate this page in the original PPT."],
+    ["visual", "The original photographs accompany the account of field demonstrations of livestock dipping."],
+    ["checked", ""],
+    ["checked", ""],
+    ["checked", ""],
+    ["section", "Introduces ongoing resistance surveillance programmes before the presentation turns to infrastructure and staff capacity."],
+    ["content", "Groups laboratory capacity needs into facilities, equipment and supplies, together with training for staff."],
+    ["visual", "Photographs accompany the description of on-site microbiology mentoring as a workforce activity."],
+    ["closing", "Acknowledges contributors and partner organisations through a closing page of logos."],
+    ["closing", "Closes the presentation by thanking the audience."]
+  ]
+}

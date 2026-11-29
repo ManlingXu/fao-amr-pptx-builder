@@ -1,0 +1,22 @@
+{
+  "id": "amr-antibiotikaresistens-hva-betyr-det-for-meg-som-helsearbeider-319e9f29",
+  "sha": "319e9f2933abc98f226434167513838b4a99bff4dfbc518c5d75d729345ca6be",
+  "summary": "This Norwegian training session shows healthcare workers how MRSA, resistant enterococci and resistant gut bacteria affect patients. European maps and Norway’s NORM/NORM-VET report support a discussion of standard precautions and of how clinical teams review antibiotic prescriptions.",
+  "pages": [
+    ["cover", "Norway’s 2023 Antibiotic Awareness Week asks what antibiotic resistance means for a healthcare worker."],
+    ["content", "A sample report and Fleming’s historical warning prompt discussion of how losing effective antibiotics would change patient care in Norway."],
+    ["content", "A bacterial cell diagram illustrates how resistance can prevent an antibiotic from having its usual effect."],
+    ["content", "The MRSA example distinguishes skin and nasal carriage from infection and discusses contact precautions in healthcare facilities."],
+    ["content", "Vancomycin-resistant enterococci illustrate how bacteria normally present in the gut can cause serious illness in vulnerable patients."],
+    ["content", "The ESBL discussion uses E. coli and Klebsiella to relate resistant urinary and bloodstream infections to prevention of transmission."],
+    ["content", "WHO’s priority groups illustrate the need for new antibiotics, including options against resistant intestinal bacteria."],
+    ["content", "European surveillance maps show Norway’s reported resistance proportion for K. pneumoniae rising from 3% to 7% between 2011 and 2021."],
+    ["references", "The 2022 NORM/NORM-VET report provides Norwegian surveillance of antibiotic use and resistance across human and animal health."],
+    ["content", "An OECD, EU and ECDC assessment relates resistance in Europe to deaths, additional hospital days and healthcare costs."],
+    ["references", "An ECDC animation links antibiotic exposure, changes in intestinal bacteria and the spread of resistance."],
+    ["content", "The presentation identifies preventing transmission and avoiding unnecessary antibiotic use as two priorities for healthcare staff."],
+    ["content", "Standard precautions include hand and respiratory hygiene, patient placement, protective equipment, cleaning and safe injection practices."],
+    ["content", "A prescribing review considers diagnosis, initial choice, reassessment, administration route and total treatment duration."],
+    ["closing", "The closing slide links effective antibiotics to safe cancer treatment, neonatal care, transplantation, intensive care and major surgery."]
+  ]
+}

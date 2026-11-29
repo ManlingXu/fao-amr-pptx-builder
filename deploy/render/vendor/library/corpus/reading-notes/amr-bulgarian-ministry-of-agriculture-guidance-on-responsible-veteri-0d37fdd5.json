@@ -1,0 +1,30 @@
+{
+  "id": "amr-bulgarian-ministry-of-agriculture-guidance-on-responsible-veteri-0d37fdd5",
+  "sha": "0d37fdd5bac5c6508de14f6249f5532dab2232cfa8334098064d6fe9451d9660",
+  "summary": "Bulgaria implements EU veterinary medicine and medicated-feed rules through two national laws. This lecture directs farmers and veterinarians to Bulgarian-language prescribing guidance, poultry biosecurity resources and a welfare report, alongside guidance on reporting adverse events and handling pharmaceutical waste.",
+  "pages": [
+    ["cover", "The November 2024 workshop opens with the country and meeting date for participants in Bulgaria."],
+    ["section", "The lecture introduces the EU and national provisions relevant to veterinarians and farmers in Bulgaria."],
+    ["content", "Two EU regulations govern veterinary medicines and medicated feed, with implementing and delegated acts supplying further detail."],
+    ["content", "Regulation 2022/1255 reserves certain antimicrobials for human medicine and provides for review as new evidence emerges."],
+    ["visual", "The displayed EU list identifies substances reserved for human treatment, including antiviral and antiprotozoal agents."],
+    ["content", "The lecture uses Regulation 2024/1973 to illustrate prohibitions and conditions on veterinary use outside a product’s marketing authorisation."],
+    ["content", "The workshop previews separate lists covering essential medicines for horses and substances that may be used in food-producing aquatic animals."],
+    ["content", "Article 114 provides for identifying substances authorised for humans or terrestrial food animals that may be used in food-producing aquatic species."],
+    ["content", "The update traces the equine medicines list from its earlier regulations to EMA scientific advice published in July 2024."],
+    ["content", "The lecture includes lack of effectiveness among the adverse events that veterinary pharmacovigilance systems collect."],
+    ["content", "Expired products, poor storage, surplus prescriptions, packaging and unfinished treatments are identified as sources of pharmaceutical waste."],
+    ["content", "The guidance assigns prescribers and users responsibility for segregating medicine waste, using designated collection routes and protecting waterways."],
+    ["visual", "A prescribing reference accompanies the discussion of antibiotic choice in animals. The original figure contains the detailed categories."],
+    ["references", "The Commission’s prudent-use guidelines and EPRUMA’s food-animal framework provide voluntary references for veterinary decision-making."],
+    ["content", "The Animal Health Law assigns disease-prevention roles to keepers, veterinarians and authorities and provides a legal basis for resistance monitoring."],
+    ["section", "The lecture turns to the rules and resources specific to veterinary practice in Bulgaria."],
+    ["content", "Bulgaria identifies its Veterinary Medical Activity Act and Feed Act as the national laws implementing the two EU regulations."],
+    ["section", "The Bulgarian Ministry of Agriculture and Food introduces its resources on responsible use of antimicrobial products."],
+    ["references", "Bulgarian-language resources include the Commission’s prudent-use guidance and a veterinary practice guide developed by the Bulgarian Food Safety Agency."],
+    ["references", "The ministry’s resource list links poultry biosecurity, animal welfare and good agricultural practice to reducing the need for antibiotics."],
+    ["visual", "A first livestock surveillance example presents antimicrobial susceptibility results. The original figure is needed to interpret the findings."],
+    ["visual", "A second livestock example displays a separate set of susceptibility results. The source image is needed to compare the findings."],
+    ["closing", "The presentation ends on a blank slide."]
+  ]
+}

@@ -44,6 +44,11 @@
     }
     const links = node('div', '', 'original-links');
     const archived = !!source.archiveMember;
+    const summaries = node('a','Read slide summaries');
+    summaries.href = '/sources/'+encodeURIComponent(source.id)+'/';
+    summaries.target = '_blank';
+    summaries.rel = 'noopener';
+    links.append(summaries);
     links.append(link(archived ? 'Download ZIP' : 'Download PowerPoint', source.downloadUrl));
     if (source.url !== source.downloadUrl) links.append(link('Publisher page',source.url));
     item.append(links);

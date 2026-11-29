@@ -1,0 +1,25 @@
+{
+  "id": "vmd-uk-varss-2023",
+  "sha": "4658606fda80930a066ec6b9ee615c91b405e261a23cff58cb16e74bf0de4fa8",
+  "summary": "This 2023 report contrasts stable population-adjusted antibiotic sales with sector-specific use. Its monitoring pages let readers compare pig and poultry surveillance with PATH-SAFE cattle and sheep data and distinguish the population findings from veterinary diagnostic submissions.",
+  "pages": [
+    ["cover", "Introduces the 2023 report in the UK veterinary antimicrobial monitoring series."],
+    ["references", "Points to the original 2023 UK-VARSS report and explains how to credit its presentation figures."],
+    ["content", "Reports food-animal antibiotic sales of 25.7 mg/kg in 2023, unchanged from 2022 and 59% below 2014."],
+    ["content", "Reports sales of highest-priority antibiotics of 0.11 mg/kg for food animals, slightly below the previous year."],
+    ["content", "Compares licensed administration routes and records a third consecutive year in which water or milk products exceeded in-feed products."],
+    ["content", "Presents voluntary usage reporting for pigs, broilers, gamebirds and salmon, alongside the applicable units."],
+    ["content", "Continues the animal-sector comparison, distinguishing biomass-based metrics from daily doses per 100 bird-days."],
+    ["content", "Separates highest-priority antibiotic use from total use in the participating food-animal sectors."],
+    ["content", "Brings together monitoring results from healthy pigs and poultry at slaughter for internationally comparable indicators."],
+    ["content", "Maps coverage and dates for the pig monitoring programme and PATH-SAFE surveys in beef cattle, dairy cattle and sheep."],
+    ["content", "Compares full E. coli susceptibility across programmes while distinguishing species and sampling years."],
+    ["content", "Explains a supplementary indicator of the proportion of animals carrying resistance to selected priority antibiotics."],
+    ["content", "In monitored pigs, full susceptibility rose from 35% in 2021 to 42% in 2023."],
+    ["content", "Summarises E. faecalis resistance patterns in healthy pigs monitored in 2023."],
+    ["content", "Provides the companion E. faecium resistance findings for the pig monitoring programme."],
+    ["content", "Describes why clinical submissions can guide veterinary practice but cannot establish population prevalence."],
+    ["content", "Reports that 18% of 1,168 clinical E. coli submissions resisted at least four individual antibiotics."],
+    ["content", "Reports full susceptibility in 73% of 5,513 Salmonella isolates and shows how the proportion differs by animal source."]
+  ]
+}

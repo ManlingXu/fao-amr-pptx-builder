@@ -1,0 +1,30 @@
+{
+  "id": "amr-slovenian-prudent-use-guidance-and-the-national-one-health-amr-s-9f218d61",
+  "sha": "9f218d617cf497deb9dfbae923a7c7ad1b242584cf315189fd1193da4fbd525f",
+  "summary": "The Slovenian workshop sets out prescription-only dispensing and wholesaler reporting, links the 2019–2024 One Health strategy to reference and regional laboratories, and discusses withdrawal periods for food products. European charts provide context for sales of important antibiotic classes.",
+  "pages": [
+    ["cover", "The December 2024 workshop opens with the country and meeting date for participants in Slovenia."],
+    ["section", "The lecture introduces the EU and national provisions relevant to veterinarians and farmers in Slovenia."],
+    ["content", "Two EU regulations govern veterinary medicines and medicated feed, with implementing and delegated acts supplying further detail."],
+    ["content", "Regulation 2022/1255 reserves certain antimicrobials for human medicine and provides for review as new evidence emerges."],
+    ["visual", "The displayed EU list identifies substances reserved for human treatment, including antiviral and antiprotozoal agents."],
+    ["content", "The lecture uses Regulation 2024/1973 to illustrate prohibitions and conditions on veterinary use outside a product’s marketing authorisation."],
+    ["content", "The workshop previews separate lists covering essential medicines for horses and substances that may be used in food-producing aquatic animals."],
+    ["content", "Article 114 provides for identifying substances authorised for humans or terrestrial food animals that may be used in food-producing aquatic species."],
+    ["content", "The update traces the equine medicines list from its earlier regulations to EMA scientific advice published in July 2024."],
+    ["content", "The lecture includes lack of effectiveness among the adverse events that veterinary pharmacovigilance systems collect."],
+    ["content", "Expired products, poor storage, surplus prescriptions, packaging and unfinished treatments are identified as sources of pharmaceutical waste."],
+    ["content", "The guidance assigns prescribers and users responsibility for segregating medicine waste, using designated collection routes and protecting waterways."],
+    ["visual", "The prescribing charts pair antibiotic categories with the route and formulation as considerations when assessing resistance risk."],
+    ["references", "The Commission’s prudent-use guidelines and EPRUMA’s food-animal framework provide voluntary references for veterinary decision-making."],
+    ["content", "The Animal Health Law assigns disease-prevention roles to keepers, veterinarians and authorities and provides a legal basis for resistance monitoring."],
+    ["section", "The lecture turns to the rules and resources specific to veterinary practice in Slovenia."],
+    ["visual", "The first EMA chart compares European sales of veterinary antibiotics for food animals in mg/PCU, broken down by class."],
+    ["visual", "A second EMA figure compares the shares of total sales accounted for by later-generation cephalosporins, quinolones and polymyxins."],
+    ["content", "Slovenia’s implementing rules cover prescription dispensing through pharmacies and veterinary organisations, plus wholesaler reporting of medicine sales."],
+    ["content", "Slovenia’s 2019–2024 One Health strategy is presented alongside prudent-use guidance, the national reference laboratory and regional veterinary institute units."],
+    ["content", "Article 115 sets different withdrawal-period rules for meat, milk and eggs when a veterinary medicine is used outside its marketing authorisation."],
+    ["content", "The adverse-effect reporting slide identifies Slovenia’s medicines agency, JAZMP, alongside wholesalers and veterinarians."],
+    ["closing", "The presentation ends on a blank slide."]
+  ]
+}

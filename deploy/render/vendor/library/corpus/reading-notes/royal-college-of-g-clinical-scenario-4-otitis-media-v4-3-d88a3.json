@@ -1,0 +1,26 @@
+{
+  "id": "royal-college-of-g-clinical-scenario-4-otitis-media-v4-3-d88a3",
+  "sha": "6f492cc331eb12ff91b4ca2318b80304f08bfaab15b358d5bac51d910e4a5c3e",
+  "summary": "A childhood ear-pain case anchors discussion of pain relief, immediate and delayed prescribing, and evidence about recovery. Participants compare public expectations with trial findings, review family-facing information and agree a consistent practice approach to acute middle-ear infection.",
+  "pages": [
+    ["cover", "This TARGET workshop introduces a case of acute middle-ear infection in a child."],
+    ["activity", "A child with recurrent ear pain prompts discussion of the family's concerns, pain relief and possible prescribing choices."],
+    ["content", "The NICE pathway illustrates assessment, reassessment and prescribing options for children with acute middle-ear infection."],
+    ["content", "An extract from the children's treatment table introduces the place of analgesic ear drops among the available options."],
+    ["content", "A review compares short-term ear pain relief after topical anaesthetic drops with relief after placebo."],
+    ["content", "The cited reviews compare immediate and delayed prescribing on antibiotic use, ear pain, membrane perforation and recurrence."],
+    ["content", "In a 2022 English survey, 78% believed antibiotics work for ear infections, compared with lower proportions for colds or COVID-19."],
+    ["content", "English surveys from 2020 to 2022 show increased awareness of delayed prescribing, with full awareness remaining uncommon."],
+    ["content", "The survey compares English public support for delayed antibiotics across infections and notes growing acceptance for ear infections."],
+    ["content", "A UK trial compares antibiotic use and patient satisfaction across four ways of issuing a delayed prescription."],
+    ["content", "The respiratory leaflet gives patients recovery timelines, signs requiring help and space to explain a back-up prescription."],
+    ["content", "The respiratory leaflet is shown in pictorial and digital formats for use during or after a consultation."],
+    ["content", "The coding table illustrates how clinical systems can distinguish a deferred prescription from advice to delay dispensing."],
+    ["content", "The acute otitis media audit template helps primary care teams compare recorded consultations with prescribing guidance."],
+    ["content", "Waiting-room posters and videos provide opportunities to discuss public expectations about antibiotic treatment."],
+    ["content", "The TARGET learning site provides recorded webinars, slides and online learning on common infections and prescribing."],
+    ["content", "The TARGET podcast page offers further listening on antibiotic resistance and stewardship in primary care."],
+    ["content", "The e-Bug programme provides schools and community groups with teaching materials on microbes, infection prevention and responsible antimicrobial use."],
+    ["activity", "Teams plan how to agree prescribing criteria, use family information and ensure consistent explanations across clinicians."]
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "amr-antimicrobial-stewardship-everyone-has-a-role-0d3a6a36",
+  "sha": "0d3a6a36dbf24fa96001ebeb6a3ffb9b61e5701c51e7bd9a5b46f9fc86191848",
+  "summary": "Nurse specialists show where ward nurses can contribute to antimicrobial stewardship through documentation, prescription checks, infection prevention and communication with patients. Group exercises ask staff to identify local barriers to guideline use and rank possible improvements for their own hospital.",
+  "pages": [
+    ["cover", "Nurse specialists from two Scottish NHS boards introduce the roles different professionals can play in antimicrobial stewardship."],
+    ["section", "Learning outcomes cover interprofessional practice, six prescription checks, documentation, treatment route review and person-centred care."],
+    ["content", "The presenters define stewardship as a multidisciplinary effort to improve treatment for individual patients and reduce inappropriate antibiotic use."],
+    ["content", "The initial team example brings nursing, medicine and pharmacy together around stewardship decisions."],
+    ["visual", "A published collaborative-practice diagram illustrates professional contributions, including pharmacy assessment of interactions and other medicine-related issues."],
+    ["content", "The WHO competency framework links health workers’ knowledge, skills and attitudes to the responsibilities of their particular roles."],
+    ["content", "Six competency domains connect prevention, resistance, diagnosis, prescribing, person-centred care and interprofessional practice."],
+    ["visual", "The WHO hand hygiene poster identifies five opportunities for hand cleaning during and around patient care."],
+    ["content", "Prevention competencies include transmission, surveillance, protective equipment, vaccination and discussions with family members and carers."],
+    ["content", "A hospital team diagram places nurses, patients and families alongside pharmacy, microbiology, administration and other clinical services."],
+    ["content", "Frequent patient contact, daily access to medicine charts and professional accountability give nurses opportunities to contribute to stewardship."],
+    ["content", "Nursing responsibilities include medicine checks, patient education, infection prevention, assessment and planning for discharge."],
+    ["content", "A prescription-chart checklist covers patient identification, the medicine and indication, review or stop dates and allergy information."],
+    ["content", "The six checks cover patient, antibiotic, dose, timing, route and duration in relation to the reason for treatment."],
+    ["activity", "A question asks what a nurse should do when a prescription appears inconsistent with expected practice."],
+    ["activity", "A role-play prompt invites nurses to ask the prescriber about concerns identified through the six checks."],
+    ["content", "The route-review example illustrates how clinical improvement, oral access and infection type influence a team’s assessment."],
+    ["content", "Person-centred care involves listening to expectations, sharing information with families and identifying people who need extra support."],
+    ["references", "Illustrations introduce learning opportunities from the nursing stewardship forum and other professional education resources."],
+    ["references", "The resource list includes FutureLearn, the British Society for Antimicrobial Chemotherapy nursing forum, and WHO courses and competencies."],
+    ["visual", "A cartoon uses an online search during care to prompt reflection on the use of internet help."],
+    ["activity", "Small groups discuss barriers, potential benefits and ways to improve adherence to their hospital’s guidelines."],
+    ["content", "Suggested discussion points include staff time, resources, culture, education, patient outcomes, costs and length of stay."],
+    ["activity", "Participants compare options such as ward feedback, posters, short training sessions, awareness stands and reminders on patient notes."],
+    ["activity", "Teams rank the proposed interventions from zero to four according to how likely each is to work locally."]
+  ]
+}

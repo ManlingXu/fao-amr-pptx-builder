@@ -1,0 +1,15 @@
+{
+  "id": "amr-the-cwpams-prescribing-app-medicines-management-information-bfad26d9",
+  "sha": "bfad26d9a414ebb7ad25467e235da6557736349587a531b82d567089f1a38d7d",
+  "summary": "The CwPAMS guide gives pharmacy and clinical teams offline access to national prescribing guidance, WHO medicines lists and stewardship resources. Screens from Ghana illustrate how to move from the main menu to guidance for a particular condition.",
+  "pages": [
+    ["cover", "The Commonwealth Pharmacists’ Association introduces its CwPAMS mobile guide to medicines information."],
+    ["content", "Users can download the free guide, consult it offline and bookmark frequently used pages."],
+    ["content", "The medicines menu brings together national treatment guidance, WHO essential medicines lists and the Access, Watch and Reserve antibiotic categories."],
+    ["content", "Resources cover stewardship checklists, staff training, infection prevention, water and sanitation, and surveys of antimicrobial prescribing."],
+    ["content", "Instructions explain how to select the Commonwealth Pharmacists’ Association in MicroGuide, download CwPAMS or open the desktop version."],
+    ["visual", "The app menu shows where to find Ghana’s antimicrobial prescribing guidelines alongside stewardship training and surveillance resources."],
+    ["visual", "The screenshots illustrate navigation by clinical category and by named condition, including pertussis and tetanus."],
+    ["visual", "A tetanus entry illustrates the level of detail available after a user selects a condition."]
+  ]
+}

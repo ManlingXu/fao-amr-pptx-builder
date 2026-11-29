@@ -1,0 +1,24 @@
+{
+  "id": "pps-sanjeev",
+  "sha": "b9fa7136f444b5e8606b869d31e6a5d550bd2bb5c5570657a609b078797a97c2",
+  "summary": "Indian hospitals used Global-PPS to compare empiric and targeted treatment, prophylaxis, intravenous therapy and documentation across ward types. Antimicrobial use reached 57.4% of admitted patients, while the reason for prescribing and stop or review dates appeared on fewer than half of prescriptions.",
+  "pages": [
+    ["cover", "The Global-PPS presentation introduces prescribing results from participating Indian healthcare organisations."],
+    ["references", "A paper on access to effective antimicrobials places rising resistance within a wider international health challenge."],
+    ["content", "Sixteen of 25 Indian organisations obtained ethics approval to participate in the University of Antwerp’s survey."],
+    ["content", "The survey covered 1,750 patients, including 1,715 adults, and recorded antimicrobial use in 57.4% of admissions surveyed."],
+    ["content", "Among patients receiving treatment, 58.1% had community-acquired infections and 41.9% had hospital-acquired infections."],
+    ["content", "Empirical treatment accounted for 84.2% of community-acquired infections and 65.2% of hospital-acquired infections."],
+    ["content", "Intensive care had a higher proportion of intravenous therapy and multiple-antibiotic use than either medical or surgical wards."],
+    ["content", "The class breakdown assigns 47.6% of use to other beta-lactams and 16.1% to penicillins."],
+    ["content", "Surgical prevention accounted for 63.9% of prophylaxis recipients, while ceftriaxone was the most frequently reported agent for medical prophylaxis."],
+    ["content", "Cefuroxime was the most frequent surgical prophylaxis agent, and a figure distinguishes single-dose, one-day and longer use."],
+    ["content", "The sepsis chart reports meropenem at 28% and compares its use with several other antibiotics."],
+    ["content", "Pneumonia or lower respiratory infection accounted for 19.9% in the breakdown of diagnoses."],
+    ["content", "Stop or review dates appeared on 18.9% of medical prescriptions and 48.1% of surgical prescriptions in the ward comparison."],
+    ["content", "Across prescriptions, 42.5% had a documented reason, 40% had a stop or review date and 19.4% lacked applicable guidance."],
+    ["content", "The survey reports that 18.4% of patients received microbiology-guided treatment for multidrug-resistant organisms."],
+    ["closing", "The recap emphasises frequent empirical therapy, community-acquired infection and differing antibiotic choices for medical and surgical prophylaxis."],
+    ["closing", "The speaker closes the Indian survey presentation by thanking the audience."]
+  ]
+}

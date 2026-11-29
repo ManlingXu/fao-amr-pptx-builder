@@ -47,7 +47,7 @@ def lang(code):
 
 def shell(title, description, body, path, origin, studio_origin, active="", script=False, noindex=False):
     if path == "/": path = "/library/"
-    nav = [("Evidence", "/evidence/", "evidence"), ("Build a deck", "/build/", "build"), ("Coverage", "/coverage/", "coverage"), ("Open PPT Builder", studio_origin + "/", "studio")]
+    nav = [("Checked summaries", "/evidence/", "evidence"), ("Export checked slides", "/build/", "build"), ("Coverage", "/coverage/", "coverage"), ("Open PPT Builder", studio_origin + "/", "studio")]
     links = "".join(f'<a href="{h(url)}"' + (' aria-current="page"' if name==active else '') + f'>{text}</a>' for text,url,name in nav)
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbfaf6"><meta name="description" content="{h(description)}">{'<meta name="robots" content="noindex">' if noindex else ''}<link rel="canonical" href="{h(origin+path)}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(description)}"><meta property="og:type" content="website"><title>{h(title)} · AMR Slide Library</title><link rel="stylesheet" href="/assets/library.css">{'<script src="/assets/library.js" defer></script>' if script else ''}</head><body><a class="skip" href="#main">Skip to content</a><header class="site-head"><div class="limit"><a class="brand" href="/"><span aria-hidden="true" class="logo"></span>AMR Slide Library</a><nav aria-label="Main" class="main-nav">{links}</nav></div></header><main class="limit" id="main">{body}</main><footer class="footer"><div class="limit"><p>AMR Slide Library · Public source catalogue</p><nav aria-label="More resources"><a href="/coverage/">Coverage and sources</a><a href="/openapi.json">API specification</a><a href="/sitemap.xml">Sitemap</a></nav></div></footer></body></html>'''
 
@@ -73,15 +73,19 @@ def index_page(sources, by_page, counts, feature_source, feature_page):
     feature=""
     if feature_page:
         feature=f'''<article class="feature"><div class="feature-top"><span class="small-label">Featured evidence</span><span class="page-tab">Original slide {feature_page["page"]}</span></div><h2>{h(feature_page["title"])}</h2><p>{h(feature_page["summary"])}</p><a href="{page_path(feature_source,feature_page)}">Read source record →</a></article>'''
-    stats=stat(counts["verifiedSources"],"verified PPTs")+stat(counts["verifiedSlides"],"original pages in Live GPT")+stat(counts["checkedEvidencePages"],"public sample summaries")
+    stats=stat(counts["verifiedSources"],"verified PPTs")+stat(counts.get("describedPages"),"original pages described")+stat(counts["checkedEvidencePages"],"previously checked summaries")
     rows=[]
     for s in sources:
         count=sum(checked(p) for p in by_page[s["id"]])
         coverage="excluded" if s["status"]=="excluded" else "evidence" if count else "index"
-        evidence=(f'<span class="evidence-tag">{count} checked '+("summary" if count==1 else "summaries")+'</span>') if count else ('Excluded from index' if coverage=="excluded" else 'Original pages indexed')
+        evidence=(f'<span class="evidence-tag">{count} checked '+("summary" if count==1 else "summaries")+'</span>') if count else ('Excluded from index' if coverage=="excluded" else 'Slide descriptions available' if s.get('overview') else 'Original pages indexed')
+        if s.get("overview"):
+            page_count = len(by_page[s["id"]])
+            evidence = f'{page_count} slides described' + (f'<small>{count} separately checked</small>' if count else '')
         summary=" · ".join(x for x in [s.get("publisher"),s.get("country"),lang(s.get("language")),s.get("issued")] if x)
-        rows.append(f'''<article class="source-row" data-source-id="{h(s["id"])}" data-topic="{h(s.get("topic","").strip())}" data-coverage="{coverage}"><div class="source-main"><h3><a href="{source_path(s)}">{h(s["title"])}</a></h3><p class="sub">{h(summary)}</p></div><div class="info-cell topic">{h(s.get("topic"))}</div><div class="info-cell">{evidence}</div></article>''')
-    return f'''<div class="hero"><div><span class="eyebrow">Antimicrobial resistance</span><h1>AMR slide library</h1><p class="lead">Explore teaching and research presentations on antimicrobial resistance. Live GPT searches across the verified PPTs. This public catalogue links to each original and includes a selection of checked summaries.</p><div class="stats-strip">{stats}</div></div>{feature}</div><section aria-labelledby="catalogue-title" class="directory" id="catalogue"><div class="directory-head"><h2 id="catalogue-title">Source catalogue</h2><p class="count" id="result-count" aria-live="polite">{number(len(sources))} sources</p></div>{filters(sources)}<div class="results">{"".join(rows)}</div><p id="no-results" hidden class="empty">No sources match these filters. Try a broader term or clear the filters.</p></section>'''
+        overview = f'<p class="catalogue-overview">{h(s["overview"])}</p>' if s.get("overview") else ''
+        rows.append(f'''<article class="source-row" data-source-id="{h(s["id"])}" data-topic="{h(s.get("topic","").strip())}" data-coverage="{coverage}"><div class="source-main"><h3><a href="{source_path(s)}">{h(s["title"])}</a></h3><p class="sub">{h(summary)}</p>{overview}</div><div class="info-cell topic">{h(s.get("topic"))}</div><div class="info-cell">{evidence}</div></article>''')
+    return f'''<div class="hero"><div><span class="eyebrow">Antimicrobial resistance</span><h1>AMR slide library</h1><p class="lead">Explore teaching and research presentations on antimicrobial resistance. Live GPT searches across the verified PPTs. Read a presentation overview, find the original slide you need and follow its publisher link.</p><div class="stats-strip">{stats}</div></div>{feature}</div><section aria-labelledby="catalogue-title" class="directory" id="catalogue"><div class="directory-head"><h2 id="catalogue-title">Source catalogue</h2><p class="count" id="result-count" aria-live="polite">{number(len(sources))} sources</p></div>{filters(sources)}<div class="results">{"".join(rows)}</div><p id="no-results" hidden class="empty">No sources match these filters. Try a broader term or clear the filters.</p></section>'''
 
 
 def evidence_record(s,p,in_index=False):
@@ -97,12 +101,37 @@ def evidence_record(s,p,in_index=False):
     return f'<article class="evidence-record"{ident}><span class="small-label">Original slide {p["page"]}</span><h3>{title}</h3><p>{h(p["summary"])}</p><div class="citation">{citation}</div>{zh}</article>'
 
 
+PAGE_ROLES = {
+    "visual": "See original figure", "section": "Section or agenda", "cover": "Opening",
+    "closing": "Closing or credits", "references": "References", "activity": "Learning activity",
+}
+
+
+def slide_row(p):
+    page = p["page"]
+    note = p.get("readingNote") or {}
+    heading = translation = label = ""
+    if checked(p):
+        label = "Checked summary"
+        heading = f'<strong>{h(p["title"])}</strong>'
+        description = p["summary"]
+        if p.get("summaryZh"):
+            translation = (f'<details><summary>中文摘要 · Chinese summary</summary>'
+                           f'<p lang="zh">{h(p["summaryZh"])}</p></details>')
+    elif note:
+        label = PAGE_ROLES.get(note["kind"], "")
+        description = note["text"]
+    else:
+        label = "Original page"
+        description = p.get("title") if p.get("titleKind") != "locator" else "See this page in the original PPT."
+    role = f'<small class="slide-role">{h(label)}</small>' if label else ""
+    return (f'<li class="reading-slide" id="slide-{page}">'
+            f'<a class="page-number" href="#slide-{page}" aria-label="Original slide {page}">p. {page}</a>'
+            f'<div>{role}{heading}<p>{h(description)}</p>{translation}</div></li>')
+
+
 def source_page(s,pages):
-    good=[p for p in pages if checked(p)]
     status=s.get("status")
-    checked_intro=(f'{len(good)} summaries checked against their original pages.' if len(good)!=1 else 'One summary checked against its original page.')
-    if not good:
-        checked_intro=('This source is excluded from the verified index.' if status=="excluded" else 'Live GPT can search the original pages. This public record lists the page numbers and links to the publisher’s PPT.')
     notes=s.get("availabilityNote")
     read_url=external(s.get("url")); doc_url=external(s.get("downloadUrl"))
     actions=(f'<a class="primary-link" rel="external" href="{read_url}">Publisher record ↗</a>' if read_url else '')
@@ -110,24 +139,29 @@ def source_page(s,pages):
         actions+=f'<a class="soft-link" rel="external" href="{doc_url}">Original file ↗</a>'
     pairs=[("Publisher",s.get("publisher")),("Date issued",s.get("issued")),("Country or area",s.get("country")),("Language",lang(s.get("language"))),("Sector",s.get("sector")),("Topic",s.get("topic")),("Original slide count",str(s["slideCount"]) if status=="verified" and s.get("slideCount") else ''),("Reuse terms",s.get("license"))]
     meta=''.join(f'<dt>{h(k)}</dt><dd>{h(v)}</dd>' for k,v in pairs if v)
-    evidence=''.join(evidence_record(s,p) for p in good)
-    loc=[]
-    for p in pages:
-        marker=f' id="slide-{p["page"]}"' if not checked(p) else ''
-        label={'topic-label':'Index topic', 'short-source-heading':'Source heading', 'locator':'Page locator'}.get(p.get('titleKind'),'')
-        content=f'<a href="#slide-{p["page"]}">{h(p["title"] or "Source slide")} · checked summary</a>' if checked(p) else h(p["title"] or "Source slide") + (f' <em>· {h(label)}</em>' if label else '')
-        loc.append(f'<li class="locator"{marker}><span>p. {p["page"]}</span><span>{content}</span></li>')
-    index_section=(f'<section><h2>Original slide index</h2><p class="note">Page numbers follow the original presentation. Index topics are subject labels. Source headings use a short title from the slide.</p><ol class="locator-list">{"".join(loc)}</ol></section>') if loc else ""
+    overview = s.get("overview")
+    deck_section = ""
+    if overview:
+        deck_section = f'<section><h2>Presentation overview</h2><p class="deck-overview">{h(overview)}</p></section>'
+    elif status == "excluded":
+        deck_section = '<p>This source has no verified original presentation available for a summary.</p>'
+    index_section = ""
+    if pages:
+        entries = "".join(slide_row(p) for p in pages)
+        index_section = (f'<section><h2>Slide by slide</h2>'
+                         f'<p class="note">Pages follow the original PPT. AI-assisted descriptions help you choose material. '
+                         f'Previously checked summaries are marked. Open the original to inspect figures.</p>'
+                         f'<ol class="reading-list">{entries}</ol></section>')
     meta_note=f'<p>{h(notes)}</p>' if notes else ""
-    return f'''{crumb("Source record")}<header class="article-header"><span class="eyebrow">Source record</span><h1>{h(s["title"])}</h1><p class="lead">{h(" · ".join([x for x in [s.get("publisher"),s.get("issued")] if x]))}</p></header><div class="record-grid"><div class="content"><section><h2>Checked evidence</h2><p class="muted">{h(checked_intro)}</p>{evidence}</section>{index_section}</div><aside class="side-block"><h2>Source details</h2><dl>{meta}</dl>{actions}{meta_note}</aside></div>'''
+    return f'''{crumb("Source record")}<header class="article-header"><span class="eyebrow">Source record</span><h1>{h(s["title"])}</h1><p class="lead">{h(" · ".join([x for x in [s.get("publisher"),s.get("issued")] if x]))}</p></header><div class="record-grid"><div class="content">{deck_section}{index_section}</div><aside class="side-block"><h2>Source details</h2><dl>{meta}</dl>{actions}{meta_note}</aside></div>'''
 
 
 def coverage_page(counts,verified,sources):
-    labels=[("Catalogue records","catalogSources"),("Verified presentations","verifiedSources"),("Verified original slides","verifiedSlides"),("Pages with a published locator","listedPages"),("Original pages indexed for Live GPT","liveIndexedOriginalPages"),("Pages with substantive evidence at import","substantiveOriginalPages"),("Public sample summaries","checkedEvidencePages"),("Excluded source records","excludedSources")]
+    labels=[("Catalogue records","catalogSources"),("Verified presentations","verifiedSources"),("Verified original slides","verifiedSlides"),("Presentation overviews","presentationOverviews"),("Original pages with a reading note or slide description","describedPages"),("Original pages indexed for Live GPT","liveIndexedOriginalPages"),("Pages with substantive evidence at import","substantiveOriginalPages"),("Previously checked summaries","checkedEvidencePages"),("Excluded source records","excludedSources")]
     rows="".join(f'<tr><th scope="row">{h(label)}</th><td>{number(counts.get(key))}</td></tr>' for label,key in labels)
     excluded=[s for s in sources if s.get("status")=="excluded"]
     ex='<ul>'+''.join(f'<li><a href="{source_path(s)}">{h(s["title"])}</a></li>' for s in excluded)+'</ul>' if excluded else '<p>No excluded source records.</p>'
-    return f'''{crumb("Coverage")}{intro("Collection notes","Coverage and attribution","The catalogue distinguishes original slide locators from checked summaries. Use the source record and original page number when citing slide-level evidence.")}<div class="record-grid"><div class="content"><section><h2>Collection coverage</h2><table class="coverage-table"><thead><tr><th scope="col">Measure</th><th scope="col">Count</th></tr></thead><tbody>{rows}</tbody></table></section><section><h2>Excluded records</h2>{ex}</section></div><aside class="side-block"><h2>Reading the catalogue</h2><p>Verified presentations have an available source record and a verified slide count. Titles and original slide numbers are discovery aids. A checked summary describes the evidence on a named source slide.</p><p>Publisher links lead to the original materials. Reuse is governed by each source’s terms.</p>{('<p>Verification record: '+h(verified)+'</p>') if verified else ''}<a class="detail-link" href="/api/v1/coverage">Machine-readable coverage →</a></aside></div>'''
+    return f'''{crumb("Coverage")}{intro("Collection notes","Coverage and attribution","Use the presentation overview to find a suitable deck and its slide descriptions to choose specific pages.")}<div class="record-grid"><div class="content"><section><h2>Collection coverage</h2><table class="coverage-table"><thead><tr><th scope="col">Measure</th><th scope="col">Count</th></tr></thead><tbody>{rows}</tbody></table></section><section><h2>Excluded records</h2>{ex}</section></div><aside class="side-block"><h2>Reading the catalogue</h2><p>Verified presentations have an available source record and a verified slide count. AI-assisted descriptions identify the content or purpose of a slide. A checked summary has a separate source review.</p><p>Publisher links lead to the original materials. Reuse is governed by each source’s terms.</p>{('<p>Verification record: '+h(verified)+'</p>') if verified else ''}<a class="detail-link" href="/api/v1/coverage">Machine-readable coverage →</a></aside></div>'''
 
 
 def build_page(evidence,origin,translations):
@@ -172,18 +206,18 @@ def generate(data_path,out,origin,studio_origin):
     def page(path,title,desc,body,active='',script=False,noindex=False):
         save(path,shell(title,desc,body,path,origin,studio_origin,active,script,noindex))
         if not noindex:urls.append("/library/" if path=="/" else path)
-    page('/','Public AMR teaching and research presentations','Browse public antimicrobial resistance presentations, original slide locators, checked evidence summaries and source citations.',index_page(sources,by_page,counts,*featured),'sources',True)
+    page('/','Public AMR teaching and research presentations','Browse AMR presentation overviews, original slide descriptions and publisher sources.',index_page(sources,by_page,counts,*featured),'sources',True)
     page('/evidence/','Checked slide evidence','Read source-attributed summaries linked to the original slides in the public AMR catalogue.',crumb('Checked evidence')+intro('Slide-level evidence','Checked summaries',f'{number(len(evidence))} evidence summaries linked to their presentations and original slide numbers.')+'<div class="evidence-grid">'+''.join(evidence_record(s,p,True) for s,p in evidence)+'</div>','evidence')
     page('/coverage/','Coverage and attribution','Source verification, catalogue coverage and the scope of page-level evidence.',coverage_page(counts,data.get('verifiedAt'),sources),'coverage')
     page('/build/','Build a cited PowerPoint','Select checked public summaries, choose an order and theme, and download an editable PowerPoint.',build_page(evidence,origin,data.get("translations",{})),'build')
     for s in sources:
-        desc='Source record for '+s['title']+'. Original slide locators and available checked evidence.'
+        desc=s.get('overview') or ('Source record for '+s['title']+'.')
         page(source_path(s),s['title'],desc,source_page(s,by_page[s['id']]),'sources')
     page('/404.html','Page unavailable','Return to the source catalogue.',intro('Page unavailable','Page not found','Use the source catalogue to find the material you need.')+'<p><a class="primary-link" href="/">Browse the library</a></p><br>',noindex=True)
     assets=out/'assets';assets.mkdir(exist_ok=True)
     for file in ('library.css','library.js','build.js','template-export.js','question.js'):shutil.copyfile(HERE/file,assets/file)
     for filename in ('jszip.min.js','JSZip-LICENSE.txt'):shutil.copyfile(HERE/'vendor'/filename,assets/filename)
-    search=[{'id':s['id'],'text':' '.join(filter(None,[s['title'],s.get('topic'),s.get('country'),s.get('publisher'),s.get('sector'),s.get('issued'),s.get('language'),lang(s.get('language')),*[p['title']+' '+p['summary']+' '+tags(p.get('tags')) for p in by_page[s['id']] if checked(p)]]))} for s in sources]
+    search=[{'id':s['id'],'text':' '.join(filter(None,[s['title'],s.get('overview'),s.get('topic'),s.get('country'),s.get('publisher'),s.get('sector'),s.get('issued'),s.get('language'),lang(s.get('language')),*[p.get('summary') or p.get('readingNote',{}).get('text','') for p in by_page[s['id']]]]))} for s in sources]
     (assets/'search.json').write_text(json.dumps(search,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
     save('/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+h(origin+u)+'</loc></url>' for u in urls)+'</urlset>\n')
     save('/robots.txt','User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n')

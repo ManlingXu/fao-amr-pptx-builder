@@ -1,0 +1,21 @@
+{
+  "id": "royal-college-of-g-clinical-scenario-8-acute-rhinosinusitis-v5--63f29",
+  "sha": "2ad1f4140b6034d8dc570fcbd2ac7f75e6874dcc213e449e899d0eb4294e9789",
+  "summary": "An acute sinusitis case explores how symptom history, severity and patient expectations shape prescribing discussions. English data illustrate the gap between observed prescribing and expert estimates, followed by resources on delayed prescriptions, respiratory leaflets, audit and practice planning.",
+  "pages": [
+    ["cover", "The workshop introduces a case-based discussion of antibiotic prescribing for acute rhinosinusitis."],
+    ["activity", "An adult with persistent nasal symptoms and previous antibiotic use prompts discussion of expectations, assessment and management options."],
+    ["content", "The NICE sinusitis pathway outlines how symptom duration and risk influence conversations about self-care and prescribing."],
+    ["content", "A second NICE extract distinguishes the antibiotic choices considered when symptoms worsen or complication risk is high."],
+    ["content", "Feedback on the sinusitis case explores limited expected benefit, a possible back-up prescription and advice about reassessment."],
+    ["content", "In an English study, 88% of sinusitis consultations resulted in prescriptions, compared with an expert estimate of 11%."],
+    ["content", "English surveys from 2020 to 2022 show increased awareness of delayed prescribing, with full awareness remaining uncommon."],
+    ["content", "Most survey respondents who had received a delayed prescription found it acceptable, although the recipient samples were small."],
+    ["content", "The coding table illustrates how clinical systems can distinguish a deferred prescription from advice to delay dispensing."],
+    ["content", "The respiratory leaflet gives patients recovery timelines, signs requiring help and space to explain a back-up prescription."],
+    ["content", "The respiratory leaflet is shown in pictorial and digital formats for use during or after a consultation."],
+    ["activity", "The rhinosinusitis audit invites teams to compare records with guidance using a spreadsheet that calculates adherence."],
+    ["content", "Waiting-room posters and videos provide opportunities to discuss public expectations about antibiotic treatment."],
+    ["activity", "Teams agree responsibilities for using local guidance, respiratory leaflets and other TARGET resources during the coming year."]
+  ]
+}

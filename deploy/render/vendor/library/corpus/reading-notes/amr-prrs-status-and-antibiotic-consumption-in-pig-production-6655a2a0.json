@@ -1,0 +1,19 @@
+{
+  "id": "amr-prrs-status-and-antibiotic-consumption-in-pig-production-6655a2a0",
+  "sha": "6655a2a028ff7feac7f893403c3e9b4b9ff4978dd9214f5f4b93a819b2db44e3",
+  "summary": "Upper Austria’s pig-health service compares antibiotic use among breeding and farrow-to-finish farms with different PRRS classifications. Three years of farm records show differences between groups, while follow-up testing tracks whether herds improved or deteriorated under the stabilisation programme.",
+  "pages": [
+    ["cover", "The Upper Austrian Animal Health Service introduces its comparison of PRRS status and antibiotic use."],
+    ["content", "Porcine reproductive and respiratory syndrome affects reproduction and breathing, and secondary bacterial infections can increase the need for antibiotics."],
+    ["content", "The presentation contrasts European approaches to PRRS and describes an Austrian programme linking herd health with trade in piglets."],
+    ["content", "Austria’s programme uses testing and vaccination history to classify herds and inform decisions about marketing and grouping piglets."],
+    ["content", "The evaluation used standardised daily doses to compare 262 breeding farms and 164 farrow-to-finish farms that sold piglets."],
+    ["content", "Breeding farms classified as vaccinating sows and piglets had twice the median antibiotic use of unsuspected farms in 2021 and 2022."],
+    ["content", "Among farrow-to-finish farms selling piglets, the vaccinated category had three times the median use of unsuspected farms in 2021 and 2023."],
+    ["content", "The presenter stresses external and internal biosecurity alongside vaccination when farms work towards a more stable PRRS status."],
+    ["visual", "A German-language illustrated guide shows an animal-health sampling activity used in the monitoring programme."],
+    ["content", "Follow-up rounds from 2022 to 2024 counted farms whose PRRS classification improved and those whose status deteriorated."],
+    ["content", "The programme links PRRS control and separation of pig groups with fewer opportunities for secondary illness and a lower need for antibiotics."],
+    ["closing", "The Upper Austrian case closes with thanks to the audience."]
+  ]
+}

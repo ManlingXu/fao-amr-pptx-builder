@@ -1,0 +1,22 @@
+{
+  "id": "amr-antimicrobial-stewardship-and-infection-prevention-and-contr-1bdbcf29",
+  "sha": "1bdbcf296ddd506a63478f0c72e8641311caa2f195d935ff6372d40d0c7bd828",
+  "summary": "This induction links hospital infection prevention with antimicrobial stewardship. Staff review the consequences of resistance, practice hand hygiene, and consider how prescribing guidance, documentation, dispensing and review fit together. The final slide is designed for local guideline information.",
+  "pages": [
+    ["cover", "The induction introduces antimicrobial stewardship and infection prevention and control for health care staff."],
+    ["visual", "A graphic from the Review on Antimicrobial Resistance introduces a projected future burden if resistance continues unchecked."],
+    ["content", "The presenters cite an earlier global mortality estimate to introduce the combined roles of infection prevention and antibiotic stewardship."],
+    ["section", "Learning objectives cover resistance, infection prevention, handwashing, prescribing, dispensing and finding local guidance."],
+    ["content", "The definition covers reduced treatment effectiveness in infections caused by bacteria, fungi, viruses or parasites."],
+    ["visual", "A CDC graphic illustrates how antibiotic exposure can change which bacteria predominate in a population."],
+    ["content", "The AMR Review’s scenario projects up to ten million annual deaths by 2050 in the absence of effective action."],
+    ["content", "The presenters identify preventing infections and improving antimicrobial use as complementary responsibilities."],
+    ["visual", "A diagram connects poor infection control with more resistant infections and worse patient outcomes."],
+    ["visual", "A WHO-derived hand hygiene graphic identifies opportunities for health workers to clean their hands at the point of care."],
+    ["visual", "A WHO handwashing poster illustrates technique for covering the surfaces of the hands."],
+    ["visual", "A hand diagram highlights areas commonly missed during washing, including the fingertips."],
+    ["content", "The induction defines stewardship in terms of patient outcomes, medicine toxicity and preserving antimicrobial effectiveness."],
+    ["content", "The prescribing discussion covers the reason for treatment, use of guidance, documentation, review and oversight of dispensing."],
+    ["content", "A template invites trainers to insert local guideline access information, including the partnership app where available."]
+  ]
+}

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {privateOriginals} from './vendor/studio/scripts/private-originals.mjs';
 import { publicFiles } from './vendor/studio/scripts/public-files.mjs';
+import {attachReadingNotes} from './scripts/reading-notes.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const library = path.join(root, 'vendor/library');
@@ -26,7 +27,7 @@ function canonicalOrigin() {
   return url.origin;
 }
 
-async function buildStudio(origin, output) {
+async function buildStudio(origin, output, searchNotes) {
   // Generate a blank 16:9 presentation using the PptxGenJS distribution bundled with Studio.
   const writer = {setTimeout, clearTimeout, setImmediate, clearImmediate, Uint8Array, ArrayBuffer};
   const writerPath = path.join(studio, 'dist/vendor/pptxgen.bundle.js');
@@ -59,6 +60,8 @@ async function buildStudio(origin, output) {
       setup(plugin) {
         plugin.onResolve({filter:/^studio:public-assets$/},()=>({path:'public',namespace:'studio'}));
         plugin.onLoad({filter:/.*/,namespace:'studio'},()=>({loader:'json',contents:JSON.stringify(assets)}));
+        plugin.onResolve({filter:/^studio:reading-notes$/},()=>({path:'notes',namespace:'slide-discovery'}));
+        plugin.onLoad({filter:/.*/,namespace:'slide-discovery'},()=>({loader:'json',contents:JSON.stringify(searchNotes)}));
       },
     }],
   });
@@ -88,6 +91,7 @@ async function buildLibrary(origin, stage) {
   }
   catalog.translations = {...catalog.translations,...registry.translations};
   catalog.coverage.checkedEvidencePages = registry.pages.length;
+  const searchNotes = await attachReadingNotes(path.join(library,'corpus/reading-notes'),catalog,sources,originalEntries);
   const originalMeta=JSON.parse(await readFile(path.join(studio,'src/originals/pack-meta.json'),'utf8'));
   catalog.coverage.liveIndexedOriginalPages=originalMeta.pages;
   catalog.coverage.substantiveOriginalPages=originalMeta.substantivePages;
@@ -98,14 +102,15 @@ async function buildLibrary(origin, stage) {
     '--origin',origin,'--studio-origin',origin],options);
   execFileSync(process.execPath, ['app/build.mjs','--origin',origin,'--frontend',pages,'--corpus',corpus,
     '--deck','tools/deck.mjs','--out',stage],options);
+  return searchNotes;
 }
 
 const origin = canonicalOrigin();
 await mkdir(built,{recursive:true});
 const stage = await mkdtemp(path.join(built,'.stage-'));
 try {
-  await buildStudio(origin,path.join(stage,'studio.mjs'));
-  await buildLibrary(origin,stage);
+  const searchNotes = await buildLibrary(origin,stage);
+  await buildStudio(origin,path.join(stage,'studio.mjs'),searchNotes);
   await rename(path.join(stage,'studio.mjs'),path.join(built,'studio.mjs'));
   await rename(path.join(stage,'dist/server/index.js'),path.join(built,'library.mjs'));
   console.log('Built Studio and Evidence Library for '+origin);

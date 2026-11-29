@@ -1,0 +1,28 @@
+{
+  "id": "pa-getsmart-oliver",
+  "sha": "3a10e0ba702c140319770e116c58d15bf2ab247a932c4c12d89b5bded5b8ecc6",
+  "summary": "An outpatient implementation guide walks through the CDC’s four stewardship elements. It gives clinicians and clinic leaders ways to make commitments visible, test changes, review prescribing against peers, and strengthen conversations with patients and families. Examples distinguish individual responsibilities from decisions made across a health system.",
+  "pages": [
+    ["cover", "The presenter introduces an outpatient approach to improving antibiotic use and infection control."],
+    ["content", "Stewardship involves measuring prescribing and aligning clinical decisions with evidence on diagnosis and management."],
+    ["content", "The presenter cites an estimate that at least 30% of US outpatient prescriptions were unnecessary, with further issues involving choice or duration."],
+    ["content", "Stewardship aims also include recognising infections that need treatment and avoiding delayed or missed diagnoses."],
+    ["content", "The CDC outpatient framework covers commitment, changes in policy and practice, monitoring and feedback, and access to education and expertise."],
+    ["content", "The commitment element assigns responsibility for prescribing quality and patient safety across the outpatient care team."],
+    ["content", "Visible clinician pledges, a named leader, job responsibilities and consistent messages are examples of organisational commitment."],
+    ["content", "Clinics can select a feasible practice change, test it against a measurable goal and revise it as they learn."],
+    ["content", "The clinician examples discuss diagnostic criteria, guideline use and observation or delayed prescribing in appropriate circumstances."],
+    ["content", "System-level examples include training clinicians to discuss expectations and recording a rationale when prescribing departs from guidelines."],
+    ["content", "Decision support in the usual workflow and access to nurses or pharmacists illustrate ways to support outpatient triage."],
+    ["content", "Regular individual feedback and peer comparisons can guide practice changes, while clinicians’ comments help improve the intervention itself."],
+    ["content", "Condition-specific reviews examine whether diagnosis, antibiotic choice and duration fit the documented situation and whether complications occurred."],
+    ["content", "Individual clinicians can examine their own prescribing through continuing education and quality improvement activities."],
+    ["content", "Clinic leaders can set up a reporting system and share performance against quality measures and agreed prescribing goals."],
+    ["content", "Education covers family health literacy, clinician communication pressures and timely access to pharmacy or specialist advice."],
+    ["content", "The patient education examples connect discussions of potential harms and follow-up plans with satisfaction during an outpatient visit."],
+    ["content", "Clinic leaders can arrange peer-led training on adverse effects, prescribing and ways to discuss antibiotic decisions with patients."],
+    ["content", "The framework closes with preparation for change, testing, identifying barriers and evaluating progress against goals."],
+    ["closing", "The presenter identifies outpatient care as a setting where stewardship can protect patients and improve outcomes."],
+    ["references", "The bibliography identifies the CDC’s 2016 report introducing the core elements of outpatient antibiotic stewardship."]
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "amr-portuguese-veterinary-medicines-guidance-and-veterinary-medi-98b9db8f",
+  "sha": "98b9db8fdd8d24d1b5874904d3f0f195617d7d4270a89e2a6e2e5942f9e672a0",
+  "summary": "This Portuguese workshop shows how electronic prescriptions and medicine supply points fit within EU veterinary rules. It introduces the national prescription platform and its printable forms, then compares professional supervision and sales conditions for prescription and non-prescription outlets.",
+  "pages": [
+    ["cover", "The opening identifies the Portuguese training held on 6 and 7 June 2024."],
+    ["cover", "Lecture four introduces additional veterinary medicine provisions for Portuguese veterinarians and farmers."],
+    ["content", "Two EU regulations govern veterinary medicines and medicated feed, with more detailed measures adopted under each."],
+    ["content", "EU law distinguishes antimicrobials reserved for human infections from medicines subject to restrictions when used outside an authorisation."],
+    ["content", "The human reserve list excludes the listed substances from veterinary medicines, including products incorporated into medicated feed."],
+    ["content", "The reserve list includes several groups of antibiotics as well as antivirals and an antiprotozoal."],
+    ["content", "The workshop identifies EU measures under development on essential equine substances, aquatic species and antimicrobial use outside authorised terms."],
+    ["content", "Article 107 provides for prohibitions or conditions on certain exceptional uses, informed by risks to animal and public health."],
+    ["content", "Article 114 provides for a list of substances eligible for use in food-producing aquatic species under specified circumstances."],
+    ["content", "The equine list concerns essential or clinically beneficial substances associated with a six-month withdrawal period."],
+    ["content", "Veterinary pharmacovigilance includes reporting suspected unintended reactions and instances where a medicine appears ineffective."],
+    ["content", "Expired products, partially used packs, storage failures and early treatment changes can all create pharmaceutical waste."],
+    ["content", "Prescribers and users share responsibility for reducing waste, keeping it separate from medicines in use and finding designated collection points."],
+    ["section", "A divider introduces additional factors that veterinarians consider when writing prescriptions."],
+    ["references", "The European Commission and EPRUMA offer nonbinding guidance on prudent prescribing and use in food-producing animals."],
+    ["content", "The EU Animal Health Law assigns prevention roles to keepers, veterinarians and authorities and provides a basis for monitoring resistance."],
+    ["section", "The lecture moves from EU requirements to Portugal’s national prescribing and supply arrangements."],
+    ["content", "The Portuguese guidance points to Article 105(5) for the information a veterinary prescription must contain."],
+    ["visual", "A login screen introduces Portugal’s national electronic veterinary prescribing platform, known as PEMV."],
+    ["content", "Portugal’s PEMV platform issues electronic prescriptions without a veterinary sticker and provides printable manual forms, including for medicated feed."],
+    ["references", "The Portuguese electronic prescribing portal provides a frequently asked questions guide for its users."],
+    ["visual", "An image illustrates the prescription requirements under Article 105(5), with the example’s details visible in the original."],
+    ["visual", "A further illustrated prescription example refers to Article 105(5), although its product and treatment details cannot be established from the labels."],
+    ["references", "A Portuguese official notice introduces supplementary national rules for retail establishments selling veterinary medicines."],
+    ["content", "Order 7551/2023 distinguishes prescription medicine outlets from non-prescription outlets and sets requirements for professional supervision and distance selling."],
+    ["closing", "The final page contains no legible text."]
+  ]
+}

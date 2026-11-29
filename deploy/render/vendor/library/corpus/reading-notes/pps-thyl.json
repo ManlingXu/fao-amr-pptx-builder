@@ -1,0 +1,16 @@
+{
+  "id": "pps-thyl",
+  "sha": "6cede536b3a4803bb4b1925eeffd1d345a14fe8d53bbdd9b36d182679e7d5f70",
+  "summary": "A March 2017 survey at Angkor Hospital for Children in Cambodia found that more than half of the children surveyed received an antimicrobial. Surgical prophylaxis duration and missing review dates informed a local stewardship committee, clinician education and quarterly prescribing surveys.",
+  "pages": [
+    ["cover", "Angkor Hospital for Children introduces its results from the Global Point Prevalence Survey."],
+    ["content", "The international survey network monitors the proportion of hospital inpatients receiving antimicrobials."],
+    ["content", "The local study examines a 100-bed nonprofit children’s hospital and its satellite clinic in Siem Reap."],
+    ["content", "In March 2017, surveyors used the Global-PPS form to document systemic antimicrobial use, indications and prescribing appropriateness."],
+    ["content", "Overall antimicrobial prevalence was 53.9% among 76 patients surveyed, with the highest proportions in surgery and paediatric intensive care."],
+    ["content", "Empirical treatment for community-acquired infection predominated, with sepsis and pneumonia the most frequent therapeutic indications."],
+    ["content", "Over 70% of prescriptions matched hospital guidance, while prolonged surgical prophylaxis and infrequent stop or review dates stood out."],
+    ["content", "The findings prompted a stewardship committee, additional clinician education and quarterly local prescribing surveys beginning in June 2017."],
+    ["closing", "The Angkor team invites questions about the hospital survey."]
+  ]
+}

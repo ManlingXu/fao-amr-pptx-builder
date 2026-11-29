@@ -1,0 +1,26 @@
+{
+  "id": "strama-resistensdata-2019-2024-publik",
+  "sha": "f36a473e33794e125fcd4f39c9bdca51c51196679820b3dc09d0bc1b7c02aef9",
+  "summary": "Östergötland’s surveillance report compares resistance in blood, urine, wound and respiratory samples across 2019–2024. It breaks down urinary E. coli results by care setting and sex, tracks newly reported resistant infections and shows how repeat patients and changing definitions affect interpretation.",
+  "pages": [
+    ["cover", "The regional report introduces six years of antibiotic resistance data from Östergötland."],
+    ["content", "The regional dataset can include repeat findings from one patient, and small sample counts widen the uncertainty around percentages."],
+    ["section", "The report covers resistance by organism and specimen, notifications of resistant bacteria and the proportion of positive C. difficile samples."],
+    ["content", "Among E. coli blood samples, cefotaxime resistance was about 9.3% in 2019 and 10.1% in 2024."],
+    ["content", "In 2024, cefadroxil resistance in urinary E. coli was about 11.5% in urology samples and 6.7% across the region."],
+    ["content", "Inpatient urinary E. coli samples showed 12.5% ciprofloxacin resistance in 2024, compared with 8.8% in outpatient samples."],
+    ["content", "In 2024, regional urinary E. coli samples showed ciprofloxacin resistance in about 14.7% of samples from men and 8.8% from women."],
+    ["content", "Among women in 2024, cefadroxil resistance in urinary E. coli was about 8.4% in hospital and 5.1% in outpatient care."],
+    ["content", "Among men in 2024, ciprofloxacin resistance in urinary E. coli was about 18.3% in hospital and 11.0% in outpatient care."],
+    ["content", "MRSA accounted for about 1.3% of S. aureus blood samples in 2024, compared with 0% in 2019."],
+    ["content", "MRSA accounted for roughly 2.5% of S. aureus wound samples in 2024 across several types of wound and procedure-related specimens."],
+    ["content", "Among urinary P. aeruginosa samples, ciprofloxacin resistance was 12.0% in 2019 and about 8.2% in 2024."],
+    ["content", "The report flags biased 2019–2020 data for several antibiotics and changes to how respiratory pneumococcal resistance was classified."],
+    ["content", "Two charts describe penicillin susceptibility in respiratory pneumococci and explain how a 2025 reporting change affects interpretation."],
+    ["content", "Annual H. influenzae resistance percentages use markedly different numbers of respiratory samples in 2020–2021 than in other years."],
+    ["content", "The chart compares clindamycin and erythromycin resistance in group A streptococci from wounds and airways, with a change in clindamycin classification."],
+    ["content", "Sweden’s notification system applies organism-specific time windows when deciding whether another report counts as a new case."],
+    ["content", "Among 2024 regional notifications, the report records 441 ESBL cases and 165 MRSA cases alongside smaller categories."],
+    ["content", "The C. difficile charts compare annual positive counts and percentages using all specimens and then counting each patient once per year."]
+  ]
+}

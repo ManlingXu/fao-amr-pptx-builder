@@ -1,0 +1,29 @@
+{
+  "id": "wi-nh-4-1",
+  "sha": "1dfb4a7240b94cfca1928ec98beba5ef2f61639df183a9263d1c7e1b537ec61a",
+  "summary": "This Wisconsin training walks nursing home clinicians through the decision to treat suspected urinary infection. Highlighted branches distinguish urinary symptoms, findings pointing elsewhere, warning signs and changes during observation. The module includes an active monitoring form for communicating changes in a resident’s condition.",
+  "pages": [
+    ["cover", "The Wisconsin long-term care toolkit opens its section on the decision to treat suspected urinary tract infection."],
+    ["content", "The module credits a Wisconsin medical director, the long-term care infection coalition and the Wisconsin Partnership Program."],
+    ["content", "Five stages frame antibiotic decision-making, from whether to investigate through treatment selection, reassessment and duration."],
+    ["content", "The first highlighted stage asks whether the resident’s presentation warrants testing for urinary infection."],
+    ["content", "The toolkit directs readers to module three for the separate teaching session on testing decisions."],
+    ["content", "The second highlighted stage introduces the question of whether a suspected urinary infection warrants treatment."],
+    ["content", "The presenter asks participants to connect the reason for ordering a urine test with the decision about antibiotic treatment."],
+    ["content", "A colour-coded aid distinguishes absent, nonspecific and localising urinary symptoms and identifies warning signs as a separate consideration."],
+    ["content", "The full pathway maps how staff assess a change in condition, considering urinary symptoms, other explanations and the resident’s progress."],
+    ["content", "Four highlighted checkpoints summarise the pathway, from symptom location to warning signs and response during observation."],
+    ["content", "The highlighted branch considers findings pointing to another condition when a resident’s health changes."],
+    ["content", "The first decision point asks whether the change in condition includes symptoms localising to the urinary tract."],
+    ["content", "A worked branch considers how accompanying warning signs change the urgency of evaluating localising urinary symptoms."],
+    ["content", "A second branch examines the role of pending test results when urinary symptoms occur without warning signs."],
+    ["content", "The presenter discusses how additional diagnostic information can inform subsequent antibiotic selection in a clinically stable resident."],
+    ["content", "The pathway now highlights warning signs in a resident without localising urinary symptoms or another clear explanation."],
+    ["content", "The module distinguishes systemic warning signs from localising urinary symptoms when discussing a resident’s unexplained deterioration."],
+    ["content", "The final highlighted checkpoint revisits the resident’s condition after a period of observation."],
+    ["content", "The presenter introduces active monitoring for isolated nonspecific changes, with examples including fatigue, falls and functional decline."],
+    ["content", "An example temporary care plan and tracking form show how staff document observations and communicate changes during monitoring."],
+    ["content", "The improving-resident example illustrates how reassessment can change the initial suspicion of urinary infection."],
+    ["content", "The final example revisits other possible causes when the resident’s condition persists or worsens during observation."]
+  ]
+}

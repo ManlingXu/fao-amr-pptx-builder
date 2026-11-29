@@ -1,0 +1,29 @@
+{
+  "id": "amr-veterinary-antimicrobial-sales-in-czech-republic-2018-and-2022-c-411b5818",
+  "sha": "411b5818590c37c57e8efdf3805cd914b7e22f7268e18a74e1feb3fd9879b3dd",
+  "summary": "Veterinary antimicrobial sales in the Czech Republic fell from 56.9 to 46.4 mg per population correction unit between 2018 and 2022. The workshop explains phased EU reporting by animal species and uses surveillance of broilers and pigs to compare resistance to different antibiotics.",
+  "pages": [
+    ["cover", "The November 2024 workshop in the Czech Republic opens with the country and session date."],
+    ["section", "The session introduces the health and economic effects of resistance before examining animal antimicrobial use and surveillance in the Czech Republic."],
+    ["content", "The workshop cites an estimate of €1.1 billion in annual European healthcare costs and compares projected global AMR deaths with other causes."],
+    ["content", "The slide links unnecessary antimicrobial use to resistance and explains why medicines can lose effectiveness against an infection."],
+    ["content", "The One Health diagram connects antimicrobial use in people and animals with resistance across food, plants and the environment."],
+    ["content", "ECDC estimates rose from about 685,000 resistant infections in 2016 to 866,000 in 2019, then fell to about 802,000 in 2020."],
+    ["content", "The EFSA monitoring dashboard illustrates how countries track tetracycline resistance in Campylobacter jejuni from broiler chickens."],
+    ["content", "A comparison of drug classes shows which antibiotics human and veterinary medicine share and introduces the European restrictions on animal use."],
+    ["content", "A timeline of antibiotic discovery illustrates the long gaps between new classes and the value of preserving existing medicines."],
+    ["content", "The joint European analysis pairs lower antimicrobial use with vaccination, hygiene, infection prevention and diagnostics to guide prescribing."],
+    ["content", "The EU Farm to Fork strategy set a 2030 target to halve antimicrobial sales for farmed animals and aquaculture from 2018 levels."],
+    ["content", "ESVAC reports a 53% decline in total veterinary antibiotic sales from 2011 to 2022 across the 25 countries reporting throughout."],
+    ["content", "The EU timetable starts species-level use reporting with cattle, pigs and poultry, then adds other food animals and later companion and fur animals."],
+    ["section", "The workshop turns from European surveillance to the national figures for the Czech Republic."],
+    ["visual", "Eurostat figures show the livestock mix and aquaculture production in the Czech Republic alongside European comparisons."],
+    ["content", "In the Czech Republic, veterinary antimicrobial sales fell from 56.9 mg/PCU in 2018 to 46.4 mg/PCU in 2022, adjusted for animal biomass."],
+    ["content", "The Czech ESVAC profile compares annual sales and traces changes for selected classes, including fluoroquinolones."],
+    ["visual", "ESVAC compares 2022 sales of later-generation cephalosporins, quinolones and polymyxins in food animals across countries, expressed in mg/PCU."],
+    ["visual", "The JIACRA chart compares consumption of fluoroquinolones and other quinolones in people and food-producing animals across European countries."],
+    ["content", "European monitoring from 2009 to 2021 found that tetracycline and ampicillin resistance generally declined in indicator E. coli from fattening pigs."],
+    ["content", "Across reporting countries, resistance to all four monitored antibiotics declined in broiler E. coli between 2009 and 2021, with differences by country."],
+    ["closing", "The Czech workshop ends with a brief acknowledgment to participants."]
+  ]
+}

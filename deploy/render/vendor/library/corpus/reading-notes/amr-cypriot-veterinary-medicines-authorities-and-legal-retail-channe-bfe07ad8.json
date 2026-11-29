@@ -1,0 +1,28 @@
+{
+  "id": "amr-cypriot-veterinary-medicines-authorities-and-legal-retail-channe-bfe07ad8",
+  "sha": "bfe07ad85c2a086f681b43aaf19f79fd99392225870c897c31cf981d42a0a2b7",
+  "summary": "The Cypriot workshop explains which bodies approve and inspect veterinary medicine sales, which outlets may supply them and how prescriptions relate to animals under veterinary care. It raises cross-border purchasing and distributor relationships as local enforcement concerns.",
+  "pages": [
+    ["cover", "The July 2024 workshop opens with the country and meeting date for participants in Cyprus."],
+    ["section", "The lecture introduces the EU and national provisions relevant to veterinarians and farmers in Cyprus."],
+    ["content", "Two EU regulations govern veterinary medicines and medicated feed, with implementing and delegated acts supplying further detail."],
+    ["content", "The EU framework distinguishes substances reserved for people from restrictions on veterinary use outside a product’s marketing authorisation."],
+    ["content", "The human reserve list excludes the listed substances from veterinary medicines and medicated feed and is reviewed as evidence changes."],
+    ["visual", "The displayed EU list identifies substances reserved for human treatment, including antiviral and antiprotozoal agents."],
+    ["content", "The workshop previews work on equine medicines, aquatic species and restrictions on using products outside their marketing authorisation."],
+    ["content", "Article 107(6) provides for a list of antimicrobials subject to prohibitions or conditions when used outside their marketing authorisation."],
+    ["content", "Article 114 provides for identifying substances authorised for humans or terrestrial food animals that may be used in food-producing aquatic species."],
+    ["content", "A review of the earlier equine medicines list considers essential substances, additional clinical benefits and the withdrawal period for horses."],
+    ["content", "The lecture includes lack of effectiveness among the adverse events that veterinary pharmacovigilance systems collect."],
+    ["content", "Expired products, poor storage, surplus prescriptions, packaging and unfinished treatments are identified as sources of pharmaceutical waste."],
+    ["content", "The guidance assigns prescribers and users responsibility for segregating medicine waste, using designated collection routes and protecting waterways."],
+    ["visual", "A prescribing reference accompanies the discussion of antibiotic choice in animals. The original figure contains the detailed categories."],
+    ["references", "The Commission’s prudent-use guidelines and EPRUMA’s food-animal framework provide voluntary references for veterinary decision-making."],
+    ["content", "The Animal Health Law assigns disease-prevention roles to keepers, veterinarians and authorities and provides a legal basis for resistance monitoring."],
+    ["section", "The lecture turns to the rules and resources specific to veterinary practice in Cyprus."],
+    ["content", "In Cyprus the Veterinary Medicines Council approves supply activities, Veterinary Services oversees retail and inspections, and the registrar maintains applications and records."],
+    ["content", "The Cypriot training identifies approved veterinary pharmacies and veterinarians as retailers and ties prescribing to assessed animals under the veterinarian’s care."],
+    ["content", "The presenters flag purchases from foreign online pharmacies, dependence on a single distributor and illicit trade from northern Cyprus."],
+    ["closing", "The presentation ends on a blank slide."]
+  ]
+}

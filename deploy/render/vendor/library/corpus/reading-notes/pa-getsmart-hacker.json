@@ -1,0 +1,13 @@
+{
+  "id": "pa-getsmart-hacker",
+  "sha": "a76f0c2d70dd4f744bc6b9509af78616a47e5ef7b28f5217dc2575989469d9b0",
+  "summary": "Allegheny County’s 2016 Get Smart Week briefing explains why antibiotics have limited value for many common respiratory illnesses. It connects provider guidance and public expectations with local health department work on surveillance, prevention resources and support for stewardship programmes in Pennsylvania.",
+  "pages": [
+    ["cover", "Pittsburgh hosted this Pennsylvania antibiotic stewardship event during Get Smart Week in November 2016."],
+    ["content", "Allegheny County’s health department introduces resistance awareness as the purpose of Get Smart Week."],
+    ["content", "The 2016 briefing cites the CDC’s then-current estimate of two million resistant infections and 23,000 related deaths annually in the United States."],
+    ["content", "A CDC comparison uses colds, flu and several bacterial illnesses to explain differences in the usual causes of respiratory symptoms."],
+    ["content", "The campaign targets guideline adherence, expectations among adults and parents, and how patients use prescribed antibiotics."],
+    ["content", "Allegheny County describes local work on CRE prevention materials, invasive MRSA tracking and support for stewardship programmes."]
+  ]
+}

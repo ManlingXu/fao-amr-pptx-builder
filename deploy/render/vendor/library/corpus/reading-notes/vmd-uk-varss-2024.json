@@ -1,0 +1,29 @@
+{
+  "id": "vmd-uk-varss-2024",
+  "sha": "d8417173c7ce257a5d24710c69570f045bba650ddf4a0fe93f352bb3fc033090",
+  "summary": "The 2024 edition explains the reporting measures for sales and voluntary usage. It compares poultry monitoring results across years and species, distinguishes healthy-animal surveillance from clinical submissions and flags a correction affecting the salmon-sector figures.",
+  "pages": [
+    ["cover", "Introduces the 2024 UK-VARSS reporting edition."],
+    ["references", "Identifies the full report and gives attribution guidance for reusing the 2024 presentation figures."],
+    ["checked", ""],
+    ["checked", ""],
+    ["content", "Reports highest-priority antibiotic sales of 0.06 mg/kg for food animals in 2024, broadly unchanged from 2023."],
+    ["content", "Reports that water or milk products accounted for 53% of sales, compared with 27% for in-feed products in this edition."],
+    ["checked", ""],
+    ["content", "Continues the sector usage figures and flags a correction to the salmon data supplied after initial publication."],
+    ["content", "Reports priority antibiotic use by animal sector and clarifies the breeder-flock context of a laying-hen entry."],
+    ["content", "Presents the combined monitoring indicators and reports a decline in the proportion of fully susceptible E. coli."],
+    ["content", "Reports different directions of change in full Salmonella susceptibility among broilers, laying hens and turkeys."],
+    ["content", "Explains the sample-level interpretation of an additional resistance monitoring indicator."],
+    ["checked", ""],
+    ["content", "In broilers, full E. coli susceptibility fell from 45% in 2022 to 32% in 2024."],
+    ["content", "In turkeys, 30% of the 176 E. coli isolates tested in 2024 were susceptible to the full test panel."],
+    ["content", "Summarises 2024 E. faecalis surveillance results for broilers, separating priority and other antibiotic groups."],
+    ["content", "Gives the corresponding E. faecalis results for turkeys and compares the 2022 and 2024 monitoring rounds."],
+    ["content", "Compares E. faecium surveillance results for broilers across the 2022 and 2024 sampling years."],
+    ["content", "Provides the E. faecium comparison for turkeys and calls out a new finding relative to 2022."],
+    ["checked", ""],
+    ["content", "Reports limited treatment options for 19% of animal clinical E. coli submissions in 2024 and defines the indicator."],
+    ["content", "Tracks clinical E. coli resistance trends in pigs from 2014 to 2024 alongside the classes commonly used in that sector."]
+  ]
+}

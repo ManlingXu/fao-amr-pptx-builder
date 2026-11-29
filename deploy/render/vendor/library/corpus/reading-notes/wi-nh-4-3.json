@@ -1,0 +1,19 @@
+{
+  "id": "wi-nh-4-3",
+  "sha": "c9b7ddc9d3bfbefea30e54886a0624fc8cc35dc11bf3f36ae421d24fc7a5cea8",
+  "summary": "Wisconsin’s nursing home module explains a scheduled review of antibiotic prescriptions for suspected urinary tract infection. A review of 364 residents in five facilities illustrates opportunities to revisit whether treatment is still needed, its spectrum and its duration as clinical information becomes available.",
+  "pages": [
+    ["cover", "The Wisconsin long-term care coalition introduces the antibiotic timeout for suspected urinary tract infection."],
+    ["content", "The training credits the clinical presenter, the Wisconsin long-term care coalition and Wisconsin Partnership Program funding."],
+    ["content", "The five-decision framework highlights reviewing an existing prescription and considering its duration after initial treatment decisions."],
+    ["content", "A review of 364 residents in five Wisconsin homes identified an opportunity to modify roughly two thirds of courses for suspected urinary infection."],
+    ["content", "The module defines a timeout as a scheduled clinical reassessment once more information about the resident and test results is available."],
+    ["section", "The timeout framework organises review around continued need, antibiotic spectrum and treatment duration."],
+    ["content", "The first question asks how an alternative explanation or a negative result changes the rationale for continuing a prescription."],
+    ["content", "The first spectrum example addresses a laboratory finding that calls the original antibiotic choice into question."],
+    ["content", "The second spectrum example considers how new susceptibility information can change the scope of an existing prescription."],
+    ["content", "The duration discussion starts with how the module classifies an uncomplicated urinary infection."],
+    ["content", "The module extends its duration comparison to complicated urinary infection and notes differences among antibiotic classes."],
+    ["content", "The completed diagram brings continued need, new microbiology information and review of the planned course into one timeout."]
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "wi-nh-1-2",
+  "sha": "90ab72e89c7f09b578f7cea48e323772b1f52fdf6264579245f411f6bc0108b6",
+  "summary": "Wisconsin nursing home data and published studies illustrate the adverse effects, costs and resistance associated with antibiotic use. The training explains why suspected urinary infection accounts for substantial prescribing, how asymptomatic bacteriuria complicates interpretation, and how testing practices and staff expectations influence clinical decisions.",
+  "pages": [
+    ["cover", "Wisconsin’s urinary infection toolkit introduces the clinical rationale for improving nursing home practice."],
+    ["content", "The module identifies its clinical presenter, Wisconsin long-term care coalition partners and funding from the Wisconsin Partnership Program."],
+    ["section", "The overview distinguishes prescribing frequency, resident harms, facility-wide consequences and the particular role of urinary tract infection."],
+    ["section", "The opening section focuses on how often nursing home prescribing has been judged inappropriate."],
+    ["content", "A series of nursing home studies reported widely varying estimates of inappropriate use, ranging from 25% to 80%."],
+    ["content", "In five Wisconsin homes, broad-spectrum agents accounted for 51% of antibiotic days and fluoroquinolones for 27% of all days."],
+    ["content", "Unpublished Wisconsin data showed that about half of antibiotic courses started in nursing homes were prescribed for more than seven days."],
+    ["section", "The lecture turns to adverse drug events, C. difficile infection and later resistance for individual residents."],
+    ["content", "The cited nursing home studies link antibiotic exposure, new admission and a higher number of scheduled medicines with adverse drug events."],
+    ["content", "A records review found higher odds of C. difficile infection among treated than untreated residents with abnormal urine testing."],
+    ["content", "The studies compare later carriage of resistant bacteria in treated and untreated patients evaluated for urinary or respiratory infections."],
+    ["content", "A chart compares mortality estimates and uncertainty intervals across resistant infections, including MRSA bloodstream and surgical site infections."],
+    ["section", "The facility-level section considers effects on other residents, transmission of resistant bacteria and regulatory issues."],
+    ["content", "An Ontario study of 607 homes found higher risks of antibiotic-related harm in high-use facilities, including among residents who received no antibiotics."],
+    ["content", "Findings from Wisconsin homes were consistent with resident-to-resident spread of MRSA, including among residents who acquired it during their stay."],
+    ["content", "A nursing home cost comparison shows greater nursing and infection management costs for resistant than susceptible S. aureus infections."],
+    ["section", "The final section asks why suspected urinary tract infection presents a particular opportunity for stewardship."],
+    ["content", "The presenter reports that suspected urinary infection accounts for 20–60% of antimicrobial use in long-term care facilities."],
+    ["content", "The module distinguishes asymptomatic bacteriuria from symptomatic infection and reviews studies that found no reduction in mortality from treating asymptomatic residents."],
+    ["content", "A change in behaviour or function can have multiple explanations, yet clinicians often cited nonspecific changes when suspecting urinary infection."],
+    ["content", "The presenter identifies uncertainty, risk aversion, family and staff pressure, and habits learned in training as influences on prescribing."],
+    ["content", "Standing urine orders and routine testing can trigger a sequence from abnormal findings to antibiotic prescriptions."],
+    ["content", "The module identifies unnecessary urine testing, broad-spectrum prescribing and prolonged treatment as targets for reducing resident harm and facility costs."]
+  ]
+}

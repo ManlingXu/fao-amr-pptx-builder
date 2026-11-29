@@ -1,0 +1,19 @@
+{
+  "id": "amr-development-of-an-intelligent-decision-support-system-to-opt-5bf0cbbd",
+  "sha": "5bf0cbbddb921ad0663877e17e69dc18205e0152c4dc4c78bfeb1ee19c9667bb",
+  "summary": "Three Hungarian pig-farm studies illustrate the information needed to interpret antibiotic use. They compare vaccination, health and production indicators across farms, quantify large differences in consumption and examine one high-use farm across all stages of production.",
+  "pages": [
+    ["cover", "A Hungarian training session uses pig-farm case studies to explore the design of a decision-support system for antibiotic use."],
+    ["content", "The project identifies accessible farm data and comparisons of performance as building blocks for reducing antibiotic use."],
+    ["visual", "The slide names examples of bacteria associated with human illness, but the original visual is needed to interpret its figures."],
+    ["content", "The first survey covered 13 large pig farms between 2017 and 2019 and examined diseases and medication costs."],
+    ["content", "A farm-by-farm table compares vaccination coverage for breeding sows and their offspring across 13 sites."],
+    ["content", "Respiratory disease accounted for 60% of drug costs in the survey, which also identified diarrhoea and arthritis as concerns."],
+    ["content", "A second study compared herd sizes, lactation length, growth and mortality on 12 farrow-to-finish farms in 2020–2022."],
+    ["content", "Antibiotic consumption ranged from 3.3 to 952 milligrams per population correction unit across the 12 farms, alongside records of clinical signs."],
+    ["content", "A third case followed a high-use farm from 2021 to 2023 to examine how use was distributed among production stages."],
+    ["visual", "This image-only page follows the high-use farm introduction and requires inspection of the original to identify the evidence."],
+    ["visual", "A further image-only page in the farm case has no legible labels from which to identify its result."],
+    ["closing", "The presenter closes the Hungarian case studies by thanking the audience."]
+  ]
+}

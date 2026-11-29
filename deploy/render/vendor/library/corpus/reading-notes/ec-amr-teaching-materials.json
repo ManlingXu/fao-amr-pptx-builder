@@ -1,0 +1,28 @@
+{
+  "id": "ec-amr-teaching-materials",
+  "sha": "39eff55c00be0fab47dea123b0e35648c0abb16fe9c7b59b3e319806ff8982d0",
+  "summary": "This European classroom guide pairs an interactive game with three lessons for students aged 12–16. Teachers can adapt group work, discussion and reflection to explore microbes, infection prevention, responsible antibiotic use and the connections among people, animals and the environment.",
+  "pages": [
+    ["cover", "The campaign opens with its One Health identity."],
+    ["content", "The authors explain why schools can prepare future health workers, families and decision-makers to address resistance."],
+    ["content", "The Beat the Bug game uses a journey through human organs to introduce hygiene, responsible antibiotic use and One Health."],
+    ["content", "Game prompts test students’ understanding of antibiotics, viruses, handwashing, leftover medicines and following a prescription."],
+    ["content", "The guide introduces the EU’s 2017 One Health action plan and its aim of preserving effective treatment for people and animals."],
+    ["section", "Teaching objectives range from distinguishing microbes to understanding gut health and the health and economic effects of resistance."],
+    ["content", "Group activities let students practice the exchange of perspectives that a One Health approach requires."],
+    ["content", "Preparation includes selecting resources, reviewing lesson plans and adjusting materials to learners aged 12–16."],
+    ["content", "Teachers are encouraged to start with familiar microbes and gradually introduce examples of resistance relevant to everyday life."],
+    ["content", "Suggested formats combine class discussions, group projects, multimedia examples and demonstrations to engage different learners."],
+    ["section", "The first lesson introduces microbes, the gut microbiome, antibiotics and the links between human, animal and environmental health."],
+    ["section", "The second lesson uses hygiene, vaccination and responsible antibiotic use to explore students’ own contributions to prevention."],
+    ["section", "The third lesson uses antibiotic history and resistance to develop critical thinking about human and veterinary use."],
+    ["activity", "Reflection prompts ask students what surprised them, how resistance affects their communities and what they might tell others."],
+    ["content", "Teachers can vary scientific detail, visual aids, case studies and pacing to meet different learners’ needs."],
+    ["activity", "Students can present their projects to the school community and identify resources to continue learning outside class."],
+    ["content", "A teacher checklist brings together preparation, group activities, multimedia, accessibility and opportunities for reflection."],
+    ["content", "Profiles of figures including Semmelweis, Fleming and Nightingale connect scientific tools and infection prevention to people students can remember."],
+    ["references", "Suggested readings cover European policy, surveillance, veterinary medicines, food safety and international One Health organizations."],
+    ["closing", "A quotation attributed to Fleming invites students to reflect on the importance of antibiotics to modern medicine."],
+    ["closing", "The teaching guide closes with the campaign’s One Health identity."]
+  ]
+}

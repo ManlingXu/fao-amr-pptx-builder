@@ -1,0 +1,32 @@
+{
+  "id": "amr-polish-provisions-for-veterinary-medicines-and-the-implement-a6b3943d",
+  "sha": "a6b3943d63007c9390e92592c5092791441b42788c93794b8ea5f55bacc33cd2",
+  "summary": "A Polish workshop maps the EU veterinary medicines framework onto national guidance and legislation. Three 2022 acts address farm-level use data, oversight of medicine manufacture and trade, and identification documents for horses. A draft animal health act places resistance within One Health planning.",
+  "pages": [
+    ["cover", "The opening identifies the Polish training session held in October 2024."],
+    ["cover", "Lecture four introduces supplementary legislation and guidance for Polish veterinarians and farmers."],
+    ["content", "Two EU regulations govern veterinary medicines and medicated feed, with more detailed measures adopted under each."],
+    ["content", "EU law distinguishes antimicrobials reserved for human infections from medicines subject to restrictions when used outside an authorisation."],
+    ["content", "The human reserve list excludes the listed substances from veterinary medicines, including products incorporated into medicated feed."],
+    ["content", "The reserve list includes several groups of antibiotics as well as antivirals and an antiprotozoal."],
+    ["content", "The workshop identifies EU measures under development on essential equine substances, aquatic species and antimicrobial use outside authorised terms."],
+    ["content", "Article 107 provides for prohibitions or conditions on certain exceptional uses, informed by risks to animal and public health."],
+    ["content", "Article 114 provides for a list of substances eligible for use in food-producing aquatic species under specified circumstances."],
+    ["content", "The equine list concerns essential or clinically beneficial substances associated with a six-month withdrawal period."],
+    ["content", "Veterinary pharmacovigilance includes reporting suspected unintended reactions and instances where a medicine appears ineffective."],
+    ["content", "Expired products, partially used packs, storage failures and early treatment changes can all create pharmaceutical waste."],
+    ["content", "Prescribers and users share responsibility for reducing waste, keeping it separate from medicines in use and finding designated collection points."],
+    ["section", "A divider introduces additional factors that veterinarians consider when writing prescriptions."],
+    ["references", "The European Commission and EPRUMA offer nonbinding guidance on prudent prescribing and use in food-producing animals."],
+    ["content", "The EU Animal Health Law assigns prevention roles to keepers, veterinarians and authorities and provides a basis for monitoring resistance."],
+    ["section", "The workshop turns from EU provisions to Polish rules and professional guidance."],
+    ["content", "Poland’s veterinary council issued a prudent-use code in 2020 covering livestock, horses, rabbits and companion animals."],
+    ["references", "A Polish-language version of the Commission’s guidelines covers the principles of prudent antimicrobial use in veterinary practice."],
+    ["content", "The workshop traces EU veterinary medicine provisions across three Polish acts adopted in 2022, while a unified law was still in preparation."],
+    ["content", "The June 2022 Veterinary Inspection amendment supports collection of farm-level antimicrobial-use data to complement existing wholesale sales figures."],
+    ["content", "The August 2022 amendment assigns oversight responsibilities and connects manufacture of veterinary medicines with registration of active-substance suppliers."],
+    ["content", "The November 2022 identification act adapts the lifetime records for equines to include information needed for certain medicine-use decisions."],
+    ["content", "A draft animal health act presented at the workshop supported a national One Health action plan linked to EU antimicrobial reduction objectives."],
+    ["closing", "The final page contains no legible text."]
+  ]
+}

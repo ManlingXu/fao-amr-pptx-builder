@@ -1,0 +1,31 @@
+{
+  "id": "amr-estonian-veterinary-antimicrobial-guidelines-and-continuing-educ-94a7ad97",
+  "sha": "94a7ad97bc012f342d5350e318044882622557a062729980da2fbdef4e3bb863",
+  "summary": "A workshop for Estonian farmers and veterinarians uses discussion questions to distinguish prevention from group treatment under EU rules. It identifies Estonian guidance for food-producing animals, continuing education and resistance studies, alongside material on medicated feed and pharmaceutical waste.",
+  "pages": [
+    ["cover", "The April 2024 workshop opens with the country and meeting date for participants in Estonia."],
+    ["section", "The lecture introduces the EU and national provisions relevant to veterinarians and farmers in Estonia."],
+    ["section", "The learning objectives cover conditions for prevention and group treatment, species-specific provisions, medicated feed and national rules."],
+    ["section", "The agenda runs from human-reserved medicines and exceptional prescribing to medicated feed, waste disposal and national guidance."],
+    ["content", "Article 107 distinguishes prevention before illness from group treatment after disease appears and prohibits routine preventive antimicrobial use."],
+    ["content", "The training explains the high-risk, severe-consequence threshold for exceptional prophylaxis and distinguishes antibiotics from other antimicrobials."],
+    ["activity", "Participants discuss how to justify intervention before clinical signs appear and which disease-prevention measures a farm could use."],
+    ["content", "The presentation explains how group treatment rules address an established diagnosis, high risk to close contacts and available alternatives."],
+    ["activity", "Participants consider how a veterinarian could justify group treatment, assess alternatives and use national guidance on risk."],
+    ["content", "The EU framework distinguishes substances reserved for people from restrictions on veterinary use outside a product’s marketing authorisation."],
+    ["content", "The human reserve list excludes the listed substances from veterinary medicines and medicated feed and is reviewed as evidence changes."],
+    ["visual", "The displayed EU list identifies substances reserved for human treatment, including antiviral and antiprotozoal agents."],
+    ["content", "Article 107(6) provides for a list of antimicrobials subject to prohibitions or conditions when used outside their marketing authorisation."],
+    ["content", "Article 114 provides for identifying substances authorised for humans or terrestrial food animals that may be used in food-producing aquatic species."],
+    ["references", "The 2006 and 2013 European regulations identify the earlier legal basis for the list of essential equine medicines."],
+    ["content", "The Commission asked EMA to review the essential equine medicines list and substances offering additional clinical benefit."],
+    ["content", "EMA’s equine review covered existing entries, potential additions identified by survey and consumer-protection concerns."],
+    ["content", "The medicated-feed rules cover prior diagnosis, prescription duration, manufacturing quality and the prohibition on preventive antimicrobial feed."],
+    ["content", "The EU framework treats unused or expired medicated feed, veterinary medicines and their immediate packaging as pharmaceutical waste."],
+    ["content", "Expired products, poor storage, surplus prescriptions, packaging and unfinished treatments are identified as sources of pharmaceutical waste."],
+    ["content", "The guidance assigns prescribers and users responsibility for segregating medicine waste, using designated collection routes and protecting waterways."],
+    ["section", "The lecture turns to the rules and resources specific to veterinary practice in Estonia."],
+    ["content", "Estonia’s national resources include prescribing guidance for productive animals, courses for farmers and veterinarians, and studies of antimicrobial resistance."],
+    ["closing", "The presentation ends on a blank slide."]
+  ]
+}

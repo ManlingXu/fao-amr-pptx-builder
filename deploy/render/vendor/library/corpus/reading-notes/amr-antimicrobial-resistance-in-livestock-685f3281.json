@@ -1,0 +1,16 @@
+{
+  "id": "amr-antimicrobial-resistance-in-livestock-685f3281",
+  "sha": "685f3281b41f2a63f97235fb1c363ae494c4df0b6b4b89ecfe40dbe4e81b6b14",
+  "summary": "This farmer-facing presentation explains how resistance affects animal health and farm income. It connects veterinary advice, disease prevention, treatment records and worker hygiene with actions that producers can discuss with their neighbours.",
+  "pages": [
+    ["cover", "Introduces antimicrobial resistance in livestock from the perspective of a laboratory technician."],
+    ["section", "Outlines the session on causes, farm-level effects and practical stewardship responsibilities."],
+    ["content", "Explains that poultry and livestock can carry resistant microbes and highlights producers’ role in protecting the food supply."],
+    ["content", "Identifies self-prescribing, misuse of medicines and disposal of used containers as stewardship concerns on farms."],
+    ["content", "Connects treatment failures and animal illness with slower growth, lost production and earlier culling."],
+    ["content", "Groups preventive farm measures around veterinary oversight, nutrition, vaccination, biosecurity and safe disposal of unused products."],
+    ["content", "Presents medicine-use records and worker hygiene as practical parts of a farm’s stewardship routine."],
+    ["content", "Invites farmers, veterinarians and health and agriculture workers to share stewardship messages locally."],
+    ["closing", "Ends the training by thanking the audience."]
+  ]
+}

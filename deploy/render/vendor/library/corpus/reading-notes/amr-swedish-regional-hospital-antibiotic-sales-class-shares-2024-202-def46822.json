@@ -1,0 +1,12 @@
+{
+  "id": "amr-swedish-regional-hospital-antibiotic-sales-class-shares-2024-202-def46822",
+  "sha": "def468221418d5d1e5391c918bb33588f2d9a5283fd5e84ee0c5fa0a24c36f96",
+  "summary": "Five native charts compare each Swedish county with the national share of hospital antibiotic sales in 2024 and 2025. The Swedish eHealth Agency figures use defined daily doses per 1,000 residents and exclude methenamine from the systemic antibacterial total.",
+  "pages": [
+    ["content", "Penicillins V and G together accounted for 12.6% of Swedish hospital antibiotic sales in 2024 and 11.6% in 2025."],
+    ["content", "Sweden’s cephalosporin share rose from 9.7% to 9.9%, with 2025 county shares ranging from 3.1% in Södermanland to 14.5% in Västerbotten."],
+    ["content", "Quinolones accounted for 9.0% of Swedish hospital sales in 2024 and 8.7% in 2025, with Västernorrland highest in both years."],
+    ["content", "Piperacillin–tazobactam represented 8.8% of Swedish hospital antibiotic sales in 2024 and 8.5% in 2025, with Västra Götaland highest both years."],
+    ["content", "The national carbapenem share fell from 2.9% to 2.8%, with 2025 county shares spanning 1.1% in Örebro to 4.3% in Östergötland."]
+  ]
+}

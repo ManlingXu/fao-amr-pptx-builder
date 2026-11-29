@@ -1,0 +1,28 @@
+{
+  "id": "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62",
+  "sha": "86ed60055083d1846b6a3a2275fa6dc7e04b4ebe2489c3276b0453c0961695e0",
+  "summary": "This webinar uses examples from Kenya and Uganda to examine what helps poultry farmers reduce avoidable antibiotic use. It connects farmers’ knowledge, medicine sellers, vaccination, biosecurity and the economic and policy barriers that influence adoption.",
+  "pages": [
+    ["cover", "Introduces a webinar on reducing antimicrobial use in poultry in low- and middle-income countries."],
+    ["visual", "The graphic introduces Denmark’s experience. Its timeline is visible in the original slide."],
+    ["content", "Places poultry health within ILRI’s goals for livelihoods, nutrition, environmental management and productivity."],
+    ["content", "Introduces the CGIAR AMR Hub’s work on agricultural resistance risks."],
+    ["checked", ""],
+    ["content", "Pairs stewardship measures with constraints such as access to veterinary care, diagnostics and medicine quality."],
+    ["content", "Provides Kenyan economic context for understanding the importance of livestock employment and household incomes."],
+    ["checked", ""],
+    ["checked", ""],
+    ["content", "Shows the Ugandan poultry value-chain study areas of Soroti and Wakiso."],
+    ["content", "Summarises Ugandan farmers’ awareness of resistance and their views of hygiene, vaccination and biosecurity."],
+    ["checked", ""],
+    ["content", "Describes the combined antibiotic and vitamin products reported in a poultry farmer study."],
+    ["content", "Identifies vaccination coverage, cold-chain maintenance and adherence to schedules as challenges in Newcastle disease prevention."],
+    ["checked", ""],
+    ["checked", ""],
+    ["content", "Identifies limited resources, political commitment and stakeholder participation as barriers to implementing stewardship policy."],
+    ["visual", "Shows examples of international initiatives supporting surveillance and reporting on animal antimicrobial use."],
+    ["closing", "Acknowledges research and implementation partners working on agricultural resistance risks."],
+    ["content", "Introduces a research project on food safety and alternatives to antibiotics in poultry production."],
+    ["closing", "Thanks the audience at the end of the webinar."]
+  ]
+}

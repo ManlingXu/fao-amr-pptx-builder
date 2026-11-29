@@ -1,0 +1,28 @@
+{
+  "id": "vmd-uk-varss-2019",
+  "sha": "84fba2bbe4bcb1f5549278082c77418df85cf385931b6573504fd30a838479ec",
+  "summary": "The 2019 UK-VARSS slides separate quantities sold from use reported by industry. They compare medicines, routes and animal sectors over time, then present monitoring results from healthy animals alongside clinical surveillance. The historical series shown on each slide is identified separately.",
+  "pages": [
+    ["cover", "Introduces the 2019 UK surveillance edition, published in November 2020."],
+    ["references", "Explains how the selected slides relate to the full 2019 surveillance report."],
+    ["content", "Tracks the mass of veterinary antibiotics sold for UK animals from 2015 to 2019 in tonnes."],
+    ["content", "Adjusts food-animal antibiotic sales for the size of the animal population and reports the resulting mg/kg measure."],
+    ["content", "Tracks sales of highest-priority critically important antibiotics for food-producing animals across reporting years."],
+    ["content", "Shows the percentage of 2019 veterinary antibiotic sales attributable to each medicine class by weight."],
+    ["content", "Breaks down the 2019 tonnage of active ingredient sold for all animal species by antibiotic class."],
+    ["content", "Compares the tonnes sold through different licensed routes of administration."],
+    ["content", "Tracks antibiotic sales intended for dogs and cats in mg/kg between 2014 and 2019."],
+    ["content", "Compares the overall sales indicator with secondary indicators for selected priority antibiotic classes."],
+    ["content", "Presents 2019 sector-reported use against earlier years, with coverage notes for sectors including pigs and trout."],
+    ["content", "Continues the species comparisons with poultry sectors and the units and coverage used by each."],
+    ["content", "Compares highest-priority antibiotic use reported by food-animal sectors from 2016 to 2019."],
+    ["content", "Uses the UK pig-sector recording system to track highest-priority antibiotic use in mg/kg from 2015 to 2019."],
+    ["content", "Compares chicken, turkey and duck antibiotic use reported by British Poultry Council scheme members from 2014 to 2019."],
+    ["content", "Summarises coverage of E. coli monitoring during the 2015, 2017 and 2019 rounds."],
+    ["content", "Compares resistance indicators among pigs at slaughter across the three surveillance years."],
+    ["content", "Tracks harmonised resistance indicators from 2014/15 to 2018/19 and flags missing baseline data where applicable."],
+    ["content", "Summarises clinical surveillance findings for Salmonella from 2017 through 2019."],
+    ["content", "Compares how often Salmonella submissions were susceptible to the full panel by animal source and year."],
+    ["content", "Summarises E. coli resistance findings in UK clinical submissions across 2017–2019."]
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "zenodo-21979442",
+  "sha": "88dfdd7992f776f2438293cda7d7eb32db3c0bad90bce47404ebf99393f9dc1e",
+  "summary": "An independent 2026 public education project explains the difference between bacterial and viral infections and how resistance affects treatment. Examples address shared or leftover antibiotics, prevention and common misconceptions. A short quiz tests understanding, and the author outlines possible school and community activities.",
+  "pages": [
+    ["cover", "The cover introduces an independent public education initiative on antibiotic resistance and responsible use in 2026."],
+    ["content", "The project identifies public health literacy and infection prevention as aims and names WHO, CDC and ECDC as information sources."],
+    ["content", "Its learning objectives include explaining resistance, distinguishing bacterial from viral illness and helping readers make informed health decisions."],
+    ["content", "The presentation cites a 2023 global resistance estimate and a 2021 mortality estimate to explain the public health importance of resistance."],
+    ["content", "Antibiotics act against certain bacteria, and the presentation uses colds and influenza to explain the distinction from viral illness."],
+    ["content", "The explanation locates resistance in bacteria and connects it with fewer effective treatment options and the spread of resistant infections."],
+    ["content", "The presentation identifies unnecessary use, sharing medicines, using leftovers and gaps in infection prevention as contributing factors."],
+    ["content", "Consequences discussed include longer illness, more complex care, additional hospital days and increased cost."],
+    ["content", "Prevention examples bring together hand hygiene, vaccination, professional guidance and careful handling of prescribed antibiotics."],
+    ["content", "The responsible-use section discusses the risks of sharing a prescription or keeping it for an unrelated future illness."],
+    ["content", "Two myth examples address antibiotic use for colds and influenza and the assumption that similar symptoms justify sharing medication."],
+    ["content", "Two further examples address leftover antibiotics and the importance of discussing changes to an existing prescription with a healthcare professional."],
+    ["activity", "A short quiz asks about antibiotics and viral illness, which organisms become resistant and whether prescriptions should be shared."],
+    ["content", "The project describes intended effects on awareness, public communication, health literacy and understanding of infection prevention."],
+    ["content", "The author lists skills developed in evidence appraisal, health education, scientific communication and planning an independent publication."],
+    ["content", "Proposed next steps include school sessions, community activities, digital campaigns and interactive materials on vaccination and infection prevention."],
+    ["references", "The references identify WHO, CDC and ECDC public education resources and describe the presentation’s general educational purpose."],
+    ["closing", "The author invites questions and discussion about the antibiotic resistance awareness initiative."]
+  ]
+}

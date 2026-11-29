@@ -1,0 +1,28 @@
+{
+  "id": "amr-veterinary-medicinal-products-and-the-eu-regulatory-framewor-8d1109b1",
+  "sha": "8d1109b14d79fff01fbbadc030c5b088c38cb9b0b9afe35e133417239aca724b",
+  "summary": "This Greek training session introduces the EU framework for veterinary prescribing. It distinguishes prevention from group treatment, illustrates prescription and farm record requirements, and compares the exceptional options available when an authorised product is unavailable for terrestrial or aquatic food-producing animals.",
+  "pages": [
+    ["cover", "The opening identifies the Greek session held on 7 February 2025."],
+    ["cover", "The workshop introduces the EU regulatory framework with a focus on veterinary medicinal products."],
+    ["content", "EU Regulation 2019/4 governs medicated feed, alongside Regulation 2019/6 on veterinary medicinal products."],
+    ["content", "EU definitions cover veterinary prescriptions and several kinds of antimicrobials, all of which require a veterinary prescription when supplied as veterinary medicines."],
+    ["content", "Antibiotics form one part of a broader antimicrobial group that includes antiviral, antifungal and antiprotozoal medicines."],
+    ["content", "Prescription status takes account of safety, diagnosis and misuse risks, covering categories such as antimicrobials, vaccines and medicines for food-producing animals."],
+    ["content", "The EU rules distinguish treatment, exceptional prevention and group use, prohibit growth promotion and rule out routine use to compensate for poor husbandry."],
+    ["content", "Prophylaxis aims to prevent illness before clinical signs appear, while metaphylaxis addresses a group in which some animals already show disease."],
+    ["content", "EU conditions for preventive use concern serious, high-risk situations, while group use requires a high risk of spread and limited alternatives."],
+    ["content", "General safeguards include veterinary assessment, authorised product use, the human reserve list and national collection of sales and use data."],
+    ["content", "The prescribing veterinarian must assess the animals and be able to justify an antimicrobial prescription, especially for prevention or group use."],
+    ["content", "A French prescription example identifies animals, keeper, prescriber, medicine and withdrawal period and notes the five-day validity for antimicrobial prescriptions."],
+    ["content", "Article 108 sets record-keeping obligations for people who own or keep animals used for food production."],
+    ["content", "Authorised indications, species and administration are set out in product information, with exceptional rules where an authorised option is unavailable."],
+    ["references", "The EU veterinary medicines database provides a searchable source of information on authorised products."],
+    ["content", "Article 113 outlines a veterinarian’s exceptional options when a suitable authorised product is unavailable for terrestrial food-producing animals."],
+    ["content", "The terrestrial-animal decision chart orders the alternatives by authorisation and origin and highlights the need to set an appropriate withdrawal period."],
+    ["content", "Article 114 sets out a separate route for food-producing aquatic species and identifies where lists of eligible substances are relevant."],
+    ["content", "The aquatic-animal chart orders available alternatives and highlights both substance restrictions and the need for an appropriate withdrawal period."],
+    ["content", "Regulation 2024/1973 restricts certain exceptional antimicrobial uses under Articles 112 and 113 and gives 8 August 2026 as its application date."],
+    ["closing", "The session closes with thanks after its introduction to the EU veterinary medicines framework."]
+  ]
+}

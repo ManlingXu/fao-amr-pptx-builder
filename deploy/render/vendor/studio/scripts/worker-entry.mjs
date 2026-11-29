@@ -1,4 +1,5 @@
 import assets from "studio:public-assets";
+import searchNotes from "studio:reading-notes";
 import { route } from "../src/router.mjs";
 
 import {privateBytes,mayServeBuild} from 'studio:original-pages';
@@ -9,7 +10,7 @@ let originalLibrary;
 function loadOriginals(){
   if(!originalLibrary)originalLibrary=(async()=>{
     const stream=new Blob([privateBytes()]).stream().pipeThrough(new DecompressionStream('gzip'));
-    return createOriginalLibrary(await new Response(stream).json());
+    return createOriginalLibrary(await new Response(stream).json(),searchNotes);
   })().catch(error=>{originalLibrary=undefined;throw error;});
   return originalLibrary;
 }

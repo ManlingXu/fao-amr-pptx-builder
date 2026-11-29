@@ -1,0 +1,26 @@
+{
+  "id": "vmd-uk-varss-2022",
+  "sha": "f14249d2bad163d07958591ab7f835a6876283fbd88f23db7da28c9b47b1c040",
+  "summary": "The 2022 edition reports UK veterinary antibiotic sales by population, medicine class and administration route. It compares use reported by livestock and aquaculture sectors, explains additions to national resistance monitoring and describes the limits of interpreting diagnostic submissions.",
+  "pages": [
+    ["cover", "Introduces the 2022 UK veterinary sales and resistance surveillance report."],
+    ["references", "Gives the full report reference and the attribution instructions for these presentation slides."],
+    ["content", "Reports sales of 25.7 mg/kg for food animals and 193 tonnes across all animals in 2022, with comparisons to 2014."],
+    ["content", "Reports highest-priority food-animal antibiotic sales of 0.12 mg/kg and records no veterinary colistin sales in 2022."],
+    ["content", "Compares oral or water sales with in-feed sales, which represented 45% and 31% respectively."],
+    ["content", "Explains voluntary usage reporting and lists pigs, broilers, gamebirds and salmon alongside their sector measures."],
+    ["content", "Continues the usage comparison for turkeys, laying hens, trout and ducks and distinguishes bird-day measures from mg/kg."],
+    ["content", "Breaks down highest-priority antibiotic use in the trout, gamebird, pig and meat-poultry sectors."],
+    ["content", "Reports a continued increase in full susceptibility in the harmonised series for healthy pigs and poultry."],
+    ["content", "Compares poultry surveillance findings for Campylobacter and Salmonella, including the first year of C. coli monitoring."],
+    ["content", "Identifies three bacterial species added to harmonised UK surveillance in 2022."],
+    ["content", "Explains why an additional surveillance indicator measures the share of individual birds carrying resistance."],
+    ["content", "Report Figure 3.3 compares E. coli surveillance across several years and separates two antibiotic priority groups."],
+    ["content", "Figure 3.4 presents a companion E. coli comparison and identifies exceptions to the common interpretation criteria."],
+    ["content", "Presents the 2022 E. faecalis monitoring results for broilers and turkeys at slaughter."],
+    ["content", "Presents the companion E. faecium monitoring results for the two poultry sectors."],
+    ["content", "Explains how selective diagnostic submissions and varying sample counts limit conclusions about the wider animal population."],
+    ["content", "Reports that 24% of 984 clinical E. coli submissions resisted four or more antibiotics, with the largest share in cattle."],
+    ["content", "Reports Salmonella findings by animal source and notes how a 2021 legislative change affects comparisons."]
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "cgiar-antimicrobial-resistance-in-the-animal-sector-6639fc3b",
+  "sha": "0b2dcbb4b7fb571952c9c548dc125bda7631e37cc264f0f63bd553c8bff06331",
+  "summary": "Country examples compare resistance findings in livestock with differences in access to animal health services. The presentation asks what these findings mean for farmers, what prevention costs relative to treatment, and which incentives make stewardship changes realistic.",
+  "pages": [
+    ["cover", "Introduces an ILRI presentation on resistance and antimicrobial use in the animal sector."],
+    ["content", "Places the need for effective antimicrobials alongside animal welfare, food security and environmental health."],
+    ["content", "Questions how to interpret the livestock share of antibiotic consumption and refers readers to the underlying estimates."],
+    ["content", "Contrasts global animal biomass with reported veterinary use of antibiotic classes in Africa."],
+    ["content", "Presents Ethiopian ruminant surveillance findings and shows how results vary across the medicines included."],
+    ["content", "Presents resistance findings from a study of poultry illness in Uganda, with results broken down by medicine."],
+    ["content", "Presents the corresponding poultry study from Bangladesh, maintaining the country and clinical sampling context."],
+    ["content", "Asks what resistance observations in livestock can tell different audiences and cautions against overinterpreting maps."],
+    ["content", "Introduces the difficulty of estimating the burden of resistance in animals and across connected sectors."],
+    ["content", "Identifies possible consequences of agricultural stewardship interventions for household incomes, food security, gender and youth."],
+    ["visual", "Uses examples from the UK, Uganda and Kenya to illustrate differences in farm resources and production systems."],
+    ["content", "Highlights the many actors influencing livestock production, including gender roles and external economic pressures."],
+    ["content", "Questions whether formal regulation and market incentives reach dispersed producers and informal supply chains."],
+    ["content", "Uses a poultry example to compare farmers’ spending on vaccination and on treating disease."],
+    ["content", "Links adoption to perceived benefits, social expectations, affordability, effort and access to information."],
+    ["closing", "Credits partners collaborating on agricultural antimicrobial resistance risks."],
+    ["closing", "Closes the animal-sector presentation by thanking the audience."]
+  ]
+}

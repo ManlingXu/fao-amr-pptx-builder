@@ -1,0 +1,28 @@
+{
+  "id": "royal-college-of-g-clinical-scenario-3-acute-sore-throat-v4-4-8e773",
+  "sha": "11559e3f429e3024567a128c354220b462a84ad9796f8d8e87f523c1d6c7680b",
+  "summary": "A sore-throat case lets participants compare how FeverPAIN and Centor classify the same presentation. UK trial and survey data support discussion of delayed prescribing, and the workshop closes with patient leaflets, clinical coding, audit templates and a practice action plan.",
+  "pages": [
+    ["cover", "The workshop introduces clinical assessment and shared prescribing decisions for acute sore throat."],
+    ["activity", "Participants consider examination findings, reported fever and previous antibiotic experience when discussing a young adult's sore throat."],
+    ["content", "The NICE pathway introduces clinical scoring as a way to structure adult sore-throat prescribing decisions."],
+    ["content", "The slide compares the clinical criteria used in the four-point Centor and five-point FeverPAIN scores."],
+    ["content", "The case meets three FeverPAIN criteria, prompting discussion of the estimated likelihood of streptococcal infection and back-up prescribing."],
+    ["content", "The case meets three of four Centor criteria, prompting discussion of streptococcal likelihood and the options for immediate or delayed prescribing."],
+    ["content", "An extract from NICE guidance shows how adult sore-throat antibiotic choices are presented when treatment is indicated."],
+    ["content", "A separate NICE table illustrates how prescribing guidance presents choices for children and young people with sore throat."],
+    ["content", "In an English respiratory study, patients given immediate antibiotics were more likely to believe antibiotics were effective."],
+    ["content", "English surveys from 2020 to 2022 show increased awareness of delayed prescribing, with full awareness remaining uncommon."],
+    ["content", "About half of respondents to the 2023 English survey supported delayed prescriptions for throat, ear or urinary infections."],
+    ["content", "Among respondents contacting a doctor's surgery, 40% expected an antibiotic and 53% reported receiving one."],
+    ["content", "A UK trial compares antibiotic use and patient satisfaction across four ways of issuing a delayed prescription."],
+    ["content", "The coding table illustrates how clinical systems can distinguish a deferred prescription from advice to delay dispensing."],
+    ["content", "The respiratory leaflet gives patients recovery timelines, signs requiring help and space to explain a back-up prescription."],
+    ["content", "The respiratory leaflet is shown in pictorial and digital formats for use during or after a consultation."],
+    ["content", "Waiting-room posters and videos provide opportunities to discuss public expectations about antibiotic treatment."],
+    ["activity", "Practices are invited to use the sore-throat audit spreadsheet to compare their prescribing with guidance."],
+    ["content", "The TARGET learning site provides recorded webinars, slides and online learning on common infections and prescribing."],
+    ["content", "The TARGET podcast page offers further listening on antibiotic resistance and stewardship in primary care."],
+    ["activity", "Teams agree who will introduce scoring, use patient leaflets, code back-up prescriptions and review changes over the next year."]
+  ]
+}

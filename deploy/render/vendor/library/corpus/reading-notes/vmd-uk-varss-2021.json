@@ -1,0 +1,26 @@
+{
+  "id": "vmd-uk-varss-2021",
+  "sha": "db3f0249d0cab39486b92631d91a72243bbca990ae1c851ac630842f0ad99c6d",
+  "summary": "This 2021 UK-VARSS slide set reports trends in food-animal antibiotic sales, voluntary sector use and resistance indicators. It distinguishes national sales tonnage from population-adjusted sales and compares monitoring in healthy animals with findings from veterinary diagnostic submissions.",
+  "pages": [
+    ["cover", "Introduces the 2021 edition of the UK veterinary sales and resistance surveillance series."],
+    ["references", "Explains the purpose of the selected report slides and how to attribute the original material."],
+    ["content", "Reports food-animal sales of 28.3 mg/kg in 2021, down 6% from the previous year."],
+    ["content", "Reports highest-priority antibiotic sales of 0.12 mg/kg in food-producing animals in 2021."],
+    ["content", "Tracks sales outside the highest-priority group by antibiotic class and identifies tetracyclines and penicillins as the largest sellers."],
+    ["content", "Reports that oral or water products overtook in-feed products as the largest sales route for the first time in this series."],
+    ["content", "Shows all-species antibiotic sales in tonnes for each class in 2021."],
+    ["content", "Reports total veterinary sales of 212 tonnes and compares the decline with 2020 and the 2014 baseline."],
+    ["content", "Introduces harmonised sales indicators for measuring consumption in food-producing animals."],
+    ["content", "Shows voluntary sector usage figures, coverage and trends for pigs and several poultry sectors."],
+    ["content", "Continues the sector comparison and identifies the different units used for laying hens and other food-animal sectors."],
+    ["content", "Separates highest-priority antibiotic use from total use and records sector-specific coverage and trends."],
+    ["content", "Compares E. coli resistance indicators from healthy animals across antibiotic groups, with different scales on the two panels."],
+    ["content", "Tracks an additional E. coli surveillance measure for healthy pigs at slaughter."],
+    ["content", "Summarises the 2021 harmonised E. coli monitoring results for UK pigs."],
+    ["content", "Presents Salmonella resistance indicators from healthy animals across the monitored antibiotic groups."],
+    ["content", "Combines results from broilers, turkeys and pigs in indicators weighted by animal population and averaged over two years."],
+    ["content", "Compares clinical E. coli submissions from cattle, pigs, sheep, broilers and turkeys and gives the range of sample counts."],
+    ["content", "Compares Salmonella susceptibility across submission sources over the three years ending in 2021."]
+  ]
+}

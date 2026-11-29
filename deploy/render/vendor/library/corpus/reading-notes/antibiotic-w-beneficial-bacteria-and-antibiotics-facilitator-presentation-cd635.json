@@ -1,0 +1,31 @@
+{
+  "id": "antibiotic-w-beneficial-bacteria-and-antibiotics-facilitator-presentation-cd635",
+  "sha": "81af833aa725e615f91a9d7085aef72890b21f1ce9665ee1d37e374a542e8bb2",
+  "summary": "A facilitator-led health promotion session for older adults explores beneficial bacteria, antibiotic risks and the difference between bacterial and viral illness. Small-group questions and bingo reinforce the discussion, including why urine findings without symptoms can lead to unnecessary testing and treatment.",
+  "pages": [
+    ["cover", "The facilitator introduces a health promotion session about beneficial bacteria and antibiotics."],
+    ["section", "Learning goals include comparing bacteria and viruses, identifying microbiome benefits and discussing antibiotic risks before a bingo activity."],
+    ["activity", "Participants share what they already know about bacteria and viruses with a partner or small group."],
+    ["content", "The facilitator challenges the idea that all germs are harmful by distinguishing infection-causing organisms from helpful bacteria."],
+    ["activity", "Participants work in small groups to describe what an antibiotic is."],
+    ["content", "Examples from surgery and modern health care illustrate how antibiotic treatment of bacterial infections changed medicine."],
+    ["content", "Colds, influenza and COVID-19 illustrate viral illnesses for which antibiotics have no effect."],
+    ["activity", "Participants discuss the meaning of beneficial bacteria and the microbiome before reviewing examples."],
+    ["content", "Bacteria in the mouth, intestines and on the skin can support digestion and protect against disease-causing organisms."],
+    ["visual", "A wartime penicillin poster illustrates the history and public image of the drug after its discovery in 1928."],
+    ["content", "The facilitator defines resistance as a change in bacteria that reduces the effectiveness of medicines previously used against them."],
+    ["visual", "An accompanying video illustrates how bacteria can become resistant and why unnecessary use matters."],
+    ["content", "The presentation connects misuse and overuse with limits on treatment options for resistant infections around the world."],
+    ["activity", "Small groups discuss why it matters who receives a prescription for an antibiotic."],
+    ["content", "The facilitator reviews microbiome disruption, side effects, medicine interactions and bacterial resistance as possible consequences of antibiotic use."],
+    ["activity", "Participants consider situations in which an antibiotic may offer little benefit."],
+    ["content", "Viral illness, bacteria in urine without symptoms and some dental situations illustrate questions about the need for antibiotics."],
+    ["content", "A urinary health campaign illustrates how unnecessary testing of people without symptoms can lead to unnecessary prescribing."],
+    ["activity", "Participants share everyday actions they take to stay healthy."],
+    ["content", "Examples include hand hygiene, covering coughs, disposing of tissues, vaccination and respiratory precautions when appropriate."],
+    ["content", "A discussion of probiotic supplements distinguishes evidence on microbiome recovery after antibiotics from broader dietary and lifestyle considerations."],
+    ["activity", "A bingo game uses questions about the session to review concepts and identify matching answers."],
+    ["activity", "Participants share one new idea and describe how it might influence what they do."],
+    ["closing", "The facilitator thanks participants and recognizes completion of the activity."]
+  ]
+}

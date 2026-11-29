@@ -1,0 +1,17 @@
+{
+  "id": "ne-asap-2024",
+  "sha": "284df10476ea83a1957566a2781759809e76b2b9e8d72a322dbece131bc92508",
+  "summary": "Nebraska’s outpatient prescribing slides compare 2024 use with national rates and show differences across local health departments and prescriber specialties. Medicare Part D claims provide a separate view of beneficiary prescribing, including trends in fluoroquinolones and clindamycin.",
+  "pages": [
+    ["cover", "The Nebraska report introduces outpatient antibiotic prescribing data for 2024."],
+    ["content", "The slides are intended as background for stewardship education with outpatient clinic staff and prescribers."],
+    ["content", "Nebraska dispensed 840 outpatient antibiotic prescriptions per 1,000 residents in 2024, ranking tenth highest among US states."],
+    ["content", "Nebraska’s rate fell from 851 to 840 between 2023 and 2024, while the national rate stayed at 752 per 1,000."],
+    ["content", "Local health department rates vary, with the chart showing about 388 prescriptions per 1,000 Part D beneficiaries in Douglas County."],
+    ["content", "The local table relates Medicare claims to prescriber numbers and beneficiary rates, including 644 per 1,000 in Northeast Nebraska."],
+    ["visual", "Four annual panels compare local prescriptions per 1,000 Part D beneficiaries from 2021 through 2024."],
+    ["content", "Family practice accounted for 90,235 Nebraska Part D antibiotic claims, or 21.7%, in the comparison of ten prescriber groups."],
+    ["content", "Nebraska fluoroquinolone prescriptions fell from 336 to 145 per 1,000 Part D beneficiaries from 2016 to 2024, alongside a clindamycin comparison."],
+    ["content", "The CHARM initiative offered initial clinics free access, onboarding support and individual consultations on prescribing improvement."]
+  ]
+}

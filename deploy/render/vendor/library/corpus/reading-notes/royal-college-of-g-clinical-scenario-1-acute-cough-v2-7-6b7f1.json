@@ -1,0 +1,31 @@
+{
+  "id": "royal-college-of-g-clinical-scenario-1-acute-cough-v2-7-6b7f1",
+  "sha": "fe73f1797be4c0a73c49b7a7e87a4853cbcc15409f298122f1c1cd105a3d0fbd",
+  "summary": "This acute cough workshop uses a patient expecting antibiotics to explore clinical uncertainty, recovery and delayed prescribing. Participants compare Gloucestershire prescribing data with findings from trials and public surveys, then agree how to use patient information, guidance and audits in their practice.",
+  "pages": [
+    ["cover", "This TARGET workshop opens with a case focused on prescribing decisions for acute cough."],
+    ["activity", "Participants discuss an adult with acute cough who expects antibiotics because earlier episodes seemed to improve after treatment."],
+    ["content", "The NICE acute cough pathway illustrates how underlying risk and clinical assessment influence prescribing decisions."],
+    ["content", "A second NICE extract illustrates the adult antibiotic choice table and alternatives when treatment is indicated."],
+    ["content", "Case feedback explores limited expected benefit, the options of no or delayed prescribing, and how to discuss reassessment."],
+    ["content", "A Gloucestershire trend chart tracks selected broad-spectrum antibiotic items over the year to July 2022."],
+    ["content", "A Gloucestershire scatterplot compares prescribing volume with the proportion accounted for by selected broad-spectrum antibiotics."],
+    ["content", "A respiratory trial compared recovery and patient satisfaction after immediate, delayed or no antibiotics, finding similar recovery rates."],
+    ["content", "A meta-analysis linked primary care antibiotics for respiratory infection with elevated individual risk of resistance up to twelve months later."],
+    ["content", "A Dutch study compares antibiotic prescribing under usual care, communication training and C-reactive protein testing for lower respiratory infection."],
+    ["content", "The STARWAVe research tool combines seven clinical features to estimate hospitalisation risk in children presenting with cough."],
+    ["content", "In a 2023 English survey, about half managed a respiratory infection themselves, while 20% consulted general practice and 12% a pharmacy."],
+    ["content", "Among respondents contacting a doctor's surgery, 40% expected an antibiotic and 53% reported receiving one."],
+    ["content", "Most respondents trusted advice on antibiotic need from GPs, nurses and pharmacists, with trust highest for GPs."],
+    ["content", "The respiratory leaflet gives patients recovery timelines, signs requiring help and space to explain a back-up prescription."],
+    ["content", "An illustrated respiratory leaflet shows how to communicate self-care and warning signs to patients with different reading needs."],
+    ["content", "The TARGET site provides a recorded webinar and slides on explaining and issuing back-up prescriptions."],
+    ["content", "In an English respiratory study, patients given immediate antibiotics were more likely to believe antibiotics were effective."],
+    ["content", "English surveys from 2020 to 2022 show increased awareness of delayed prescribing, with full awareness remaining uncommon."],
+    ["content", "The coding table illustrates how clinical systems can distinguish a deferred prescription from advice to delay dispensing."],
+    ["content", "TARGET audit spreadsheets calculate adherence to guidance across urinary infections and several ear, throat and respiratory conditions."],
+    ["content", "Waiting-room posters and videos provide opportunities to discuss public expectations about antibiotic treatment."],
+    ["activity", "Participants use the cough evidence to agree which prescribing or communication practices their team could change."],
+    ["activity", "The team assigns responsibility and timing for actions such as reviewing guidance, point-of-care testing and patient information."]
+  ]
+}

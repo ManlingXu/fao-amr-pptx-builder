@@ -1,0 +1,26 @@
+{
+  "id": "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+  "sha": "ed7522191281639acc0f445a5ae76af30d016a67517bd14cd81966f46002b79d",
+  "summary": "The AMUSE Livestock survey was designed to compare antimicrobial use across species, farming systems and countries. Examples from Ethiopia, Uganda and Vietnam show what a common questionnaire captures, why medicine boxes can help recall, and where interviews and country-specific questions add essential context.",
+  "pages": [
+    ["cover", "Introduces a research collaboration on recording antimicrobial use consistently across livestock systems."],
+    ["content", "Uses the share of conference contributions on antimicrobial use and resistance to illustrate research interest."],
+    ["content", "Highlights gaps in farm-use data, training and what veterinary medicine sales alone can reveal in developing countries."],
+    ["content", "Explains how inconsistent survey designs make it difficult to compare use, residues and resistance across studies."],
+    ["content", "Outlines roles for quantitative and qualitative research, capacity building and evaluation of interventions."],
+    ["content", "Defines the aim of comparing livestock medicine use across different species, production systems and countries."],
+    ["content", "Describes how existing survey questions, peer feedback and a One Health framework informed the AMUSE questionnaire."],
+    ["content", "Lists questionnaire topics including reason for treatment, farm system, disposal, medicine sources and advice."],
+    ["content", "Describes piloting in Ethiopia, Uganda and Vietnam and the use of household surveys and veterinary medicine store profiles."],
+    ["visual", "A photograph accompanies the survey testing section. Its specific contents require inspection of the original."],
+    ["content", "Early findings suggest that the questionnaire distinguishes farming systems and that familiar medicine packages help farmers recall use."],
+    ["content", "A Ugandan validation workshop questioned which measures of use and appropriateness would be most informative."],
+    ["section", "Introduces the local circumstances that motivate farmers’ use of antimicrobials."],
+    ["visual", "A figure introduces drivers of medicine use. The original contains the detailed visual."],
+    ["content", "Lists benefits of a common tool, including comparisons across systems and over time and the use of locally familiar recall aids."],
+    ["content", "Explains how a standard questionnaire can overlook local practices and fail to answer specialised research questions."],
+    ["content", "Recommends preliminary work on local medicines, discussions with farmers and surveys of sellers and prescribers."],
+    ["closing", "Acknowledges contributors to questionnaire development and validation."],
+    ["references", "Identifies the presentation’s Creative Commons Attribution 4.0 licence."]
+  ]
+}

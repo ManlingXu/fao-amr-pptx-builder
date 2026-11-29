@@ -1,0 +1,32 @@
+{
+  "id": "react-abr",
+  "sha": "3fd030e69cb73731f59df68bbec3a6824e97952ec010134beb494d758d6fa837",
+  "summary": "ReAct's introductory lecture explains the everyday roles of bacteria, why antibiotic effectiveness matters for surgery and infection care, and how antibiotic use across human and animal health relates to resistance. Historical mortality comparisons lead into public actions on hygiene and responsible use.",
+  "pages": [
+    ["cover", "ReAct introduces a basic lecture on bacteria, antibiotics and the emergence of antibiotic resistance."],
+    ["section", "The outline moves from bacterial biology and antibiotic use to the global consequences of resistance and public action."],
+    ["content", "Bacteria live in soil, water and the human body, where some help digest food and protect against infection."],
+    ["content", "Infections can originate in a person's own bacteria or after exposure through other people, animals, food or water."],
+    ["content", "Penicillin's discovery and introduction illustrate how antibiotics became medicines, while spectrum describes the range of bacteria they affect."],
+    ["content", "Colds and influenza illustrate why antibiotics have no effect on infections caused by viruses."],
+    ["content", "The lecture contrasts modest antibiotic benefits in some ear or sinus infections with their life-saving role in serious infections."],
+    ["content", "Effective antibiotics made it safer to perform surgery, transplant organs and deliver cancer treatment."],
+    ["visual", "A photograph accompanies the claim that many modern medical procedures depend on effective antibiotics."],
+    ["content", "The lecture links decades of widespread antibiotic use with the growing occurrence of resistant bacteria."],
+    ["content", "Resistance is a property of bacteria that can survive exposure to an antibiotic."],
+    ["content", "A population diagram introduces the relationship between antibiotic exposure and the prevalence of resistance."],
+    ["visual", "The caption describes antibiotic selection for resistance, while the original slide is needed to inspect the accompanying illustration."],
+    ["content", "The lecture identifies treatment failure, deaths, risks to medical procedures and costs to society as consequences of resistance."],
+    ["content", "Historical estimates for Thailand, the United States and the European Union illustrate the mortality burden reported in different settings."],
+    ["content", "Newborn deaths from resistant bloodstream infections in South Asia illustrate the disproportionate burden on poorer populations."],
+    ["content", "Resistance affects countries across continents, income levels and health-system capacity."],
+    ["section", "A discussion prompt introduces the factors behind the global threat of antibiotic resistance."],
+    ["content", "The lecture places prescribing in human and animal medicine alongside livestock growth promotion and routine preventive use."],
+    ["content", "Sanitation, hygiene, travel, food and water connect the spread of resistant bacteria across communities."],
+    ["content", "Limited antibiotic discovery adds a third challenge alongside antibiotic use and the spread of resistance."],
+    ["content", "Historical examples of difficult-to-treat infections illustrate gaps in the antibiotic development pipeline."],
+    ["content", "Public actions include discussing antibiotic need with a clinician, hand hygiene around food and sharing information about resistance."],
+    ["closing", "The closing page directs readers to ReAct and its online antibiotic resistance toolbox."],
+    ["references", "Image credits identify the photographs, their creators and available licensing information."]
+  ]
+}

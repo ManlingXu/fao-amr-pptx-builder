@@ -1,0 +1,20 @@
+{
+  "id": "strama-nationella-slutenvardsindikatorer-for-antibiotika-uppdaterin",
+  "sha": "d36fa5f3674d2cc3e1ec9d163f917184d750eef7c11cc6d4d0358687eb9c9aff",
+  "summary": "Strama’s November 2026 update helps Swedish hospitals choose and interpret inpatient prescribing indicators. It distinguishes measures available from routine systems from those requiring patient-level administration records, introduces specialty examples and explains how to document denominators for credible comparisons over time.",
+  "pages": [
+    ["cover", "Strama introduces its November 2026 update to Sweden’s national inpatient antibiotic indicators."],
+    ["references", "The report cover identifies Strama’s national hospital indicator document as the source for inpatient antibiotic measures."],
+    ["content", "Infectious disease physicians and pharmacists from several Swedish regions formed the revision group."],
+    ["content", "The revision drew on earlier experience and specialty societies, balancing clinical relevance against what hospitals can measure."],
+    ["content", "Regions can select feasible indicators and are asked to document how they obtained their figures."],
+    ["content", "Basic indicators use the infection monitoring system or equivalent data, while advanced measures require individual administration records and timestamps."],
+    ["content", "The indicators sit alongside antibiotic-smart hospital criteria and the national ten-point programme for health and social care."],
+    ["content", "New general indicators cover treatment duration, first antibiotic choice for community-acquired pneumonia and days of therapy per 100 patient-days."],
+    ["content", "Specialty examples include timing of prophylaxis in hip and knee replacement and five indicators developed with the Swedish urological society."],
+    ["content", "Days of therapy count each antibiotic separately for each calendar day a patient receives it."],
+    ["content", "Length of therapy counts calendar days receiving any antibiotic, while elapsed duration measures time from the first administration."],
+    ["content", "The report distinguishes patient-days that include admission day from length-of-stay measures that exclude it."],
+    ["content", "The closing advice stresses consistent local definitions and comparisons over time when interpreting trends."]
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "amr-2019-vet-workshop-amr-risks-honey-bees-and-beekeeping-e91e78d9",
+  "sha": "e91e78d983715116e2f66be3fedb06980643c357acd6ad9f0aef50a4a29996fe",
+  "summary": "An Ontario beekeeping workshop connects Canadian antimicrobial oversight with bee health and beekeeper access to veterinary advice. It covers the policy timeline, foulbrood management responsibilities, a multi-stakeholder working group and farm-level biosecurity in the 2019 context.",
+  "pages": [
+    ["cover", "Introduces antimicrobial resistance oversight and its implications for honey bees and beekeeping."],
+    ["content", "Provides historical background on Canadian efforts to increase oversight of veterinary antimicrobials important to human health."],
+    ["content", "Places Health Canada announcements about antibiotic oversight on a timeline beginning in 2016."],
+    ["content", "Explains the public-health motivation for responsible antimicrobial use in food production."],
+    ["visual", "Reproduces a Canadian government information page. The detailed wording is visible in the original image."],
+    ["content", "Introduces the definition of livestock used to explain the scope of the workshop."],
+    ["content", "Explains why keeping bees as a farming activity brings beekeeping into livestock policy discussions."],
+    ["content", "Uses an antibiotic class relevant to both beekeeping and human medicine to explain the policy connection."],
+    ["section", "Introduces American foulbrood as an example relevant to apiary health."],
+    ["content", "Introduces recognition and professional assessment of suspected American foulbrood."],
+    ["content", "Introduces European foulbrood as a disease of honey bee brood and distinguishes its context from American foulbrood."],
+    ["visual", "Illustrates signs considered during inspection for European foulbrood."],
+    ["content", "Uses a veterinary product label to illustrate historical antibiotic oversight in beekeeping."],
+    ["content", "Provides a second historical product example in the workshop’s discussion of veterinary oversight."],
+    ["content", "Introduces another veterinary antibiotic’s importance category in the beekeeping discussion."],
+    ["content", "Describes Ontario reporting and apiary health responsibilities after confirmation of American foulbrood."],
+    ["content", "Discusses colony management responsibilities after confirmation of European foulbrood."],
+    ["content", "Introduces a working group bringing beekeepers, veterinarians and specialists together on access to antibiotics."],
+    ["content", "Identifies the organisations and professional roles represented on the working group."],
+    ["content", "Brings together Ontario’s disease history, product registration and veterinary oversight as context for responsible use."],
+    ["content", "Presents a historical timeline of American foulbrood surveillance and control in Ontario."],
+    ["content", "Introduces Canadian farm-level bee biosecurity standards as another part of colony health management."],
+    ["content", "Summarises biosecurity around preventing introduction, containing disease and responding quickly."],
+    ["visual", "Ends with an image. Its message requires viewing the original slide."]
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "royal-college-of-g-clinical-scenario-7-leg-ulcer-v1-2-fa8eb",
+  "sha": "ad160f4eaef2242c66b40257a769053af5944b28812297db9fab6dd0b6ea4478",
+  "summary": "A nurse's request for antibiotics during a leg-ulcer dressing change prompts participants to distinguish colonisation from clinical infection. The workshop connects signs of deterioration, selective testing, patient self-care information and the role of audit in improving local prescribing.",
+  "pages": [
+    ["cover", "The workshop opens a case discussion about antibiotic use in people with leg ulcers."],
+    ["activity", "A district nurse's request after noticing odour and discharge at a dressing change prompts discussion of clinical infection."],
+    ["activity", "The case contrasts immediate prescribing or testing with wound care, follow-up and advice about signs of deterioration."],
+    ["content", "The examples distinguish bacterial colonisation from clinical infection and relate ulcer healing to management of underlying disease."],
+    ["content", "The teaching distinguishes an initial ulcer assessment from reconsidering testing when suspected infection worsens or fails to improve."],
+    ["content", "The ulcer discussion links spreading infection, expectations for recovery and reassessment to decisions about antibiotic use."],
+    ["content", "A general self-care leaflet explains common infection symptoms, expected recovery and warning signs for seeking further help."],
+    ["content", "Waiting-room posters and videos provide opportunities to discuss public expectations about antibiotic treatment."],
+    ["content", "The workshop links reduced avoidable prescribing with resistance, patient self-care and future consultation patterns."],
+    ["content", "The TARGET toolkit is introduced as a way to bring evidence into prescribing conversations between clinicians and patients."],
+    ["content", "The ulcer summary brings together clinical signs, underlying conditions and the limited role of antibiotics in uncomplicated healing."],
+    ["activity", "Practices assign responsibility for reviewing local guidance, auditing leg-ulcer prescriptions and introducing patient information into consultations."]
+  ]
+}

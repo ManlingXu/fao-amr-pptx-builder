@@ -1,0 +1,30 @@
+{
+  "id": "wi-nh-5-2",
+  "sha": "d1d6ee8567a9bc42d9f9d4d12a6c87eb7071cba3cd45820c698e036cee5a1f48",
+  "summary": "Wisconsin’s nursing home training uses urinary testing and antibiotic prescribing to teach improvement measurement. Teams learn to define a measure, establish a baseline, set a numerical aim and chart progress. Worked examples show how feedback and questions about staffing or resident acuity can help interpret a change.",
+  "pages": [
+    ["cover", "The University of Wisconsin–Madison introduces data-driven teamwork for coaching organisational change."],
+    ["content", "The module credits Wisconsin’s long-term care infection coalition and the Wisconsin Partnership Program for development and funding."],
+    ["section", "The objectives introduce seven rules for using data to understand and improve practice."],
+    ["content", "Measurement helps teams determine which changes improved a process and which produced the largest improvement."],
+    ["content", "The presentation describes how relationships and patterns give meaning to data and help teams make informed decisions."],
+    ["content", "A worked example starts with 100 residents and 80 urine cultures, then uses review to judge the need for testing."],
+    ["content", "The first rule uses the interval between an antibiotic order and its first administration to illustrate an operational definition."],
+    ["content", "An agreed measure and baseline give a team a common starting point for judging change."],
+    ["content", "A sample aim specifies a change from 3.60 to 2.16 fluoroquinolone starts per 1,000 resident-days."],
+    ["content", "Teams can revise an aim when new information shows it is either unrealistic or too easy to reach."],
+    ["visual", "A cartoon with a winding route illustrates how hard it is to judge progress without a baseline and an aim."],
+    ["content", "A consistent process for recording data helps ensure that every collection uses the team’s agreed definition."],
+    ["content", "The presenter warns that collecting excessive data or tracking too many measures can stall decisions about improvement."],
+    ["content", "Adding a chart to the measurement process helps teams see when they introduced a change and whether it lasted."],
+    ["content", "A focused chart can mark baseline, intervention dates and subsequent changes while communicating one clear message."],
+    ["content", "Effective feedback explains the numbers in familiar terms and connects them with meaningful outcomes for residents."],
+    ["content", "The example chart follows monthly orders for urinary testing and for antibiotics for suspected urinary infection."],
+    ["content", "Trend lines illustrate how antibiotic orders and completion of cultures within 48 hours changed across the displayed months."],
+    ["content", "A chart pairing time to treatment with missed appointments illustrates how changing one process can affect another outcome."],
+    ["activity", "Teams are asked to choose who receives feedback, how frequently to update charts and which contextual information to include."],
+    ["content", "The last rule encourages teams to question unexpected findings and examine why an attempted change fell short."],
+    ["content", "The module returns to measurement as a way to distinguish improvement from activity and compare the effects of changes."],
+    ["closing", "The closing review emphasises consistent measures, explicit aims, simple feedback and questions that test how teams interpret results."]
+  ]
+}

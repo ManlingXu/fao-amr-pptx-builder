@@ -1,0 +1,21 @@
+{
+  "id": "amr-antimicrobial-stewardship-for-nursing-practice-antimicrobial-23060129",
+  "sha": "23060129d714f212191b59ce481846f19033e3307d8081bc5147ead4ea90207b",
+  "summary": "This nursing chapter examines how practitioners support prescribing decisions, from recognizing sepsis to reviewing course length and route. It discusses the evidence behind guidelines, barriers to switching from intravenous treatment, outpatient care and the patient and organizational factors that influence prescribing.",
+  "pages": [
+    ["cover", "The editors introduce the nursing practice series on antimicrobial stewardship."],
+    ["cover", "Chapter five introduces the nursing contribution to antimicrobial prescribing practice."],
+    ["content", "The chapter distinguishes sepsis from septic shock by discussing organ dysfunction, circulation and the severity of the host response."],
+    ["content", "The historical first-hour sepsis bundle illustrates how rapid assessment, diagnostics and treatment are coordinated in acute care."],
+    ["content", "The authors explain how research evidence, expert review and patient preferences contribute to the development of prescribing guidelines."],
+    ["content", "Implementation can be difficult when guidance, local clinical conditions and practice diverge. Nurses are encouraged to recognize these limitations."],
+    ["content", "Sinusitis and urinary infection studies illustrate how evidence on course duration varies by condition and informs patient discussions."],
+    ["content", "A review of intravenous-to-oral transition covers clinical suitability, nursing time, costs and risks associated with intravenous treatment."],
+    ["content", "A comparison distinguishes sequential, switch and de-escalation approaches when patients move from intravenous to oral therapy."],
+    ["visual", "A diagram explores nurses’ assessment skills, communication with prescribers and team support as influences on reviewing the treatment route."],
+    ["visual", "A diagram frames outpatient intravenous therapy around care needs, patient condition and suitability of the home or outpatient setting."],
+    ["content", "A section on surgical prevention reviews the burden of surgical site infection and the patient and operative factors associated with risk."],
+    ["visual", "A prescribing framework groups influences into patient circumstances, prescriber concerns and organizational factors such as local protocols."],
+    ["closing", "The chapter closes by thanking the audience."]
+  ]
+}

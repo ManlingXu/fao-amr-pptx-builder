@@ -1,0 +1,18 @@
+{
+  "id": "amr-antimicrobial-stewardship-for-nursing-practice-infection-pre-85b71fb9",
+  "sha": "85b71fb90ec51f96748d9c187848d4164e7d6db351c0891bd531ff2e3a10f584",
+  "summary": "This nursing chapter connects infection prevention with stewardship. A chain-of-infection diagram and route comparison help learners interpret contact and respiratory spread. Further slides explain how surveillance, vaccination and reliable clinical specimens contribute to preventing infections and unnecessary antimicrobial exposure.",
+  "pages": [
+    ["cover", "The editors introduce the antimicrobial stewardship series for nursing practice."],
+    ["cover", "Chapter two identifies the authors and introduces infection prevention and control."],
+    ["content", "The chapter distinguishes major groups of microorganisms and illustrates common bacterial shapes."],
+    ["content", "An introductory classification distinguishes physical conditions from chemical requirements that influence microbial growth."],
+    ["content", "The authors introduce resistance and group several reasons why bacteria may no longer respond to a medicine."],
+    ["visual", "The chain-of-infection diagram connects an infectious agent and reservoir with transmission and a susceptible host."],
+    ["content", "A reference table compares direct and indirect contact with droplet and airborne spread, giving examples of each."],
+    ["content", "The chapter defines surveillance as ongoing collection and analysis of information to track public health threats and disease burden."],
+    ["content", "Vaccination can reduce disease, secondary infections and antimicrobial demand in people and food-producing animals."],
+    ["content", "The chapter connects specimen quality and clinical timing with reliable interpretation while recognizing the urgency of critical illness."],
+    ["closing", "The authors thank the audience at the close of the infection prevention chapter."]
+  ]
+}

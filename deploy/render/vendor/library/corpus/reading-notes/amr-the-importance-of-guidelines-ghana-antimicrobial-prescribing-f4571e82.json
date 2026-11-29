@@ -1,0 +1,16 @@
+{
+  "id": "amr-the-importance-of-guidelines-ghana-antimicrobial-prescribing-f4571e82",
+  "sha": "f4571e82cf07f31d415a57139f4c7f563409a04ac5756304e1def2544e0c0c0e",
+  "summary": "A Ghana-focused workshop asks how hospitals can improve adherence to national prescribing guidance. It examines evidence on mortality and length of stay, compares surgical prophylaxis in Kenya with urinary infection care in the Netherlands, and connects those examples to Ghana’s national action plan.",
+  "pages": [
+    ["cover", "A pharmacist introduces a session on adherence to Ghana’s antimicrobial prescribing guidelines."],
+    ["section", "The agenda combines review of the evidence with paired discussion of local barriers, possible projects and a short survey."],
+    ["activity", "Participants compare guideline-based prescribing with other stewardship interventions, including bedside consultation and review of restricted antibiotics."],
+    ["content", "A research review identified 40 studies examining initial antibiotic treatment against national guidelines."],
+    ["content", "The review reports associations between guideline adherence and lower mortality in 31 studies and shorter hospital stays in 24."],
+    ["content", "Kenya provides an example of a hospital policy designed to improve antibiotic prescribing around surgery."],
+    ["content", "A Dutch study linked guideline-concordant antibiotic selection for complicated urinary infection with shorter hospital stays."],
+    ["content", "A review found that prescribing support and restrictions improved policy adherence and shortened courses without evidence of increased mortality."],
+    ["content", "Ghana’s national plan places prescribing guidelines alongside surveillance, pharmacy participation and measures to prevent infection."]
+  ]
+}

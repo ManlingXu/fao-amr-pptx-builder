@@ -1,0 +1,21 @@
+{
+  "id": "strama-natverksmote-antibiotikasmarta-sjukhus-250409-utskickversion",
+  "sha": "67f9fe605051950553526b1a0593298f4a713976136630477d0bd5483902c844",
+  "summary": "An April 2025 Swedish hospital network meeting explored how to plan for and measure healthcare-associated infections. Presentations covered Jönköping’s regional work, hospital bed demand and automated surveillance. A workshop collected ward-level barriers, and the programme offered communications resources for participating hospitals.",
+  "pages": [
+    ["cover", "This April 2025 meeting brought together the Swedish network of hospitals working toward antibiotic-smart status."],
+    ["section", "The agenda pairs the hospital criteria for infection action plans and measurement with regional presentations and group discussion."],
+    ["section", "Jönköping introduces its regional experience implementing the antibiotic-smart programme."],
+    ["section", "Sweden’s National Board of Health and Welfare introduces a tool for estimating how infection prevention could affect hospital bed needs."],
+    ["section", "The P3S presenters introduce automated data as a potential resource for monitoring healthcare-associated infections."],
+    ["section", "A scheduled break separates the presentations from the network’s communications and workshop sessions."],
+    ["content", "The communications programme aims to connect resistance with people’s everyday lives and identify actions they can take."],
+    ["content", "Participants can draw on a shared message guide, downloadable templates, graphics and an image bank for local communications."],
+    ["content", "An April announcement marks the launch of a children’s section in the national Strama app."],
+    ["content", "Regional communicators can request press materials tailored to a facility receiving its antibiotic-smart certificate."],
+    ["activity", "Workshop participants identify lost information during transfers and competing demands as barriers, and suggest round cards and case-based team training."],
+    ["content", "The closing agenda looks ahead to a baseline survey and discusses the timing of a future network meeting."],
+    ["activity", "Participants are invited to evaluate the meeting and help shape future network sessions."],
+    ["closing", "The organisers thank participants for their contribution to preserving effective antibiotics in Sweden."]
+  ]
+}

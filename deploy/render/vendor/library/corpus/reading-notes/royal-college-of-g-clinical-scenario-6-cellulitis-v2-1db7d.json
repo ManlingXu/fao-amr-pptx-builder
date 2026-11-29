@@ -1,0 +1,32 @@
+{
+  "id": "royal-college-of-g-clinical-scenario-6-cellulitis-v2-1db7d",
+  "sha": "d89fad7dd344871d0ef048d5ba8d8b35c9370ebca74d3534572d3565a4ba25ff",
+  "summary": "Two lower-leg cases explore cellulitis, its mimics and differences in signs across skin tones. Participants interpret a clinical report, discuss public health follow-up after invasive group A streptococcal disease, and plan how to document decisions and audit prescribing.",
+  "pages": [
+    ["cover", "The workshop introduces two cases for discussing cellulitis assessment, prescribing and follow-up."],
+    ["activity", "An older adult with a painful, warm, swollen leg and skin changes between the toes prompts discussion of diagnosis."],
+    ["activity", "Participants compare antibiotic choices and durations and discuss how response and the pace of skin recovery affect review."],
+    ["content", "The diagnostic review highlights rapid onset, one-sided symptoms and possible skin breaks or other predisposing factors."],
+    ["content", "A NICE extract describes findings that warrant specialist advice or hospital assessment for suspected cellulitis."],
+    ["content", "The management discussion considers previous injury, unusual exposures, monitoring the affected area and reassessment."],
+    ["activity", "An additional penicillin allergy prompts the group to reconsider the case using the adult NICE summary table."],
+    ["content", "Severe soft-tissue infection illustrates the potentially serious acute complications that require recognition in cellulitis assessment."],
+    ["activity", "Participants interpret a clinical susceptibility report and discuss whether it changes the initial prescribing decision."],
+    ["content", "Feedback illustrates why clinicians follow up laboratory results and document the justification for an antibiotic choice."],
+    ["activity", "Hospital admission with invasive group A streptococcal disease introduces notification and the management of close contacts."],
+    ["activity", "Three close-contact examples invite comparison of risks related to age, pregnancy, household exposure and current symptoms."],
+    ["content", "The teaching defines invasive group A streptococcal disease and explains why some contacts may need public health assessment."],
+    ["content", "A table marked as draft directs participants to UK public health guidance for prophylaxis decisions about close contacts."],
+    ["content", "Case feedback shows how age, pregnancy and a contact's symptoms lead to different follow-up considerations."],
+    ["activity", "An older adult with bilateral leg symptoms prompts discussion of possible causes and how inflammation appears across skin tones."],
+    ["activity", "The feedback asks participants to consider venous disease, medicines and heart failure in a patient with bilateral swelling."],
+    ["content", "Venous insufficiency and deep-vein thrombosis illustrate alternative explanations for leg swelling that can resemble cellulitis."],
+    ["content", "Venous eczema and lipodermatosclerosis illustrate how chronic venous disease can resemble cellulitis on examination."],
+    ["content", "The teaching emphasises warmth, tenderness and swelling across different skin tones and discusses patients at higher risk of invasive infection."],
+    ["content", "Advice on reassessment covers medication tolerance, worsening symptoms, slow skin recovery and the possibility of recurrence."],
+    ["content", "Patient leaflets from dermatology organisations explain cellulitis and erysipelas and support discussion of the diagnosis."],
+    ["content", "The TARGET toolkit is introduced as a way to bring evidence into prescribing conversations between clinicians and patients."],
+    ["content", "The workshop revisits alternative diagnoses, underlying disease, culture results and documentation as targets for better cellulitis prescribing."],
+    ["activity", "Teams agree how to use guidance, audit cellulitis prescribing and assign responsibility for changes over the coming year."]
+  ]
+}

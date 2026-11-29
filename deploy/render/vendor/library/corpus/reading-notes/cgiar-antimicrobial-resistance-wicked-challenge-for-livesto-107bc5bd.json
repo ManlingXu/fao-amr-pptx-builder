@@ -1,0 +1,29 @@
+{
+  "id": "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd",
+  "sha": "0a1fd93fcfb586ef2fffd194e2a8e1a623dc9e5b53520338ae96baef1bdacf6a",
+  "summary": "Examples from African livestock and poultry systems show why stewardship policy needs to reflect farmers’ access to advice, medicines and markets. Ugandan surveys illustrate knowledge gaps among producers and veterinary medicine sellers and motivate discussion of practical incentives.",
+  "pages": [
+    ["cover", "Introduces the challenge of managing antibiotic use for livestock farmers in low- and middle-income countries."],
+    ["content", "Sets out CGIAR and ILRI’s livestock development goals spanning poverty, nutrition and natural resources."],
+    ["content", "Highlights why the development consequences of resistance may fall disproportionately on lower-income countries."],
+    ["content", "Introduces the CGIAR AMR Hub’s work on risks associated with agricultural production."],
+    ["content", "Identifies collaboration among research centres, governments and external partners as a strength of the hub."],
+    ["content", "Summarises the hub’s work on medicine-use behaviour, surveillance, capacity building and interventions."],
+    ["content", "Describes the Kenyan ILRI facility’s partnerships and training role in strengthening regional surveillance capacity."],
+    ["content", "Groups potential stewardship measures with practical barriers such as limited veterinary access and unreliable medicine quality."],
+    ["visual", "Contrasts livestock production settings in Nairobi and Busia through photographs from Kenya."],
+    ["visual", "Uses photographs to introduce informal slaughter, transport and sales and raises questions about manure management."],
+    ["content", "A Tanzanian example illustrates different people and services a farmer may approach when an animal becomes ill."],
+    ["content", "Reports on combination products used by small-scale poultry farmers and asks how local markets influence their choices."],
+    ["content", "Locates the Ugandan poultry value-chain study in Soroti and Wakiso."],
+    ["content", "A farmer survey found gaps in awareness of resistance, including how it can affect and spread among animals."],
+    ["content", "A separate survey of veterinary medicine sellers reports gaps in poultry training and awareness of resistance."],
+    ["content", "Introduces evidence of antiretroviral use in Ugandan livestock from a slaughterhouse-based study."],
+    ["content", "Places that finding in the context of human medicines access, farm economics and incentives."],
+    ["content", "Reports farmers’ stated economic motivations for livestock use of medicines intended for human HIV care."],
+    ["content", "Uses Kenya to illustrate the limits of prescription rules when farmers cannot readily obtain veterinary services."],
+    ["checked", ""],
+    ["closing", "Acknowledges colleagues and organisations collaborating on agricultural resistance research."],
+    ["closing", "Thanks the audience and concludes the presentation."]
+  ]
+}

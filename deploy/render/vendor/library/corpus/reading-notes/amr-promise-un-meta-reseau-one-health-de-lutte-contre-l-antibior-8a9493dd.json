@@ -1,0 +1,25 @@
+{
+  "id": "amr-promise-un-meta-reseau-one-health-de-lutte-contre-l-antibior-8a9493dd",
+  "sha": "8a9493dd21cc5c7b515c570396b1d6af073e58c57706fec0aa52b365b03895eb",
+  "summary": "This French webinar introduces PROMISE, a network linking resistance surveillance, research and practice across human, animal and environmental health. It explains why coordination is difficult, sets out shared objectives, and directs participants to the network and public One Health resources.",
+  "pages": [
+    ["cover", "The opening identifies the March 2026 French One Health webinar and its public awareness campaign."],
+    ["cover", "PROMISE is introduced as a French network connecting organizations across One Health sectors to address antibiotic resistance."],
+    ["section", "The first section introduces the problems that motivated creation of the network."],
+    ["content", "The presenters describe connections among people, animals and the environment as a reason for coordinating the response to resistance."],
+    ["content", "Doctors, veterinarians, pharmacists, microbiologists, water managers and legislators bring different vocabulary, needs and perspectives to One Health."],
+    ["content", "A cited French assessment identified 48 initiatives monitoring antimicrobial use and resistance, illustrating fragmentation among surveillance efforts."],
+    ["content", "The presenters propose connecting existing networks across three sectors and organizing fields where professional links are less established."],
+    ["section", "A section divider introduces the proposed response to fragmented efforts."],
+    ["content", "PROMISE’s 2021–2028 ambitions include data sharing, research, public policy support, training and international collaboration."],
+    ["content", "A partner diagram presents a network of 120 organizations, including research units, laboratories, professional networks and agencies."],
+    ["content", "Nine shared objectives cover surveillance, skills and data sharing, clinical research, training, communication, funding bids and emerging networks."],
+    ["references", "The PROMISE website provides further information about the professional network and its partners."],
+    ["section", "The webinar opens a question period with the invited experts."],
+    ["activity", "Three named experts join the question session following the introduction to PROMISE."],
+    ["section", "The next section introduces a public website devoted to One Health and antibiotic resistance."],
+    ["references", "A campaign website provides French-language information on resistance across human and animal health and on national strategies."],
+    ["section", "A brief divider introduces the webinar’s concluding remarks."],
+    ["closing", "The presenters thank participants and repeat the address of the public One Health information site."]
+  ]
+}

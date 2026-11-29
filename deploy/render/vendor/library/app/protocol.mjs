@@ -6,14 +6,14 @@ const sourceId=txt('Stable, exact source ID returned by listSources or searchPag
       offset=num('Zero-based offset. Continue with the previous nextOffset.',0,100000);
 const locale=txt('Optional editorial-note language code, such as fr, es or ar. All translations represent the same original evidence.');
 const readTools=[
-  ['searchPages','Search original slide locators and checked multilingual editorial notes. Pass the user’s original question and optionally translated AMR concepts. Use scope=evidence for grounded content and review original sources for metadata-only rows.',{
+  ['searchPages','Search original slide descriptions and checked multilingual notes. Use scope=evidence to limit results to separately checked notes. Source records link to the original presentation and page.',{
     q:txt('Question or terms in the user’s language, up to 500 characters.'),
     concepts:txt('Optional additional keywords, especially the country, animal and technical topic in a source language.'),
-    scope:{type:'string',enum:['all','evidence'],description:'all includes topic labels; evidence includes only pages with checked summaries.'},
+    scope:{type:'string',enum:['all','evidence'],description:'all includes original page descriptions and topic labels. evidence limits results to checked summaries.'},
     sourceId,locale,language:txt('Optional ISO language code of the original presentation, not the query.'),minYear:num('Earliest known publication year (inclusive).',1,9999),maxYear:num('Latest known publication year (inclusive).',1,9999),offset,limit},['q'],'/api/v1/search'],
   ['listSources','Browse the bibliographic catalog, including sources excluded from verified page indexing.',{q:txt('Optional substring of the title, publisher, source ID, topic or country.'),language:txt('Optional source language code.'),offset,limit},[],'/api/v1/sources'],
-  ['getSource','Look up one catalog source and page through its exact one-based page locators.',{sourceId,offset,limit,locale},['sourceId'],'/api/v1/sources/{sourceId}'],
-  ['getSourcePage','Open one original-page record and any checked note and its available translations. A topic label supports discovery only.',{sourceId,page,locale},['sourceId','page'],'/api/v1/sources/{sourceId}/pages/{page}'],
+  ['getSource','Read a presentation overview and browse the descriptions attached to its original slide numbers.',{sourceId,offset,limit,locale},['sourceId'],'/api/v1/sources/{sourceId}'],
+  ['getSourcePage','Read the description of one original slide or its previously checked summary, with available translations and source links.',{sourceId,page,locale},['sourceId','page'],'/api/v1/sources/{sourceId}/pages/{page}'],
   ['verifyEvidence','Verify that a source/page exists and optionally check a verbatim quote against its published editorial summary. This checks text attribution, not factual entailment.',{sourceId,page,evidenceId:txt('Optional claimed E-number such as E008.'),quote:txt('Optional verbatim excerpt from any published note translation, up to 1,400 characters.')},['sourceId','page'],'/api/v1/verify'],
   ['assessEvidenceCoverage','Assess whether checked notes contain the requested geography, time, species and metric. Search hits are listed separately. Supply specialist project names and required concepts when a question has several qualifiers.',{
     q:txt('User question in its original language.'),concepts:txt('Optional search concepts in a source language.'),
@@ -32,20 +32,20 @@ const s=simple('string'),i=simple('integer'),b=simple('boolean');
 const obj=properties=>({type:'object',properties});
 const array=items=>({type:'array',items});
 const pageSchema=obj({sourceId:s,page:i,title:s,titleKind:s,sourceTitle:s,publisher:s,issued:s,language:s,
-  url:s,sourceUrl:s,citationUrl:s,coverage:s,availableNoteLanguages:array(s),localizedNote:obj({language:s,title:s,summary:s,provenance:s}),tags:array(s),evidenceId:s,summary:s,titleZh:s,summaryZh:s,score:simple('number'),license:s,downloadUrl:s});
-const sourceSchema=obj({id:s,title:s,publisher:s,issued:s,language:s,country:s,sector:s,topic:s,url:s,downloadUrl:s,
+  url:s,sourceUrl:s,citationUrl:s,coverage:s,readingNote:obj({kind:s,text:s}),availableNoteLanguages:array(s),localizedNote:obj({language:s,title:s,summary:s,provenance:s}),tags:array(s),evidenceId:s,summary:s,titleZh:s,summaryZh:s,score:simple('number'),license:s,downloadUrl:s});
+const sourceSchema=obj({id:s,title:s,overview:s,publisher:s,issued:s,language:s,country:s,sector:s,topic:s,url:s,downloadUrl:s,
   license:s,status:s,slideCount:i,availabilityNote:s,citationUrl:s,expectedSha256:s});
 const paging={total:i,offset:i,limit:i,nextOffset:{type:'integer','x-nullable':true,description:'Next offset or null after the last record.'}};
 const resultSchemas={
   searchPages:obj({query:s,concepts:s,scope:s,...paging,method:s,results:array(pageSchema),evidenceGuidance:s}),
   listSources:obj({...paging,results:array(sourceSchema)}),getSource:obj({source:sourceSchema,...paging,results:array(pageSchema)}),
   getSourcePage:pageSchema,
-  verifyEvidence:obj({sourceId:s,page:i,pageExists:b,checkedSummaryAvailable:b,evidenceId:s,
+  verifyEvidence:obj({sourceId:s,page:i,pageExists:b,checkedSummaryAvailable:b,readingNoteAvailable:b,evidenceId:s,
     matchedLanguage:s,evidenceIdMatches:{type:'boolean','x-nullable':true},quoteProvided:b,quoteMatch:{type:'boolean','x-nullable':true},
     status:s,sourceUrl:s,citationUrl:s,interpretation:s}),
   assessEvidenceCoverage:obj({status:s,assessmentLevel:s,cannotAssertFactualEntailment:b,screenWarnings:array(s),mayUseCheckedNotes:b,question:s,reason:s,candidateCount:i,candidates:array(pageSchema),qualifiedEvidence:array(pageSchema),limits:s,
     requiredScopes:obj({countries:array(s),years:array(s),species:array(s),metrics:array(s),otherTopics:array(s),requiredConcepts:array(s),numericQuestion:b})}),
-  getCoverage:obj({catalogSources:i,verifiedSources:i,verifiedSlides:i,listedPages:i,checkedEvidencePages:i,excludedSources:i,verifiedAt:s,interpretation:s})
+  getCoverage:obj({catalogSources:i,verifiedSources:i,verifiedSlides:i,listedPages:i,presentationOverviews:i,describedPages:i,checkedEvidencePages:i,excludedSources:i,verifiedAt:s,interpretation:s})
 };
 function openApi(origin,version,deck){
   const v2=version==='2', base=new URL(origin);const paths={};

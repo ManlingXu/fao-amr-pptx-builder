@@ -47,7 +47,7 @@ function IDsFromRows(rows,limit){
 }
 function overlap(query,terms){let score=0;for(const t of query)if(terms.has(t))score++;return score;}
 const substantive=p=>Object.entries(p.fields).some(([k,lines])=>!['title','labels'].includes(k)&&lines.some(v=>v.replace(/\s/gu,'').length>=8));
-export function createOriginalLibrary(data) {
+export function createOriginalLibrary(data, searchNotes={}) {
   if(data.version!==1||data.sources.length!==catalog.sources.length||data.pages.length!==catalog.coverage.originalPages)
     throw Error('Incomplete original-slide library.');
   const sources=data.sources.map(id=>{const s=catalogById.get(id);if(!s)throw Error('Unexpected original presentation.');return s;});
@@ -74,6 +74,9 @@ export function createOriginalLibrary(data) {
     for(const [kind,sections] of Object.entries(row.fields))for(const term of words(sections.join(' '))){
       const weight=kind==='labels'?1:kind==='title'?5:kind==='charts'||kind==='tables'?3:2;
       weights.set(term,Math.min(14,(weights.get(term)||0)+weight));
+    }
+    for(const term of words(searchNotes[s.id]?.[p.p-1])) {
+      if(!weights.has(term))weights.set(term,1);
     }
     for(const [term,weight] of weights){
       if(!postings.has(term))postings.set(term,[]);

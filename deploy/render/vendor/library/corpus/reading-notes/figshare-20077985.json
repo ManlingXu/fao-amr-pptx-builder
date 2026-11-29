@@ -1,0 +1,18 @@
+{
+  "id": "figshare-20077985",
+  "sha": "466469aa9ab093f04103e656c879574f7f46c6f271d2248821c666ecd8f0371f",
+  "summary": "Farmer education materials from India connect antibiotic stewardship with protecting animal handlers and preventing disease in dairy herds. Illustrated pages cover practical farm hygiene, several zoonotic disease examples, and how mastitis affects milk production and household income.",
+  "pages": [
+    ["content", "Introduces antibiotic resistance and explains why use of antibiotics in food-producing animals matters to animal and human health."],
+    ["content", "Lists inappropriate antibiotic use, poor sanitation and weak hygiene as barriers to stewardship."],
+    ["content", "Uses a dairy farmer’s perspective to connect herd health, hygiene and protecting family members who handle animals."],
+    ["content", "Introduces leptospirosis as a farm and occupational health concern."],
+    ["content", "Uses examples from animals and people to explain why leptospirosis matters to both veterinary and public-health teams."],
+    ["content", "Introduces Q fever as a shared animal and human health concern in livestock settings."],
+    ["content", "Contrasts possible effects of Q fever on livestock reproduction and production with illness in people."],
+    ["content", "Introduces brucellosis and identifies livestock keepers and consumers as audiences for prevention messaging."],
+    ["content", "Uses animal and human health examples to illustrate the reproductive and occupational burden of brucellosis."],
+    ["content", "Explains mastitis as a dairy herd health problem and introduces the role of milking and housing hygiene."],
+    ["content", "Connects mastitis with udder damage, milk losses and costs to the farmer."]
+  ]
+}

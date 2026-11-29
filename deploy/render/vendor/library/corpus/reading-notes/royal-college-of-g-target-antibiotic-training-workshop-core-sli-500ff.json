@@ -1,0 +1,33 @@
+{
+  "id": "royal-college-of-g-target-antibiotic-training-workshop-core-sli-500ff",
+  "sha": "fbc027c86bc4cb3bedd92f53d59fdb4397f1a36ffe3434be9938bfb74fc02e07",
+  "summary": "The core TARGET workshop helps primary care teams compare their prescribing with local and European data, discuss expected symptom benefits and complication risks, and select clinical scenarios. Self-assessment, patient information, coding and a practice action plan connect the evidence to day-to-day care.",
+  "pages": [
+    ["cover", "The core TARGET workshop opens with the public health importance of preserving effective antibiotics."],
+    ["activity", "Participants complete the opening survey and save a way to return for the post-session evaluation."],
+    ["content", "A survey screenshot shows how attendees can receive their personal link and resume the evaluation."],
+    ["activity", "A practice checklist invites staff to assess their current stewardship activities before the workshop begins."],
+    ["section", "The agenda combines resistance evidence, prescribing strategies, practice resources and clinical cases."],
+    ["section", "Expected outcomes include using TARGET resources, interpreting resistance consequences and recording prescribing decisions consistently."],
+    ["content", "A chart compares the O'Neill review's projected 2050 resistance deaths with historical estimates for other causes of death."],
+    ["content", "An iceberg illustration distinguishes visibly resistant infections from the larger burden of unrecognised carriage in the community."],
+    ["content", "The workshop cites a 72.7% community share and compares antibiotic use across general practice, hospitals and other settings."],
+    ["content", "A chart compares UK systemic antibacterial consumption with European countries in defined daily doses per 1,000 inhabitants per day."],
+    ["content", "A Gloucestershire chart benchmarks practices' adjusted antibacterial item rates against local and England figures through July 2022."],
+    ["content", "A companion chart compares the proportion of prescribing accounted for by co-amoxiclav, cephalosporins and quinolones across practices."],
+    ["content", "Observed prescribing for common conditions is compared with expert estimates of appropriate use and European target ranges."],
+    ["content", "The workshop identifies symptom relief, fear of complications and perceived patient pressure as common reasons clinicians prescribe."],
+    ["content", "A table compares untreated duration, symptomatic benefit and adverse effects across four common respiratory conditions."],
+    ["content", "A UK practice study estimates how lower respiratory prescribing might change the absolute numbers of pneumonia and peritonsillar abscess cases."],
+    ["content", "The workshop contrasts rare complications after upper respiratory infections with the greater pneumonia risk after lower respiratory infection in older patients."],
+    ["section", "A placeholder marks where facilitators can insert their chosen clinical scenario slides."],
+    ["content", "The discussion combines assessment of higher-risk patients, back-up prescriptions and clear instructions about when to seek further help."],
+    ["content", "The TARGET toolkit brings together self-assessment, training, prescribing resources and patient-facing information."],
+    ["content", "The workshop links reduced avoidable prescribing with resistance, patient self-care and future consultation patterns."],
+    ["content", "The TARGET toolkit is introduced as a way to bring evidence into prescribing conversations between clinicians and patients."],
+    ["activity", "Participants identify changes that they can make individually and agree a practice-wide plan."],
+    ["activity", "The whole-practice action plan links prescribing data, leaflets and electronic prompts to goals for antibiotic use and E. coli bloodstream infections."],
+    ["content", "A closing review returns to resistance, local action, toolkit access and consistent clinical coding."],
+    ["activity", "Participants return to their saved survey to complete the post-workshop evaluation."]
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "amr-slovak-veterinary-oversight-medicated-feed-legislation-and-p-1822676f",
+  "sha": "1822676f1d02fe09200a733b157b978b12e0515d8c05866bc44c2e71fb975bd9",
+  "summary": "This Slovak workshop pairs EU medicine safeguards with national oversight of medicated feed. It follows the process from approval of a manufacturing establishment to prescription, on-farm recording and inspection, identifying the responsibilities of producers, keepers and veterinary authorities.",
+  "pages": [
+    ["cover", "The opening identifies the Slovak training session held on 21 June 2024."],
+    ["cover", "Lecture four introduces supplementary legal provisions and guidance for Slovak veterinarians and farmers."],
+    ["content", "Two EU regulations govern veterinary medicines and medicated feed, with more detailed measures adopted under each."],
+    ["content", "EU law distinguishes antimicrobials reserved for human infections from medicines subject to restrictions when used outside an authorisation."],
+    ["content", "The human reserve list excludes the listed substances from veterinary medicines, including products incorporated into medicated feed."],
+    ["content", "The reserve list includes several groups of antibiotics as well as antivirals and an antiprotozoal."],
+    ["content", "The workshop identifies EU measures under development on essential equine substances, aquatic species and antimicrobial use outside authorised terms."],
+    ["content", "Article 107 provides for prohibitions or conditions on certain exceptional uses, informed by risks to animal and public health."],
+    ["content", "Article 114 provides for a list of substances eligible for use in food-producing aquatic species under specified circumstances."],
+    ["content", "The equine list concerns essential or clinically beneficial substances associated with a six-month withdrawal period."],
+    ["content", "Veterinary pharmacovigilance includes reporting suspected unintended reactions and instances where a medicine appears ineffective."],
+    ["content", "Expired products, partially used packs, storage failures and early treatment changes can all create pharmaceutical waste."],
+    ["content", "Prescribers and users share responsibility for reducing waste, keeping it separate from medicines in use and finding designated collection points."],
+    ["section", "A divider introduces additional factors that veterinarians consider when writing prescriptions."],
+    ["references", "The European Commission and EPRUMA offer nonbinding guidance on prudent prescribing and use in food-producing animals."],
+    ["content", "The EU Animal Health Law assigns prevention roles to keepers, veterinarians and authorities and provides a basis for monitoring resistance."],
+    ["section", "The lecture shifts from EU provisions to Slovakia’s national arrangements."],
+    ["content", "Slovak law limits medicated-feed production to approved premises and divides oversight between the medicines institute and veterinary authorities."],
+    ["content", "District veterinary authorities inspect storage and use on farms, while keepers record medicated feed and provide consumption data."],
+    ["content", "A producer applies to the Slovak medicines institute, undergoes inspection and conditional approval, and receives an official number after approval."],
+    ["content", "At the June 2024 workshop, Slovakia was preparing to update the national regulation on making, marketing and using medicated feed."],
+    ["content", "The Slovak model prescription appears in Government Regulation 41/2004 and must include the information required under EU medicated-feed rules."],
+    ["visual", "An illustrated prescription example reinforces the EU information requirements for medicated feed, with individual fields visible in the original."],
+    ["closing", "The final page contains no legible text."]
+  ]
+}

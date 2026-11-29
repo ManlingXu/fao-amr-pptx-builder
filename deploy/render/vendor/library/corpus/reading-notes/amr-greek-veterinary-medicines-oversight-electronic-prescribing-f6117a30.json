@@ -1,0 +1,31 @@
+{
+  "id": "amr-greek-veterinary-medicines-oversight-electronic-prescribing-f6117a30",
+  "sha": "f6117a30a4bedbea3288b1c96bdecfc6898f99b56c8051d6ca4c17a49773d607",
+  "summary": "A Greek workshop sets EU veterinary rules alongside national arrangements for licensing, prescribing, reporting adverse events and disposing of expired products. The electronic prescription example distinguishes what veterinarians, retailers, farmers and regional authorities can enter or see.",
+  "pages": [
+    ["cover", "The opening identifies the Greek training session held on 7 February 2025."],
+    ["cover", "Lecture four introduces additional legal provisions and guidance for veterinarians and farmers in Greece."],
+    ["content", "Two EU regulations govern veterinary medicines and medicated feed, with more detailed measures adopted under each."],
+    ["content", "The EU reserves certain antimicrobials for human infections and reviews the list as scientific evidence changes."],
+    ["content", "The reserve list includes several groups of antibiotics as well as antivirals and an antiprotozoal."],
+    ["content", "The 2024 regulation restricts certain uses outside marketing authorisations, including some uses in poultry, with application from August 2026."],
+    ["content", "Two EU measures in development at the time concerned essential equine medicines and substances eligible for food-producing aquatic animals."],
+    ["content", "Article 114 provides for a list of substances eligible for use in food-producing aquatic species under specified circumstances."],
+    ["content", "The equine list concerns essential or clinically beneficial substances associated with a six-month withdrawal period."],
+    ["content", "Examples of reportable events include suspected side effects, lack of effect, environmental incidents and unexpected residues after a withdrawal period."],
+    ["content", "Expired products, partially used packs, storage failures and early treatment changes can all create pharmaceutical waste."],
+    ["content", "Prescribers and users share responsibility for reducing waste, keeping it separate from medicines in use and finding designated collection points."],
+    ["section", "A divider introduces additional factors that veterinarians consider when writing prescriptions."],
+    ["references", "The European Commission and EPRUMA offer nonbinding guidance on prudent prescribing and use in food-producing animals."],
+    ["content", "The EU Animal Health Law assigns prevention roles to keepers, veterinarians and authorities and provides a basis for monitoring resistance."],
+    ["section", "The workshop shifts from EU legislation to national arrangements in Greece."],
+    ["content", "Greece’s medicines agency oversees products and safety, the ministry develops policy, and regional veterinary services inspect pharmacies, clinics and farms."],
+    ["content", "Greek law limits retail sales to licensed premises and restricts prescribing by veterinarians in certain commercial or official roles."],
+    ["content", "A December 2024 ministerial decision addressed wholesale licensing, distribution and storage standards, and retail sales at a distance."],
+    ["content", "Greece’s electronic prescription decision initially covered cattle, pigs, broilers, layers and turkeys, with a transition period for other food-producing species."],
+    ["content", "The ministry administers the system, and access differs for prescribers, dispensing businesses, farmers viewing their own records and regional inspectors."],
+    ["content", "The Greek medicines agency offers a yellow-card form for suspected adverse events and accepts reports electronically or by post."],
+    ["content", "Producers and suppliers have responsibilities for withdrawing expired or soon-to-expire products and managing their disposal under waste rules."],
+    ["closing", "The final page contains no legible text."]
+  ]
+}

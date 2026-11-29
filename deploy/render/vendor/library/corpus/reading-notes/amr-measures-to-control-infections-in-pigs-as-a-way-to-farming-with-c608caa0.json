@@ -1,0 +1,33 @@
+{
+  "id": "amr-measures-to-control-infections-in-pigs-as-a-way-to-farming-with-c608caa0",
+  "sha": "c608caa05a15905c309d50e0c08ffd8b1bfe4e70b773e07788a2bec4875463f9",
+  "summary": "A Czech pig-sector case study compares herd health, antimicrobial sales and productivity before and after restocking farms with specific-pathogen-free pigs. It also shows how vaccination subsidies are calculated and which reproductive and finishing indicators farms track to assess results.",
+  "pages": [
+    ["cover", "A Brno training session for Czech farmers and veterinarians introduces infection prevention as a way to reduce antibiotic use in pigs."],
+    ["section", "The agenda links national disease eradication, farm restocking, future consumption targets and public support for vaccination."],
+    ["content", "The historical review traces European foot-and-mouth disease outbreaks and places the last Czech occurrence in 1975."],
+    ["content", "Czech recognition of freedom from Aujeszky’s disease in domestic pigs is set alongside evidence of continued exposure in wild boar."],
+    ["content", "The Czech classical swine fever timeline records the last domestic pig detection in 1997 and the last wild boar detection in 1999."],
+    ["content", "The workshop reports African swine fever in Czech wild boar in 2017 and again in 2022 after a period of freedom."],
+    ["content", "The Czech timeline links specific-pathogen-free restocking from 2008 and subsequent subsidies with lower veterinary care costs and antimicrobial consumption."],
+    ["content", "The presenter links worsening herd health after 1989 to animal movements, mixing piglets from different farms and gaps in biosecurity."],
+    ["content", "The presenter reports that more than 85% of holdings had reached specific-pathogen-free status following restocking and renewed attention to biosecurity."],
+    ["content", "Czech sow numbers fell particularly sharply after 2004, then declined more slowly following restocking and the introduction of subsidies."],
+    ["visual", "A Czech figure compares pig-sector animal numbers and subsidy amounts from 2005 to 2022. The original chart supplies the values."],
+    ["content", "Czech veterinary antimicrobial consumption fell 18.6% in mg/PCU from 2018 to 2022, using 2018 as the Farm to Fork baseline."],
+    ["content", "Between 2008 and 2023, Czech pig numbers fell 41% while the amount of antimicrobial active substance in medicated premixes fell 85%."],
+    ["content", "Czech sales in 2022 were 46.4 mg/PCU, close to the European median of 45.8 mg/PCU across the countries compared."],
+    ["content", "The 2023 Czech figure of 42.2 mg/PCU is placed alongside the EU Farm to Fork sales-reduction target."],
+    ["content", "The restocking and subsidy timeline returns as the workshop turns to further Czech reductions envisaged for 2023–2027 and beyond."],
+    ["content", "Proposed support measures include colostrum intake, separate care for vulnerable pigs and a vaccination programme with measurable outcomes."],
+    ["visual", "An animal-health expert group report identifies swine conditions for which improved vaccines could reduce antibiotic demand. The original table gives the priorities."],
+    ["content", "The Czech scheme distinguishes routine vaccinations from those eligible for Common Agricultural Policy support across four pig categories."],
+    ["content", "Eligibility definitions distinguish piglets, finishing pigs, gilts and sows by production stage and reproductive status."],
+    ["content", "The subsidy calculation multiplies livestock units in each pig category by the corresponding rate, with eligible disease groups shown alongside."],
+    ["content", "One weekly management sheet tracks farrowing rates, live births, stillbirths and weak piglets as indicators of reproductive performance."],
+    ["content", "A second weekly sheet follows weaning, lactation, the interval to insemination and slaughter pigs delivered per sow per year."],
+    ["content", "The January–March 2024 finishing table records 37,038 piglets placed and breaks their numbers and incoming weights down by month."],
+    ["content", "The Czech comparison reports an average of 33.3 pigs weaned per sow annually on specific-pathogen-free farms, against 20.8 on conventional farms."],
+    ["content", "The presenter identifies vaccination, biosecurity, colostrum, nutrition, housing management and repeated staff training as priorities for sustaining lower antibiotic use."]
+  ]
+}

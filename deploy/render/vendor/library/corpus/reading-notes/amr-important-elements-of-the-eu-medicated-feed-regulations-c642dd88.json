@@ -1,0 +1,25 @@
+{
+  "id": "amr-important-elements-of-the-eu-medicated-feed-regulations-c642dd88",
+  "sha": "c642dd889de4697b93145f9bb0c75c540f9dc29bc1b91bdfb2aa5d72e61a0864",
+  "summary": "This Austrian workshop distinguishes medicated feed manufactured by a feed business from medicines an animal keeper mixes into feed or water. EU and Austrian examples cover veterinary assessment, prescription validity, record retention and conditions for manufacturing feed on a farm.",
+  "pages": [
+    ["cover", "The opening identifies the Austrian training session on 27 February 2025."],
+    ["cover", "Lecture three introduces the EU rules for medicated feed and their application in Austria."],
+    ["content", "EU Regulation 2019/4 governs medicated feed, alongside Regulation 2019/6 on veterinary medicinal products."],
+    ["content", "The applicable rules depend on who mixes the medicine and whether it is given in manufactured medicated feed, ordinary feed or water."],
+    ["content", "EU rules prohibit preventive use of antimicrobial medicated feed and address prescriptions, production quality and carry-over into feed for other animals."],
+    ["content", "Article 16 links a medicated-feed prescription to veterinary assessment and diagnosis, with specified exceptions for vaccines and antiparasitics."],
+    ["content", "EU rules set a five-year prescription record period and distinguish prescription validity from the duration of the prescribed treatment."],
+    ["content", "For oral medicines administered by keepers, veterinarians assess suitability and equipment, while keepers manage storage, administration and leftovers."],
+    ["content", "Additional oral medication rules distinguish individually fed animals, small groups, drinking water and exceptions for food-producing aquatic species."],
+    ["content", "The oral administration regulation was scheduled to apply from 9 November 2025, with scope for additional national guidance."],
+    ["section", "The lecture turns to Austria’s national provisions for veterinary medicines and medicated feed."],
+    ["content", "Austria’s veterinary medicines law brought earlier provisions into one act and took effect on 1 January 2024."],
+    ["content", "The law separates marketing and surveillance from retail, use, documentation, medicated feed, official controls and sanctions."],
+    ["content", "Sections 72–77 cover prescribing, authorisation to manufacture, farm mixing and restrictions on advertising medicated feed."],
+    ["content", "Austria requires the manufacturer or supplier, veterinarian and food-animal keeper to retain their respective prescription records for seven years."],
+    ["content", "Austrian provisions link approval for manufacturing or distributing medicated feed with feed-business registration and require a prescription before supply to keepers."],
+    ["content", "Farm mixing for a holding’s own animals is subject to veterinary oversight, notification, suitable equipment and internal quality checks."],
+    ["closing", "The workshop closes its discussion of Austrian medicated-feed arrangements."]
+  ]
+}

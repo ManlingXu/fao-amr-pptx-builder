@@ -1,0 +1,29 @@
+{
+  "id": "amr-general-introduction-to-the-impact-of-amr-and-country-level-2b99104b",
+  "sha": "2b99104b24f44dfb2af3b52b222036821dbcc1526d0e629d5b4c3243f3cb1c1d",
+  "summary": "An Austrian workshop connects the human burden of AMR with farm antibiotic sales and resistance monitoring. European and national figures show how to distinguish a sales target from observed use and how to interpret trends by country, animal species and antibiotic class.",
+  "pages": [
+    ["cover", "The opening identifies the Austrian workshop held on 27 February 2025."],
+    ["cover", "The session introduces AMR’s health and economic effects, with a focus on antibiotic use and resistance figures for Austria."],
+    ["content", "The workshop cites an estimated annual European healthcare cost of €1.1 billion and distinguishes future mortality projections from current disease burdens."],
+    ["content", "Resistance develops in microbes, reducing the effectiveness of medicines and making infections harder to control."],
+    ["content", "The One Health approach links antimicrobial use in people and animals with food, plants and the wider environment."],
+    ["content", "European surveillance estimates put resistant bacterial infections at about 801,500 in 2020, compared with roughly 685,400 in 2016."],
+    ["content", "An EFSA dashboard example shows how to look up tetracycline resistance in Campylobacter from broiler chickens."],
+    ["content", "Several antibiotic classes serve both human and veterinary medicine, while European classifications distinguish different priorities for their use."],
+    ["content", "A historical chart links the decline in discovery of new antibiotic classes with the need to preserve existing treatments."],
+    ["content", "A joint European analysis highlights infection prevention, vaccination, hygiene and diagnostic testing as ways to reduce unnecessary use."],
+    ["content", "The EU Farm to Fork strategy targets a 50% reduction from 2018 sales of antimicrobials for farmed animals and aquaculture by 2030."],
+    ["content", "Across 25 consistently reporting countries, veterinary antibiotic sales fell 53% between 2011 and 2022, with larger declines for polymyxins."],
+    ["content", "EU collection of species-level use data starts with cattle, pigs and poultry and expands in stages to other animals."],
+    ["section", "A divider introduces the Austrian livestock, medicine sales and resistance figures."],
+    ["visual", "Eurostat figures give context on Austrian livestock populations and aquaculture production, with the detailed values in the original graphics."],
+    ["content", "Austrian antimicrobial sales fell from 50.2 to 36.2 milligrams per population correction unit between 2018 and 2022, a 28% decline."],
+    ["content", "Austria’s European surveillance profile identifies tetracyclines, penicillins and sulfonamides as the three highest-selling antibiotic classes."],
+    ["content", "The 2022 comparison covers priority antibiotic classes in food-producing animals and cautions that class-specific dosing complicates comparisons between countries."],
+    ["visual", "A cross-country chart compares quinolone consumption in people and animals, with national values shown in the original figure."],
+    ["content", "Monitoring of indicator E. coli in pigs compares resistance trends for four antibiotics from 2009 to 2021, with incomplete reporting in some years."],
+    ["content", "Broiler monitoring found more declines than increases in resistance, and five countries reported declines for all four antibiotics examined."],
+    ["closing", "The presenter thanks the audience at the close of the Austrian workshop introduction."]
+  ]
+}

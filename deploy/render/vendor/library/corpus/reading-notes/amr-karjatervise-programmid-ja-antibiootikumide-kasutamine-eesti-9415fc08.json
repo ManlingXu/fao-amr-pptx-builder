@@ -1,0 +1,21 @@
+{
+  "id": "amr-karjatervise-programmid-ja-antibiootikumide-kasutamine-eesti-9415fc08",
+  "sha": "9415fc0893fa1d41b7b3a2909f502488f671bbbbd3134484d4909cc77ad6c75d",
+  "summary": "An Estonian herd-health pilot used farm visits, treatment records and costs per tonne of milk to assess changes in dairy care. Later studies examined how antibiotic use varied among farms, while national programme figures show how widely larger herds took part.",
+  "pages": [
+    ["cover", "An Estonian veterinarian traces the development of dairy herd-health programmes and antibiotic-use monitoring from 2017 onwards."],
+    ["content", "Early sales reports raised concerns about priority antibiotics, while limited farm-level data prompted training and a national AMR working group."],
+    ["visual", "A map compares veterinary cephalosporin sales by country, with national values and comparisons requiring inspection of the original figure."],
+    ["activity", "The 2017 pilot asked whether herd-health plans were feasible and whether they could improve health, farm finances and antibiotic use."],
+    ["content", "Farm visits combined financial analysis with animal-health and environmental observations to set goals and revisit a farm-specific action plan."],
+    ["content", "Antibiotic costs for calves declined on two farms and stayed fairly stable on two, with incomplete records complicating comparison."],
+    ["content", "Herd-health costs declined on three of five farms, averaging €6 less per tonne of milk among the farms that improved."],
+    ["activity", "The AMRITA study asked which cattle conditions accounted for antibiotic use and whether cephalosporin use was associated with resistance."],
+    ["content", "The 2019–2020 survey examined antibiotic use in 53 dairy herds representing 38% of Estonia’s cows."],
+    ["visual", "The figure compares use of restricted Category B antibiotics across farms in 2019–2020, with farm-level values in the original."],
+    ["content", "Resistant E. coli occurred on about 30% of sampled farms in both survey years, including herds without recent cephalosporin use."],
+    ["visual", "A 2024 review compares Estonia with the European median across antibiotic classes, expressed in milligrams per population correction unit."],
+    ["content", "The state-supported programme had reached 85% of farms with more than 100 animals and involved 26 herd-health veterinarians."],
+    ["closing", "The presenter concludes that financial support and improvements in overall herd health can reduce the need for antibiotic treatment."]
+  ]
+}

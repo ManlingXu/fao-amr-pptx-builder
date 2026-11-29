@@ -1,0 +1,29 @@
+{
+  "id": "amr-veterinary-antimicrobial-sales-in-bulgaria-2018-and-2022-country-bdee7c4a",
+  "sha": "bdee7c4adad6b303281136e4adec45b84fd84248db68cf973a146037a343e9c7",
+  "summary": "Veterinary antimicrobial sales in Bulgaria fell from 119.6 to 103.2 mg per population correction unit between 2018 and 2022. Eurostat livestock and aquaculture figures give the farm context, and European surveillance shows how resistance patterns differed between pigs and broilers.",
+  "pages": [
+    ["cover", "The November 2024 workshop in Bulgaria opens with the country and session date."],
+    ["section", "The session introduces the health and economic effects of resistance before examining animal antimicrobial use and surveillance in Bulgaria."],
+    ["content", "The workshop cites an estimate of €1.1 billion in annual European healthcare costs and compares projected global AMR deaths with other causes."],
+    ["content", "The slide links unnecessary antimicrobial use to resistance and explains why medicines can lose effectiveness against an infection."],
+    ["content", "The One Health diagram connects antimicrobial use in people and animals with resistance across food, plants and the environment."],
+    ["content", "ECDC estimates rose from about 685,000 resistant infections in 2016 to 866,000 in 2019, then fell to about 802,000 in 2020."],
+    ["content", "The EFSA monitoring dashboard illustrates how countries track tetracycline resistance in Campylobacter jejuni from broiler chickens."],
+    ["content", "A comparison of drug classes shows which antibiotics human and veterinary medicine share and introduces the European restrictions on animal use."],
+    ["content", "A timeline of antibiotic discovery illustrates the long gaps between new classes and the value of preserving existing medicines."],
+    ["content", "The joint European analysis pairs lower antimicrobial use with vaccination, hygiene, infection prevention and diagnostics to guide prescribing."],
+    ["content", "The EU Farm to Fork strategy set a 2030 target to halve antimicrobial sales for farmed animals and aquaculture from 2018 levels."],
+    ["content", "ESVAC reports a 53% decline in total veterinary antibiotic sales from 2011 to 2022 across the 25 countries reporting throughout."],
+    ["content", "The EU timetable starts species-level use reporting with cattle, pigs and poultry, then adds other food animals and later companion and fur animals."],
+    ["section", "The workshop turns from European surveillance to the national figures for Bulgaria."],
+    ["visual", "Eurostat figures show the livestock mix and aquaculture production in Bulgaria alongside European comparisons."],
+    ["content", "In Bulgaria, veterinary antimicrobial sales fell from 119.6 mg/PCU in 2018 to 103.2 mg/PCU in 2022, adjusted for animal biomass."],
+    ["content", "The ESVAC country extract breaks the Bulgarian total down by antibiotic class, including fluoroquinolones and later-generation cephalosporins."],
+    ["visual", "ESVAC compares 2022 sales of later-generation cephalosporins, quinolones and polymyxins in food animals across countries, expressed in mg/PCU."],
+    ["visual", "The JIACRA chart compares consumption of fluoroquinolones and other quinolones in people and food-producing animals across European countries."],
+    ["content", "European monitoring from 2009 to 2021 found that tetracycline and ampicillin resistance generally declined in indicator E. coli from fattening pigs."],
+    ["content", "Across reporting countries, resistance to all four monitored antibiotics declined in broiler E. coli between 2009 and 2021, with differences by country."],
+    ["closing", "A closing acknowledgment ends the Bulgaria training presentation."]
+  ]
+}

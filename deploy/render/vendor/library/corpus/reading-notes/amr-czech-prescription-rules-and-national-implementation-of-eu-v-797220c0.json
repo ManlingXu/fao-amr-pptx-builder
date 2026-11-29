@@ -1,0 +1,30 @@
+{
+  "id": "amr-czech-prescription-rules-and-national-implementation-of-eu-v-797220c0",
+  "sha": "797220c00eb16d585f5e6acd512cfd129a0eb11e104479ea49e6d1811072c93a",
+  "summary": "This Czech workshop compares EU prescribing and disposal rules with the safeguards in the Czech Pharmaceuticals Act. It shows how veterinarians can recognise products subject to extra restrictions, justify their use and check conditions for food-producing animals.",
+  "pages": [
+    ["cover", "The opening identifies a Czech veterinary and farm training session in November 2024."],
+    ["cover", "Lecture four introduces additional legal provisions and guidance for Czech farmers and veterinarians."],
+    ["content", "Two EU regulations govern veterinary medicines and medicated feed, with more detailed measures adopted under each."],
+    ["content", "The EU reserves certain antimicrobials for human infections and reviews the list as scientific evidence changes."],
+    ["content", "The reserve list includes several groups of antibiotics as well as antivirals and an antiprotozoal."],
+    ["content", "The 2024 regulation restricts certain uses outside marketing authorisations, including some uses in poultry, with application from August 2026."],
+    ["content", "Two EU measures in development at the time concerned essential equine medicines and substances eligible for food-producing aquatic animals."],
+    ["content", "Article 114 provides for a list of substances eligible for use in food-producing aquatic species under specified circumstances."],
+    ["content", "The equine list concerns essential or clinically beneficial substances associated with a six-month withdrawal period."],
+    ["content", "Examples of reportable events include suspected side effects, lack of effect, environmental incidents and unexpected residues after a withdrawal period."],
+    ["content", "Expired products, partially used packs, storage failures and early treatment changes can all create pharmaceutical waste."],
+    ["content", "Prescribers and users share responsibility for reducing waste, keeping it separate from medicines in use and finding designated collection points."],
+    ["section", "A divider introduces additional factors that veterinarians consider when writing prescriptions."],
+    ["references", "The European Commission and EPRUMA offer nonbinding guidance on prudent prescribing and use in food-producing animals."],
+    ["content", "The EU Animal Health Law assigns prevention roles to keepers, veterinarians and authorities and provides a basis for monitoring resistance."],
+    ["section", "The lecture shifts from EU legislation to national provisions in the Czech Republic."],
+    ["content", "The Czech example explains a veterinarian’s responsibility for exceptional prescribing outside authorised terms and for observing withdrawal periods in food-producing animals."],
+    ["content", "The Czech Pharmaceuticals Act uses national powers under EU law to set further conditions for certain antimicrobials."],
+    ["content", "A Czech prescriber justifies antimicrobial choice using the animal’s history, epidemiology, examination and relevant diagnostic findings."],
+    ["content", "Czech regulators may limit product indications or require evidence that the disease agent is susceptible and lower-risk treatments are unsuitable."],
+    ["content", "Examples include selected cephalosporins, fluoroquinolones and aminoglycosides, and a national database helps identify products covered by the restrictions."],
+    ["content", "The Czech implementing act connects medicine authorisations, antimicrobials reserved for people, prescribing safeguards and specific controls on medicated feed."],
+    ["closing", "The final page contains no legible text."]
+  ]
+}

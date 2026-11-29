@@ -1,0 +1,19 @@
+{
+  "id": "amr-antimicrobial-resistance-quintessential-one-health-issue-and-b0a987c4",
+  "sha": "b0a987c4f8c3ac6035e38e6a0c8cc6a172c084d8bdbd66e05c413773be893364",
+  "summary": "A CGIAR presentation asks how livestock systems can reduce resistance while preserving access to animal care, household income and nutritious food. It examines gaps in surveillance, the limits of regulation and training alone, and the resources farmers need to change practice.",
+  "pages": [
+    ["cover", "The CGIAR AMR Hub introduces resistance as a shared burden across human health, animal health and the environment."],
+    ["cover", "An FAO forum side event places the talk in a discussion of livestock, climate, nutrition and livelihoods."],
+    ["content", "A diagram links antimicrobial access to animal welfare, food security and environmental quality while noting limited prospects for new veterinary antibiotics."],
+    ["visual", "An illustration introduces the coexistence of antimicrobial residues and resistant organisms. Its specific setting requires the original image."],
+    ["visual", "A world map illustrates the global scope of resistance. The figure needs inspection to interpret any geographic comparisons."],
+    ["content", "Country self-assessments and an African data example raise questions about decisions made with incomplete surveillance."],
+    ["visual", "A diagram identifies possible links from animal use to human resistance through food, manure, the environment and work."],
+    ["content", "The talk asks how regulation and training can account for incentives, livelihoods, gender, food security and climate pressures."],
+    ["activity", "Participants consider which actors depend on antibiotics as a quick solution and what resources those actors can draw on."],
+    ["content", "The speaker distinguishes changes across the livestock system from changes in individual farmers’ decisions and identifies several actors influencing those decisions."],
+    ["content", "Research questions span gendered access and exposure, climate, governance, medicine quality and incentives for prevention."],
+    ["closing", "The closing slide identifies partner organizations involved in collective efforts to mitigate antimicrobial resistance."]
+  ]
+}

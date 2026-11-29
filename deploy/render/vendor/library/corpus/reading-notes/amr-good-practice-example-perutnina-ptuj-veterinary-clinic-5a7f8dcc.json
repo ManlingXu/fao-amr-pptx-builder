@@ -1,0 +1,16 @@
+{
+  "id": "amr-good-practice-example-perutnina-ptuj-veterinary-clinic-5a7f8dcc",
+  "sha": "5a7f8dccf5b39dac4e2fd6b741b8518824fe6d704dff7d851b8988e512f92792",
+  "summary": "A Slovenian poultry clinic compares antibiotic use over nine years and describes a prevention programme adopted by its breeders. The case pairs annual measurements with a partial-year update and explains the clinic’s interest in water quality and gut health.",
+  "pages": [
+    ["cover", "The Perutnina Ptuj veterinary clinic introduces its poultry-health case from Slovenia."],
+    ["content", "The clinic, founded in 1997, combines treatment, preventive vaccination and its own laboratory with five veterinarians and nine veterinary technicians."],
+    ["content", "Antibiotic use rose from 32.85 mg/kg in 2015 to 67.47 in 2019 before falling to 14.63 in 2023."],
+    ["content", "Through October 2024, use stood at 15.59 mg/kg, alongside concerns about first-week mortality and digestive, locomotor and viral illness."],
+    ["content", "The prevention programme expanded from selected breeders in 2020 to all breeders in 2021 and included water monitoring and probiotics."],
+    ["content", "The clinic explains the role it assigned to water acidity in digestion and maintaining a stable intestinal environment."],
+    ["content", "The clinic describes its rationale for supporting intestinal health with probiotics after hatching and during later periods of stress."],
+    ["activity", "The clinic invites questions about the results and its prevention programme."],
+    ["closing", "The presentation ends with thanks to the audience."]
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "strama-antibiotikaronder-2020-h.pol_",
+  "sha": "8aaa41159831de42df84a70e286a00f2330a58cc75d458d9c9cac97d7c3c2980",
+  "summary": "Swedish hospitals recorded advice from infectious disease specialists on antibiotic ward rounds over four weeks in 2020. Across 833 patients, recommendations were made in just over half of reviews. The report compares indications, treatments and recommendations across specialties and by previous specialist involvement.",
+  "pages": [
+    ["cover", "This report presents data collected during Swedish hospital antibiotic stewardship rounds in 2020."],
+    ["content", "Participating hospitals used a common form for four consecutive weeks to document patients receiving antibiotics and advice from visiting specialists."],
+    ["content", "The ward-round form asked about demographics, the reason for antibiotics, the current treatment and any specialist recommendation."],
+    ["content", "The classification separates community-acquired infection from healthcare-associated categories such as postoperative, device-related and medication-related infection."],
+    ["content", "Eight hospitals contributed 833 patients, with a median age of 78 years and the largest specialty group from geriatrics."],
+    ["content", "Community-acquired infection accounted for 482 recorded cases, or 64.1% in the treatment-reason breakdown."],
+    ["content", "Febrile urinary infection was the most frequently listed indication at 26%, followed by intra-abdominal infection and pneumonia."],
+    ["content", "Piperacillin–tazobactam and cefotaxime were the two most commonly recorded antibiotics, at 29.4% and 20.5% respectively."],
+    ["content", "Reviewers considered current treatment appropriate in 77.4% of assessments, and the slide also asks about prior microbiology sampling."],
+    ["content", "Among 187 treatments judged inappropriate, drug selection accounted for the largest category, followed by questions about the indication."],
+    ["content", "Specialists offered advice in 53.2% of cases, including changes in route, stopping treatment and further diagnostic assessment."],
+    ["content", "Recommendations were recorded in 58.8% of cases with no previous round or consultation and 44.3% after both."],
+    ["content", "The indication lists compare patients previously discussed with an infectious disease consultant and patients without such a discussion."],
+    ["content", "Febrile urinary infection accounted for 63.4% of urology cases compared with 5% of surgical cases."],
+    ["content", "Piperacillin–tazobactam appeared in 55.3% of surgical cases, compared with 18% in general medicine."],
+    ["content", "Culture results were available in 70% of surgical cases and 89.7% in urology, alongside specialty comparisons of appropriateness and recommendations."],
+    ["content", "The authors report more recommendations on medical wards than on surgical or urology wards and fewer after prior specialist review."],
+    ["closing", "The author thanks contributing regions and notes that a further round of data collection was planned for 2022."],
+    ["content", "A final table brings together demographics, prior specialist involvement and commonly used antibiotics for the four largest ward groups."]
+  ]
+}

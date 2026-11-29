@@ -74,7 +74,8 @@ function pageView(s,p,origin,translations={},locale='') {
   const publicLink=sourceUrl(s,origin);
   return {sourceId:s.id,page:p.page,title:p.title,sourceTitle:s.title,publisher:s.publisher,issued:s.issued||'',language:s.language||'',
     url:s.url,sourceUrl:s.url,citationUrl:publicLink+'#slide-'+p.page,
-    titleKind:p.titleKind||'topic-label',coverage:p.evidenceId && p.summary?'checked_summary':'page_metadata',tags:p.tags||[],
+    titleKind:p.titleKind||'topic-label',coverage:p.evidenceId && p.summary?'checked_summary':p.readingNote?'source_summary':'page_metadata',tags:p.tags||[],
+    ...(p.readingNote ? {readingNote:p.readingNote} : {}),
     ...(p.evidenceId&&p.summary?{evidenceId:p.evidenceId,summary:p.summary,titleZh:p.titleZh||'',summaryZh:p.summaryZh||'',
       availableNoteLanguages:['en',...(p.summaryZh?['zh']:[]),...Object.keys(translations).filter(k=>!['en','zh'].includes(k))],
       ...((locale==='zh'?p.summaryZh:(locale==='en'?p.summary:translations[locale]?.summary))?{localizedNote:{language:locale,
@@ -98,7 +99,7 @@ function createLibrary(corpus, prepared=null) {
     const overlays=Object.values(corpus.translations?.[p.evidenceId]||{});
     const weights=new Map();
     for(const [set,weight] of [[commonFields.get(s.id),0.45],[terms(fold((p.tags||[]).join(' '))),1.2],
-        [terms(fold([p.summary,p.summaryZh,...overlays.map(t=>t.summary)].join(' '))),2.1],[terms(fold([p.title,p.titleZh,...overlays.map(t=>t.title)].join(' '))),3]]) {
+        [terms(fold(p.readingNote?.text)),1.6],[terms(fold([p.summary,p.summaryZh,...overlays.map(t=>t.summary)].join(' '))),2.1],[terms(fold([p.title,p.titleZh,...overlays.map(t=>t.title)].join(' '))),3]]) {
       for(const k of set) weights.set(k, Math.max(weights.get(k)||0,weight));
     }
     for(const [k,w] of weights){
@@ -121,10 +122,10 @@ function createLibrary(corpus, prepared=null) {
     const view=(s,p)=>pageView(s,p,origin,corpus.translations?.[p.evidenceId]||{},locale);
     if(name==='assessEvidenceCoverage')return assess(a,corpus,origin,run);
     if(name==='getCoverage')return {...corpus.coverage,verifiedAt:corpus.verifiedAt,
-      interpretation:'Source and page counts describe a dated catalog check. Only checked_summary entries have a published editorial evidence note. Page metadata is for discovery and must be confirmed with the original source.'};
+      interpretation:'Presentation overviews and English slide descriptions help readers find material. Checked summaries have a separate source review. Use the publisher link and original page number when citing a finding.'};
     if(name==='listSources'){
       const q=fold(stringArg(a.q,'q')),lang=fold(stringArg(a.language,'language',40));
-      const list=corpus.sources.filter(s=>(!q||fold([s.id,s.title,s.country,s.publisher,s.topic].join(' ')).includes(q))
+      const list=corpus.sources.filter(s=>(!q||fold([s.id,s.title,s.country,s.publisher,s.topic,s.overview].join(' ')).includes(q))
         &&(!lang||fold(s.language)===lang));
       const pg=pagination(a,list.length,20);return {...pg,results:list.slice(pg.offset,pg.offset+pg.limit).map(s=>sourceView(s,origin))};
     }
@@ -140,9 +141,9 @@ function createLibrary(corpus, prepared=null) {
       const matchingNote=note&&(!evidenceId||p.evidenceId===evidenceId);
       const matched=needle&&matchingNote?text.find(([,t])=>cleanQuote(t.summary).includes(needle)):null;
       const matches=Boolean(matched);
-      return {sourceId:s.id,page:p.page,pageExists:true,checkedSummaryAvailable:note,evidenceId:p.evidenceId||'',
+      return {sourceId:s.id,page:p.page,pageExists:true,checkedSummaryAvailable:note,readingNoteAvailable:Boolean(p.readingNote),evidenceId:p.evidenceId||'',
         matchedLanguage:matched?.[0]||'',evidenceIdMatches:evidenceId?matchingNote:null,quoteProvided:Boolean(needle),quoteMatch:needle?matches:null,
-        status:!note?'metadata_only':!matchingNote?'evidence_id_mismatch':!needle?'checked_note_available':matches?'matched_checked_note':'no_verbatim_match',
+        status:!note?(p.readingNote?'reading_note_available':'metadata_only'):!matchingNote?'evidence_id_mismatch':!needle?'checked_note_available':matches?'matched_checked_note':'no_verbatim_match',
         sourceUrl:s.url,citationUrl:sourceUrl(s,origin)+'#slide-'+p.page,
         interpretation:'A match confirms text in a published editorial note. It does not verify independent factual accuracy or entailment.'};
     }
@@ -178,7 +179,7 @@ function createLibrary(corpus, prepared=null) {
     const pg=pagination(a,ranked.length,5);
     return {query,concepts,scope,...pg,method:'Deterministic multilingual lexical matching, optional caller-supplied concepts, limited AMR terminology aliases.',
       results:ranked.slice(pg.offset,pg.offset+pg.limit).map(({id,score})=>({...view(docs[id].s,docs[id].p),score:Math.round(score*100)/100})),
-      evidenceGuidance:'Use checked_summary rows for published editorial evidence. Open the publisher source to confirm a page_metadata result before using its facts.'};
+      evidenceGuidance:'Use slide descriptions to find relevant original pages. For a factual claim, consult the original page or its separately checked summary.'};
   }
   return {run,postings};
 }

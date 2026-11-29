@@ -1,0 +1,24 @@
+{
+  "id": "amr-assessing-antimicrobial-resistance-and-antibiotic-use-in-agr-3f814048",
+  "sha": "3f8140480bf9f7b16e07b964ba6f815b79e772c9e3da62c76d726c883958f17a",
+  "summary": "Vietnamese examples link growth in pig and poultry production with evidence about medicine supply, feed use and farmers’ decisions. Later pages introduce stewardship projects and show how poultry health plans and surveillance fit a One Health research agenda.",
+  "pages": [
+    ["cover", "Introduces Vietnamese research on antibiotic use and resistance across the agricultural food system."],
+    ["section", "Outlines livestock production, the research on antibiotic use and resistance, and Vietnam’s policy response."],
+    ["content", "Tracks Vietnamese livestock populations from 2010 to 2017, with pig numbers reported in millions of head."],
+    ["content", "Shows changes in pork and poultry output between 2010 and 2017 and reports annual production growth."],
+    ["content", "Places livestock within agricultural GDP and distinguishes production and consumption forecasts from earlier observations."],
+    ["content", "Connects disease problems in the pig sector with veterinary medicine use and challenges for oversight."],
+    ["content", "Describes the Vietnamese veterinary medicine market and distinguishes domestically produced products from imports."],
+    ["content", "Quantifies in-feed antimicrobial use relative to the live weight of chickens and pigs and compares totals for the two sectors."],
+    ["content", "Reports widespread non-prescription antibiotic sales and describes differences between rural and urban dispensing settings."],
+    ["visual", "The original market survey table identifies the regions, products and results for antibiotic residue screening."],
+    ["content", "Survey charts compare when poultry, pig and aquaculture producers used antibiotics and where they obtained them."],
+    ["content", "Compares farmers’ sources of antibiotic-use advice with the information used by medicine and feed sellers and veterinarians."],
+    ["content", "Introduces project aims for understanding medicine use, building surveillance capacity and improving food safety."],
+    ["content", "Describes a controlled poultry intervention in Dong Thap combining farmer training, farm health planning and diagnostic support."],
+    ["content", "Places Vietnam within a wider food and agriculture initiative addressing resistance in Africa and Asia."],
+    ["content", "Prioritises research on use and resistance drivers alongside coordinated One Health monitoring."],
+    ["closing", "The final page has no readable closing text."]
+  ]
+}
