@@ -30,7 +30,7 @@ The host’s live count is the reference for the current session. A publisher-si
 
 ## Build a presentation
 
-1. **Set the brief.** In Deck settings choose the audience, slide count, output language and template. Optionally set a minimum publication year. Start with “Create four slides on antimicrobial stewardship training for veterinary extension officers.” A narrower subject works best when the selected collection has relevant pages.
+1. **Set the brief.** In chat, select **Set up a presentation** to choose the template, slide count, output language and audience. After receiving an outline, select **Edit presentation setup** to revise it. On a local host, open **Session details → Workspace options** for a minimum source year, generation mode, model or .pptx template upload. The uploaded file then appears as **Workspace template** in the chat card. Start with “Create four slides on antimicrobial stewardship training for veterinary extension officers.” A narrower subject works best when the selected collection has relevant pages.
 2. **Inspect the evidence.** Review each outline item’s source, original page, date and excerpt. Fewer results than requested indicate a coverage gap. Relax the date filter or change the topic to find additional support.
 3. **Revise in chat.** Try “Why slide 2?”, “Move slide 2 to slide 1” or “Change length to 3 slides”. Use a model-enabled local session for open-ended rewriting. In the browser edition, supported commands and curated material determine the response.
 4. **Generate and review.** Confirm the outline, download the PPTX, source report and QA report, and open the deck in PowerPoint. Inspect the speaker notes, figures, source context, text fit and permissions for reused material. To compare templates, export another version and keep both files before ending your session.
@@ -45,6 +45,6 @@ The browser edition uses public page summaries and supports editable PPTX plus t
 
 ### Model options on the host
 
-For local model-assisted dialogue, install Ollama, run `ollama pull qwen3:4b` and confirm the model is listed by `ollama list`. Select Ollama in local Deck settings. The integration uses the local address `127.0.0.1:11434`. The host can override the model tag through `PPT_STUDIO_OLLAMA_MODEL`. [Ollama on Windows](https://docs.ollama.com/windows)
+For local model-assisted dialogue, install Ollama, run `ollama pull qwen3:4b` and confirm the model is listed by `ollama list`. Select Ollama under **Session details → Workspace options** in the local app. The integration uses the local address `127.0.0.1:11434`. The host can override the model tag through `PPT_STUDIO_OLLAMA_MODEL`. [Ollama on Windows](https://docs.ollama.com/windows)
 
 For OpenAI, the host must explicitly enable the service and supply a server-side project API key. Developer access is the default for this option. Follow the [PowerShell setup and budget instructions](https://github.com/ManlingXu/fao-amr-pptx-builder/blob/main/docs/studio/DEMO_CN.md). The shared browser edition cannot connect to the host’s private credentials.

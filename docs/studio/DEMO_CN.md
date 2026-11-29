@@ -36,9 +36,9 @@ py -0p
 
 ## 2. 给同事做五分钟演示
 
-1. **从业务需求开始。** 选择离线模式和当前资料库。用英文输入 “Prepare a four-slide briefing on antimicrobial stewardship training for veterinary extension officers.” 也可以在完整库演示 Zambia stewardship outreach 或 poultry policies。用设置面板指定四页、受众和输出语言。
+1. **从业务需求开始。** 在对话内选择 **Set up a presentation**，设置模板、页数、输出语言和受众。默认使用离线模式。用英文输入 “Prepare a four-slide briefing on antimicrobial stewardship training for veterinary extension officers.” 也可以在完整库演示 Zambia stewardship outreach 或 poultry policies。用设置面板指定四页、受众和输出语言。
 2. **让同事挑一页核对。** 展开该页的证据，展示来源名称、原始页码和来源链接。询问该页是否适用于当前受众。年份缺失时保留不确定性，使用年份筛选时同时观察可用证据数量。
-3. **在同一对话里修改。** 将设置改为三页或更换受众，说明希望调整的重点，重新查看草稿。在可用的语言与模式范围内，可比较引用原页和重组文字的效果。
+3. **在同一对话里修改。** 选择 **Edit presentation setup**，将页数改为三页或更换受众，说明希望调整的重点，重新查看草稿。在可用的语言与模式范围内，可比较引用原页和重组文字的效果。
 4. **导出并当场打开。** 确认生成，下载 PowerPoint、来源报告和质量报告。用 PowerPoint 打开文件，选中可编辑文字、切换到备注视图，再核对同一页来源。使用另一种模板生成新版，比较两版的布局和来源。
 5. **切换开发者视图。** 展示 Instructions、Knowledge、Tools 和 Monitor。用当前运行信息说明资料库、模型设置及调用情况。在独立浏览器的访客会话中，验证访客不能访问开发者运行数据或另一会话的文件。
 
@@ -70,7 +70,7 @@ $env:PPT_STUDIO_MAX_CALLS = '3'
 
 ### 想演示真实模型，又希望离线运行
 
-本地 Ollama 模式使用自己电脑运行的模型。安装 Ollama for Windows 后，在 PowerShell 执行 `ollama pull qwen3:4b` 并用 `ollama list` 检查模型是否就绪。在本地服务的演示界面选择 Ollama。首次下载需要网络和磁盘空间，生成速度取决于电脑性能。服务默认从 `127.0.0.1:11434` 访问，模型名称可通过 `PPT_STUDIO_OLLAMA_MODEL` 调整。 [Ollama Windows 使用说明](https://docs.ollama.com/windows) · [Qwen3 模型](https://ollama.com/library/qwen3:4b)
+本地 Ollama 模式使用自己电脑运行的模型。安装 Ollama for Windows 后，在 PowerShell 执行 `ollama pull qwen3:4b` 并用 `ollama list` 检查模型是否就绪。在本地演示界面右上角的 **Session details → Workspace options** 中选择 Ollama。同一位置可设置来源年份、生成模式或上传本次会话使用的 .pptx 模板。首次下载需要网络和磁盘空间，生成速度取决于电脑性能。服务默认从 `127.0.0.1:11434` 访问，模型名称可通过 `PPT_STUDIO_OLLAMA_MODEL` 调整。 [Ollama Windows 使用说明](https://docs.ollama.com/windows) · [Qwen3 模型](https://ollama.com/library/qwen3:4b)
 
 ### 演示时怎样解释结果
 

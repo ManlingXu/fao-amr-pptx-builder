@@ -32,7 +32,7 @@
 <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 4.8 4.7L19.7 6.8"/></symbol>
 </defs></svg>
 <header class="globalbar">
-  <div class="suite"><button class="mobile-menu icon-btn" id="mobile-menu" aria-label="Open navigation"><svg><use href="#i-menu"/></svg></button><span class="teams-logo" aria-hidden="true"><i></i><b>T</b></span><strong>Microsoft Teams</strong><span class="demo-label">Demo</span></div>
+  <div class="suite"><button class="mobile-menu icon-btn" id="mobile-menu" aria-label="Open navigation"><svg><use href="#i-menu"/></svg></button><span class="teams-logo" aria-hidden="true"><i></i><b>T</b></span><strong>Microsoft Teams</strong><span class="demo-label">Web demo</span></div>
   <button class="search-trigger" id="open-search"><svg><use href="#i-search"/></svg><span>Search this workspace</span><kbd>Ctrl K</kbd></button>
   <div class="global-user"><span id="session-label">Teams Mode</span><button id="account" class="user-avatar" aria-label="Session details">U</button></div>
 </header>
@@ -55,7 +55,6 @@
     <header class="agent-bar">
       <span class="ppt-icon small" aria-hidden="true"><i></i><b>P</b></span><strong>PPT Builder</strong><span class="agent-label">Agent</span>
       <nav aria-label="Agent views"><button class="tab active" data-view="chat">Chat</button><button class="tab" data-view="files">Shared files</button></nav>
-      <button class="icon-btn head-settings" title="Deck settings" aria-label="Deck settings" data-open-settings><svg><use href="#i-sliders"/></svg></button>
     </header>
     <div id="chat-pane" class="chat-pane">
       <div class="scroller" id="scroll">
@@ -64,12 +63,14 @@
           <h1>What would you like to present?</h1>
           <p>Build an editable PowerPoint from the AMR slide library. Review the outline, refine it in chat, and trace each slide to its source.</p>
           <div class="prompts" id="prompts"></div>
+          <div class="welcome-replies"><button type="button" id="welcome-setup" class="suggested-reply"><svg aria-hidden="true"><use href="#i-slide"/></svg>Set up a presentation</button></div>
         </section>
         <section class="thread" id="thread" aria-label="Conversation"></section>
+        <div class="setup-outlet" id="setup-outlet" hidden></div>
       </div>
       <div class="composer-wrap"><div class="composer">
         <label class="sr-only" for="message">Message PPT Builder</label><textarea id="message" rows="2" placeholder="Message PPT Builder…"></textarea>
-        <div class="composer-tools"><button class="settings-chip" data-open-settings><svg><use href="#i-sliders"/></svg>Deck settings</button><span id="setting-summary"></span><button class="send-btn" id="send" aria-label="Send message" title="Send message"><svg><use href="#i-send"/></svg></button></div>
+        <div class="composer-tools"><span id="setting-summary"></span><button class="send-btn" id="send" aria-label="Send message" title="Send message"><svg><use href="#i-send"/></svg></button></div>
       </div><div class="composer-foot"><span id="edition-note"></span><span>Enter to send</span></div></div>
     </div>
     <section id="files-pane" class="files-pane" hidden></section>
