@@ -66,22 +66,22 @@ def intro(label,title,subtitle):
 
 def filters(sources):
     options = sorted({s["topic"].strip() for s in sources if isinstance(s.get("topic"),str) and s["topic"].strip()},key=str.casefold)
-    return '<form id="browse-filters" class="filters" hidden><label>Search catalogue<input name="q" type="search" placeholder="Search titles, subjects, countries…" autocomplete="off"></label><label>Topic<select name="topic"><option value="">All topics</option>'+"".join(f'<option value="{h(x)}">{h(x)}</option>' for x in options)+'</select></label><label>Coverage<select name="coverage"><option value="">All records</option><option value="evidence">With checked evidence</option><option value="index">Source index only</option><option value="excluded">Excluded from index</option></select></label><button type="button" data-clear>Clear filters</button></form>'
+    return '<form id="browse-filters" class="filters" hidden><label>Search catalogue<input name="q" type="search" placeholder="Search titles, subjects, countries…" autocomplete="off"></label><label>Topic<select name="topic"><option value="">All topics</option>'+"".join(f'<option value="{h(x)}">{h(x)}</option>' for x in options)+'</select></label><label>Coverage<select name="coverage"><option value="">All records</option><option value="evidence">With checked evidence</option><option value="index">Original pages indexed</option><option value="excluded">Excluded from index</option></select></label><button type="button" data-clear>Clear filters</button></form>'
 
 
 def index_page(sources, by_page, counts, feature_source, feature_page):
     feature=""
     if feature_page:
         feature=f'''<article class="feature"><div class="feature-top"><span class="small-label">Featured evidence</span><span class="page-tab">Original slide {feature_page["page"]}</span></div><h2>{h(feature_page["title"])}</h2><p>{h(feature_page["summary"])}</p><a href="{page_path(feature_source,feature_page)}">Read source record →</a></article>'''
-    stats=stat(counts["catalogSources"],"catalogue sources")+stat(counts["verifiedSlides"],"verified source slides")+stat(counts["checkedEvidencePages"],"checked summaries")
+    stats=stat(counts["verifiedSources"],"verified PPTs")+stat(counts["verifiedSlides"],"original pages in Live GPT")+stat(counts["checkedEvidencePages"],"public sample summaries")
     rows=[]
     for s in sources:
         count=sum(checked(p) for p in by_page[s["id"]])
         coverage="excluded" if s["status"]=="excluded" else "evidence" if count else "index"
-        evidence=(f'<span class="evidence-tag">{count} checked '+("summary" if count==1 else "summaries")+'</span>') if count else ('Excluded from index' if coverage=="excluded" else 'Source index only')
+        evidence=(f'<span class="evidence-tag">{count} checked '+("summary" if count==1 else "summaries")+'</span>') if count else ('Excluded from index' if coverage=="excluded" else 'Original pages indexed')
         summary=" · ".join(x for x in [s.get("publisher"),s.get("country"),lang(s.get("language")),s.get("issued")] if x)
         rows.append(f'''<article class="source-row" data-source-id="{h(s["id"])}" data-topic="{h(s.get("topic","").strip())}" data-coverage="{coverage}"><div class="source-main"><h3><a href="{source_path(s)}">{h(s["title"])}</a></h3><p class="sub">{h(summary)}</p></div><div class="info-cell topic">{h(s.get("topic"))}</div><div class="info-cell">{evidence}</div></article>''')
-    return f'''<div class="hero"><div><span class="eyebrow">Antimicrobial resistance</span><h1>AMR slide library</h1><p class="lead">Explore teaching and research presentations on antimicrobial resistance. Find a topic, check the original slide and take its citation into your next briefing.</p><div class="stats-strip">{stats}</div></div>{feature}</div><section aria-labelledby="catalogue-title" class="directory" id="catalogue"><div class="directory-head"><h2 id="catalogue-title">Source catalogue</h2><p class="count" id="result-count" aria-live="polite">{number(len(sources))} sources</p></div>{filters(sources)}<div class="results">{"".join(rows)}</div><p id="no-results" hidden class="empty">No sources match these filters. Try a broader term or clear the filters.</p></section>'''
+    return f'''<div class="hero"><div><span class="eyebrow">Antimicrobial resistance</span><h1>AMR slide library</h1><p class="lead">Explore teaching and research presentations on antimicrobial resistance. Live GPT searches across the verified PPTs. This public catalogue links to each original and includes a selection of checked summaries.</p><div class="stats-strip">{stats}</div></div>{feature}</div><section aria-labelledby="catalogue-title" class="directory" id="catalogue"><div class="directory-head"><h2 id="catalogue-title">Source catalogue</h2><p class="count" id="result-count" aria-live="polite">{number(len(sources))} sources</p></div>{filters(sources)}<div class="results">{"".join(rows)}</div><p id="no-results" hidden class="empty">No sources match these filters. Try a broader term or clear the filters.</p></section>'''
 
 
 def evidence_record(s,p,in_index=False):
@@ -102,7 +102,7 @@ def source_page(s,pages):
     status=s.get("status")
     checked_intro=(f'{len(good)} summaries checked against their original pages.' if len(good)!=1 else 'One summary checked against its original page.')
     if not good:
-        checked_intro=('This source is excluded from the verified index.' if status=="excluded" else 'This record provides source and page metadata. No page-level summaries have been checked for this source.')
+        checked_intro=('This source is excluded from the verified index.' if status=="excluded" else 'Live GPT can search the original pages. This public record lists the page numbers and links to the publisher’s PPT.')
     notes=s.get("availabilityNote")
     read_url=external(s.get("url")); doc_url=external(s.get("downloadUrl"))
     actions=(f'<a class="primary-link" rel="external" href="{read_url}">Publisher record ↗</a>' if read_url else '')
@@ -123,7 +123,7 @@ def source_page(s,pages):
 
 
 def coverage_page(counts,verified,sources):
-    labels=[("Catalogue records","catalogSources"),("Verified presentations","verifiedSources"),("Verified original slides","verifiedSlides"),("Pages with a published locator","listedPages"),("Checked page summaries","checkedEvidencePages"),("Excluded source records","excludedSources")]
+    labels=[("Catalogue records","catalogSources"),("Verified presentations","verifiedSources"),("Verified original slides","verifiedSlides"),("Pages with a published locator","listedPages"),("Original pages indexed for Live GPT","liveIndexedOriginalPages"),("Pages with substantive evidence at import","substantiveOriginalPages"),("Public sample summaries","checkedEvidencePages"),("Excluded source records","excludedSources")]
     rows="".join(f'<tr><th scope="row">{h(label)}</th><td>{number(counts.get(key))}</td></tr>' for label,key in labels)
     excluded=[s for s in sources if s.get("status")=="excluded"]
     ex='<ul>'+''.join(f'<li><a href="{source_path(s)}">{h(s["title"])}</a></li>' for s in excluded)+'</ul>' if excluded else '<p>No excluded source records.</p>'

@@ -88,6 +88,9 @@ async function buildLibrary(origin, stage) {
   }
   catalog.translations = {...catalog.translations,...registry.translations};
   catalog.coverage.checkedEvidencePages = registry.pages.length;
+  const originalMeta=JSON.parse(await readFile(path.join(studio,'src/originals/pack-meta.json'),'utf8'));
+  catalog.coverage.liveIndexedOriginalPages=originalMeta.pages;
+  catalog.coverage.substantiveOriginalPages=originalMeta.substantivePages;
   catalog.pageLabelCounts = Object.fromEntries([...new Set(catalog.pages.map(p => p.titleKind))].map(kind => [kind,catalog.pages.filter(p => p.titleKind===kind).length]));
   await writeFile(corpus, JSON.stringify(catalog));
   const options = {cwd:library,stdio:'inherit'};

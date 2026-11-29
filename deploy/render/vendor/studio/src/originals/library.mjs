@@ -40,6 +40,10 @@ function evidenceFields(p,source){
   if(checked&&checked.slideXmlSha256===p.hash)fields.reviewed=[checked.summary];
   return fields;
 }
+function IDsFromRows(rows,limit){
+  const counts=new Map();for(const row of rows)counts.set(row.s,(counts.get(row.s)||0)+1);
+  return [...counts].sort((a,b)=>b[1]-a[1]).slice(0,limit).map(([s])=>s);
+}
 function overlap(query,terms){let score=0;for(const t of query)if(terms.has(t))score++;return score;}
 const substantive=p=>Object.entries(p.fields).some(([k,lines])=>!['title','labels'].includes(k)&&lines.some(v=>v.replace(/\s/gu,'').length>=8));
 export function createOriginalLibrary(data) {
@@ -116,6 +120,18 @@ export function createOriginalLibrary(data) {
     }
     return [...selected.values()];
   }
+  function neighbors(seed,plan,limit=22){
+    const scoped=(plan.sourceIds||[]).map(resolveSource).filter(Number.isInteger);
+    const pools=scoped.length?scoped:IDsFromRows(seed,4);
+    const already=new Set(seed.map(p=>p.key));
+    const added=[];
+    const ordered=pools.map(s=>bySource[s].filter(p=>!already.has(p.key)&&substantive(p))
+      .sort((a,b)=>Number(!a.fields.charts&&!a.fields.tables&&!a.fields.notes)-Number(!b.fields.charts&&!b.fields.tables&&!b.fields.notes)||a.p-b.p));
+    for(let i=0;added.length<limit&&ordered.some(rows=>i<rows.length);i++){
+      for(const rows of ordered){if(rows[i])added.push(rows[i]);if(added.length===limit)break;}
+    }
+    return added;
+  }
   function context(rows,query,perPage=1450) {
     const ts=new Set(words(query));
     return rows.map(p=>{
@@ -134,6 +150,6 @@ export function createOriginalLibrary(data) {
     });
   }
   function legacyKey(id){const old=reviewed.pages.find(p=>p.evidenceId===id);if(!old)return null;const i=sources.findIndex(s=>s.id===old.sourceId);return bySource[i]?.[old.page-1]?.key||null;}
-  return {pages:byKey,sources,matchSources,reference,search,context,legacyKey,resolveSource,
+  return {pages:byKey,sources,matchSources,reference,search,neighbors,context,legacyKey,resolveSource,
     at:(index,page)=>bySource[index]?.[page-1],sourceRows:index=>bySource[index]||[]};
 }

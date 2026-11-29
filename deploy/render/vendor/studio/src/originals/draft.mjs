@@ -41,10 +41,16 @@ export async function priorRows(supplied,lib,signer){
 export function validateItem(row,context,lock){
   const proofs=[];
   for(const r of row.refs||[]){
-    const page=context.get(r.id), field=page?.material.find(x=>x.key===r.field);
+    const page=context.get(r.id);
+    if(!page||(lock&&!lock.includes(r.id)))return null;
     const quote=clean(r.quote,240);
-    if(!field||field.field==='search label'||!quote||!/[\p{L}\p{N}]/u.test(quote)||!normalize(field.text).includes(normalize(quote))||(lock&&!lock.includes(r.id)))return null;
-    proofs.push({id:r.id,field:field.field,quote,segment:field.text});
+    const eligible=page.material.filter(f=>f.field!=='search label');
+    let field=eligible.find(f=>f.key===r.field);
+    if(!field&&quote)field=eligible.find(f=>normalize(f.text).includes(normalize(quote)));
+    if(!field)continue;
+    // The verifier gets the original field itself. The author's suggested quotation
+    // cannot introduce a word or a number into the evidence used for checking.
+    proofs.push({id:r.id,field:field.field,segment:field.text});
   }
   if(!proofs.some(p=>p.field!=='slide title') || !clean(row.body,900))return null;
   return {title:clean(row.title,150),summary:clean(row.body,900),notes:clean(row.notes,1000),proofs};
