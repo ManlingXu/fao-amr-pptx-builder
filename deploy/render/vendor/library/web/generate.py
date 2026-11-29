@@ -47,13 +47,13 @@ def lang(code):
 
 def shell(title, description, body, path, origin, studio_origin, active="", script=False, noindex=False):
     if path == "/": path = "/library/"
-    nav = [("Sources", "/library/", "sources"), ("Evidence", "/evidence/", "evidence"), ("Build a deck", "/build/", "build"), ("Coverage", "/coverage/", "coverage"), ("Open PPT Builder", studio_origin + "/", "studio")]
+    nav = [("Evidence", "/evidence/", "evidence"), ("Build a deck", "/build/", "build"), ("Coverage", "/coverage/", "coverage"), ("Open PPT Builder", studio_origin + "/", "studio")]
     links = "".join(f'<a href="{h(url)}"' + (' aria-current="page"' if name==active else '') + f'>{text}</a>' for text,url,name in nav)
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbfaf6"><meta name="description" content="{h(description)}">{'<meta name="robots" content="noindex">' if noindex else ''}<link rel="canonical" href="{h(origin+path)}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(description)}"><meta property="og:type" content="website"><title>{h(title)} · AMR Slide Library</title><link rel="stylesheet" href="/assets/library.css">{'<script src="/assets/library.js" defer></script>' if script else ''}</head><body><a class="skip" href="#main">Skip to content</a><header class="site-head"><div class="limit"><a class="brand" href="/library/"><span aria-hidden="true" class="logo"></span>AMR Slide Library</a><nav aria-label="Main" class="main-nav">{links}</nav></div></header><main class="limit" id="main">{body}</main><footer class="footer"><div class="limit"><p>AMR Slide Library · Public source catalogue</p><nav aria-label="More resources"><a href="/coverage/">Coverage and sources</a><a href="/openapi.json">API specification</a><a href="/sitemap.xml">Sitemap</a></nav></div></footer></body></html>'''
+    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fbfaf6"><meta name="description" content="{h(description)}">{'<meta name="robots" content="noindex">' if noindex else ''}<link rel="canonical" href="{h(origin+path)}"><meta property="og:title" content="{h(title)}"><meta property="og:description" content="{h(description)}"><meta property="og:type" content="website"><title>{h(title)} · AMR Slide Library</title><link rel="stylesheet" href="/assets/library.css">{'<script src="/assets/library.js" defer></script>' if script else ''}</head><body><a class="skip" href="#main">Skip to content</a><header class="site-head"><div class="limit"><a class="brand" href="/"><span aria-hidden="true" class="logo"></span>AMR Slide Library</a><nav aria-label="Main" class="main-nav">{links}</nav></div></header><main class="limit" id="main">{body}</main><footer class="footer"><div class="limit"><p>AMR Slide Library · Public source catalogue</p><nav aria-label="More resources"><a href="/coverage/">Coverage and sources</a><a href="/openapi.json">API specification</a><a href="/sitemap.xml">Sitemap</a></nav></div></footer></body></html>'''
 
 
 def crumb(last):
-    return f'<nav aria-label="Breadcrumb" class="crumb"><a href="/library/">Library</a><span class="crumb-sep" aria-hidden="true">/</span><span>{h(last)}</span></nav>'
+    return f'<nav aria-label="Breadcrumb" class="crumb"><a href="/">PPT Builder</a><span class="crumb-sep" aria-hidden="true">/</span><span>{h(last)}</span></nav>'
 
 
 def stat(value,label):
@@ -179,7 +179,7 @@ def generate(data_path,out,origin,studio_origin):
     for s in sources:
         desc='Source record for '+s['title']+'. Original slide locators and available checked evidence.'
         page(source_path(s),s['title'],desc,source_page(s,by_page[s['id']]),'sources')
-    page('/404.html','Page unavailable','Return to the source catalogue.',intro('Page unavailable','Page not found','Use the source catalogue to find the material you need.')+'<p><a class="primary-link" href="/library/">Browse the library</a></p><br>',noindex=True)
+    page('/404.html','Page unavailable','Return to the source catalogue.',intro('Page unavailable','Page not found','Use the source catalogue to find the material you need.')+'<p><a class="primary-link" href="/">Browse the library</a></p><br>',noindex=True)
     assets=out/'assets';assets.mkdir(exist_ok=True)
     for file in ('library.css','library.js','build.js','template-export.js','question.js'):shutil.copyfile(HERE/file,assets/file)
     for filename in ('jszip.min.js','JSZip-LICENSE.txt'):shutil.copyfile(HERE/'vendor'/filename,assets/filename)

@@ -21,8 +21,6 @@ services:
         sync: false
       - key: OPENAI_MODEL
         value: gpt-6.2-sol
-      - key: LIVE_TOTAL_TURN_LIMIT
-        value: "20"
       - key: LIVE_BUDGET_GRANT
         value: live-demo-v1
       - key: LIVE_STATE_SECRET

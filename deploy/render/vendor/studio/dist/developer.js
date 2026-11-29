@@ -70,7 +70,7 @@ function hostedModelStatus(){
 }
 function runtimeRows(){
   const r=dev.runtime||{};
-  return configList([["Environment",workspaceName()],["Model access",browserEdition?hostedModelStatus():session.modelAvailable?"OpenAI available on request":"Offline"],[browserEdition?"Built-in sample":"Searchable library",r.decks==null?"—":val(r.decks)+" decks"],[browserEdition?"Sample pages":"Source pages",r.slides==null?"—":val(r.slides)]]);
+  return configList([["Environment",workspaceName()],["Model access",browserEdition?hostedModelStatus():session.modelAvailable?"OpenAI available on request":"Offline"],[browserEdition?"Presentations with checked evidence":"Searchable library",r.decks==null?"—":val(r.decks)+" decks"],[browserEdition?"Checked pages":"Source pages",r.slides==null?"—":val(r.slides)]]);
 }
 function feature(id,description,colour=""){
   const [,label,key]=headerInfo(id);
@@ -90,7 +90,7 @@ const descriptions = {
   model:"Inspect the active runtime and the options for model-assisted drafting.",
   instructions:"Read the implementation rules and the full instructions prepared for a Copilot Studio agent.",
   knowledge:"Compare the project catalogue with the sources available to this runtime.",
-  templates:"Choose a preset for the chat demo or test a PowerPoint file in this browser.",
+  templates:"Use the NSA template or upload a PowerPoint design for your presentation.",
   skills:"Inspect the four skills and the prompt definitions prepared for the organizational agent.",
   tools:"Inspect the web app actions and the tool definitions prepared for the organizational connector.",
   workflows:"Follow a request from the brief to an editable presentation and its source report.",
@@ -114,15 +114,15 @@ function handoffTable() {
 }
 
 function templateSection() {
-  const presets = card("Named templates in chat",
-    paragraph("In the web chat, choose “Set up a presentation” and pick Standard · Teal or Field briefing · Warm. Slate is also available with Live GPT.")+
+  const inChat = card("Choose a template in chat",
+    paragraph("Open “Set up a presentation” in chat. Choose the NSA template or upload your own PowerPoint file.")+
     '<a class="panel-link" href="index.html">Open chat demo '+icon("arrow")+'</a>');
   const test = browserEdition ? card("Test your own PowerPoint file",
-    paragraph("Select a local .pptx, then choose “Use this template in chat.” In the chat, open “Set up a presentation” and select the prepared filename. The file stays in your browser. You can also generate a two-page sample to check the layout.")+
+    paragraph("You can upload a .pptx or .potx directly in chat. To check a design here first, select your file and generate a two-page sample. The file stays in this browser.")+
     '<div class="prepared-entry" id="prepared-entry" hidden><strong id="prepared-name"></strong><p id="prepared-options"></p><div class="test-actions"><a class="button" href="index.html">Open chat demo</a><button type="button" class="button" id="clear-prepared">Remove prepared template</button></div></div>'+
-    '<form id="template-test" class="template-test"><label class="file-label" for="template-file">Template file (.pptx)</label>'+
-    '<input id="template-file" type="file" required accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" aria-describedby="template-limits">'+
-    '<p id="template-limits">Use up to 32 MB and exactly three example slides in order: cover, content, closing. Give each an editable title. Remove macros, comments, embedded objects, ActiveX and links between the example slides.</p>'+
+    '<form id="template-test" class="template-test"><label class="file-label" for="template-file">Template file (.pptx or .potx)</label>'+
+    '<input id="template-file" type="file" required accept=".pptx,.potx,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.presentationml.template" aria-describedby="template-limits">'+
+    '<p id="template-limits">Choose a PowerPoint file up to 32 MB. The exported deck uses its slide size, masters and layouts. The evidence supplies the slide content.</p>'+
     '<fieldset><legend>Include in the presentation</legend><label><input type="checkbox" name="cover"> Template cover</label><label><input type="checkbox" name="closing"> Template closing</label></fieldset>'+
     '<div class="test-actions"><button class="button primary" type="submit" value="prepare">Use this template in chat</button><button class="button" type="submit" value="sample">Generate sample</button><a class="button" id="template-download" hidden download="zambia-template-sample.pptx">Download PowerPoint</a></div>'+
     '<p class="test-result" id="template-result" role="status" aria-live="polite"></p></form>') : "";
@@ -130,7 +130,7 @@ function templateSection() {
     paragraph("In the proposed Teams workflow, a user selects an approved named template or saves their own .pptx in an approved library such as SharePoint and supplies its link or file ID. A tenant action checks access, reads the file, generates the presentation and returns an authorized output link.")+
     paragraph("Microsoft lists PowerPoint chat input as experimental. Test the exact channel, permissions and file handling before enabling a Teams attachment workflow.")+
     source("Microsoft file input guidance",FILE_GUIDE));
-  return test+presets+tenant;
+  return inChat+test+tenant;
 }
 
 let templateDownloadUrl;
@@ -199,11 +199,15 @@ function bindTemplateTest() {
         if (form.isConnected) location.assign("index.html");
         return;
       }
-      const response = await fetch("evidence.json",{credentials:"same-origin"});
-      if (!response.ok) throw Error("The public sample pages could not be loaded. Try again.");
-      const evidence = await response.json();
-      const rows = config.templateTest.evidenceIds.map(id=>evidence.find(row=>row.id===id));
-      if (rows.some(row=>!row)) throw Error("The public sample is missing a cited page.");
+      const response = await fetch("evidence/notes.json",{credentials:"same-origin"});
+      if (!response.ok) throw Error("The checked pages could not be loaded. Try again.");
+      const registry = await response.json();
+      const rows = config.templateTest.evidenceIds.map(id => {
+        const page = registry.pages.find(item => item.evidenceId === id);
+        const source = page && registry.sources.find(item => item.id === page.sourceId && item.status === "verified");
+        if (!source) throw Error("The template sample is missing a checked source page.");
+        return {...page,sourceUrl:source.downloadUrl,publisherUrl:source.url,sourceTitle:source.title,archiveMember:source.archiveMember};
+      });
       const blob = await window.StudioTemplates.build(file,rows,{
         title:config.templateTest.title, language:"en", cover, closing
       });
@@ -233,8 +237,8 @@ function dataSection(id){
     case "instructions": return card("Local drafting rules",'<div class="reader">'+paragraph("Select source pages from the active corpus. Keep the source deck, original page and evidence with each selection. Retain the current brief while the author refines the draft. Confirm the selection before writing deliverables.")+
       fold("Model instruction · slide drafting",code(config.modelInstructions.ADAPT_INSTRUCTIONS))+fold("Model instruction · dialogue and revisions",code(config.modelInstructions.DIALOGUE_INSTRUCTIONS))+'</div>'+source("Local implementation","presentation_search/studio_service.py"))+
       card("Copilot Studio agent instructions",paragraph("For Teams, connect an approved repository action to resolve a template link or file ID under the requester’s access. The optional attachment topic in the blueprint applies only where the maker has verified PowerPoint file input.")+'<details class="accordion"><summary>Read the full instructions</summary><div class="reader">'+config.instructions.split(/\n+/).filter(Boolean).map(paragraph).join("")+'</div></details>'+source("Open instruction file",BLUEPRINT+"agent-instructions-en.txt"),"Full text from the repository, prepared for the organizational agent.");
-    case "knowledge": return twoCards(card("Available in this runtime",configList([["Source decks",r.decks],["Source pages",r.slides],["Corpus",r.corpus||"See the active host configuration"]]),hosted?"The browser searches its bundled source collection.":"Counts reflect the corpus loaded on this host."),card("Full project catalogue",configList([["Catalogued decks",config.catalog.decks],["Listed source pages",config.catalog.pages]])+source("Browse the source catalogue","examples/public_corpus/amr/catalog.csv"),"Publisher files are acquired and verified separately on the local host."))+
-      card("Evidence used during review",configList([["Provenance","Original source deck, page number and source URL where supplied"],["Date evidence","Known publication dates and source versions, with unknown dates retained as unknown"],["Selection","Topic terms, evidence overlap and source diversity"]])+source("Index and selection logic","presentation_search/brief_index.py"));
+    case "knowledge": return twoCards(card("Available in this runtime",configList([["Source decks",r.decks],["Source pages",r.slides],["Corpus",r.corpus||"See the active host configuration"]]),hosted?"The browser uses the checked pages available in this release.":"Counts reflect the corpus loaded on this host."),card("Source collection",configList([["Catalogue records",config.catalog.decks],["Original presentations verified",config.catalog.verifiedDecks],["Pages in verified presentations",config.catalog.pages]]),"Only pages with checked evidence can supply a factual answer or a slide."))+
+      card("Evidence used during review",configList([["Citations","Open the publisher’s original presentation and check the cited slide number."],["Drafting","The model interprets the request and helps select checked records. The app inserts the evidence stored for each selected page."],["Missing evidence","If the collection cannot support a request, the agent reports the gap."]])+source("Index and selection logic","presentation_search/brief_index.py"));
     case "skills": return card("Agent skills",config.migrationSkills.map(s=>fold(s.name,paragraph(s.description)+s.body.split(/\n\n+/).map(paragraph).join("")+source("Open skill file",BLUEPRINT+s.file))).join(""),"Four project skill definitions for the maker handoff.")+
       note("The prompt blueprints below define the inputs and instructions for a manually configured Copilot Studio workflow.")+
       card("Prompt definitions",config.skills.map((s,i)=>fold(["Presentation brief","Query expansion","Candidate reranking","Layout decision"][i],paragraph(s.purpose)+'<h3>Inputs</h3>'+code(s.inputs.join(", "))+'<h3>Instructions</h3>'+numbered(s.instructions)+source("Open prompt blueprint",BLUEPRINT+s.file))).join(""));
@@ -253,7 +257,7 @@ function dataSection(id){
       const mt=(k,v)=>'<div class="panel metric"><span>'+e(k)+'</span><b>'+e(val(v))+'</b></div>';
       const rows=ev.slice(0,30).map(x=>'<tr><td>'+e(x.time||"—")+'</td><td>'+e(x.action||"—")+'</td><td>'+e(x.outcome||"—")+'</td></tr>').join("");
       return (hosted?card("Live service",configList([["Connection",hostedModelStatus()]])):"")+'<div class="metrics">'+mt(hosted?"Browser sessions":"Host sessions",r.sessions)+mt(hosted?"Built-in model calls":"Model calls",u.model_calls)+mt(hosted?"Built-in tokens reserved":"Tokens reserved",u.tokens_reserved)+'</div>'+
-        card("Runtime limits",configList([["Requests per minute",l.requests_per_minute],["Model call ceiling",l.model_calls],["Reserved token ceiling",l.token_budget],["Runtime age",Number.isFinite(r.uptime_seconds)?Math.floor(r.uptime_seconds/60)+" min":"—"]]))+
+        (hosted?card("Live conversations",paragraph("There is no fixed total turn limit. Live use is billed to the host’s model account.")):card("Runtime limits",configList([["Requests per minute",l.requests_per_minute],["Model call ceiling",l.model_calls],["Reserved token ceiling",l.token_budget]])))+
         '<section class="panel"><div class="panel-actions"><h2>Recent activity</h2><button type="button" id="refresh" class="button">'+icon("refresh")+' Refresh</button></div><div id="refresh-status" class="statusmsg" role="status"></div>'+
         (ev.length?'<table class="event-table"><thead><tr><th>Time</th><th>Action</th><th>Outcome</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p class="subtitle">No events are available for this runtime yet.</p>')+'</section>';
     }

@@ -16,13 +16,18 @@
       "id": "template",
       "label": "Template",
       "style": "compact",
-      "value": "teal",
+      "value": "nsa",
       "isRequired": true,
       "errorMessage": "Choose a template.",
       "choices": [
-        { "title": "Standard · Teal", "value": "teal" },
-        { "title": "Field briefing · Warm", "value": "field" },
-        { "title": "Slate", "value": "slate" }
+        {
+          "title": "NSA template",
+          "value": "nsa"
+        },
+        {
+          "title": "Upload my own PowerPoint",
+          "value": "custom"
+        }
       ]
     },
     {
@@ -57,7 +62,9 @@
     {
       "type": "Action.Submit",
       "title": "Save setup",
-      "data": { "action": "applyDeckSettings" }
+      "data": {
+        "action": "applyDeckSettings"
+      }
     }
   ]
 }

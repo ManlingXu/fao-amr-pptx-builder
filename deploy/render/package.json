@@ -3,7 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22 <25"},
-  "scripts": {"start": "node build.mjs && node server.mjs"},
-  "dependencies": {"esbuild": "0.25.12", "pg": "8.23.1"}
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "postinstall": "node scripts/prepare-template.mjs",
+    "start": "node build.mjs && node server.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "pg": "8.23.1"
+  }
 }

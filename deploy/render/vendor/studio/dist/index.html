@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script src="/public-origins.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ebeaf5">
-  <script src="public-origins.js"></script>
   <title>PPT Builder · Teams Mode</title>
   <link rel="stylesheet" href="teams.css">
+  <link rel="stylesheet" href="originals.css">
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -41,7 +42,6 @@
   <nav class="rail" aria-label="Workspace apps">
     <button class="rail-item on" data-view="chat"><svg><use href="#i-chat"/></svg><span>Chat</span></button>
     <button class="rail-item" data-view="files"><svg><use href="#i-files"/></svg><span>Files</span></button>
-    <a class="rail-item" href="/library/" aria-label="Evidence library"><svg><use href="#i-files"/></svg><span>Library</span></a>
     <a class="rail-item" href="studio.html"><svg><use href="#i-studio"/></svg><span>Studio</span></a>
     <button class="rail-item rail-bottom" id="help"><svg><use href="#i-help"/></svg><span>Help</span></button>
   </nav>
@@ -81,6 +81,6 @@
 </div>
 <dialog id="modal"><div class="dialog-top"><div><small id="dialog-kicker"></small><h2 id="dialog-title"></h2></div><button id="close-dialog" class="icon-btn" aria-label="Close"><svg><use href="#i-x"/></svg></button></div><div id="dialog-body"></div></dialog>
 <div class="toast" id="toast" role="status"></div>
-<script src="edition.js"></script><script src="browser-engine.js"></script><script src="live-template.js"></script><script src="prepared-template.js"></script><script src="live-chat.js"></script><script src="teams.js"></script>
+<script src="edition.js"></script><script src="browser-engine.js"></script><script src="live-template.js"></script><script src="prepared-template.js"></script><script src="live-chat.js"></script><script src="originals.js"></script><script src="teams.js"></script>
 </body>
 </html>

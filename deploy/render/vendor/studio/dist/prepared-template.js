@@ -94,8 +94,8 @@
   window.preparedTemplate = Object.freeze({
     save(file, {cover = false, closing = false} = {}) {
       return run(async () => {
-        if (!(file instanceof Blob) || typeof file.name !== 'string' || !/\.pptx$/i.test(file.name) ||
-            file.size < 1 || file.size > 32 * 1024 * 1024) throw Error('Choose a .pptx template up to 32 MB.');
+        if (!(file instanceof Blob) || typeof file.name !== 'string' || !/\.p(?:ptx|otx)$/i.test(file.name) ||
+            file.size < 1 || file.size > 32 * 1024 * 1024) throw Error('Choose a .pptx or .potx template up to 32 MB.');
         if (typeof cover !== 'boolean' || typeof closing !== 'boolean') throw Error('Choose valid cover and closing options.');
         const row = {tab: await tab(), id: crypto.randomUUID(), name: file.name, type: file.type,
           modified: file.lastModified ?? Date.now(), expires: Date.now() + DAY, cover, closing,

@@ -2,16 +2,12 @@
 (() => {
   'use strict';
   if (!window.BROWSER_EDITION) return;
-  const libraryOrigin=window.PPT_PUBLIC_ORIGINS?.libraryOrigin;
-  const key='ppt-builder.hosted-chat.v1';
+  const libraryOrigin=window.PPT_PUBLIC_ORIGINS?.libraryOrigin||location.origin;
+  const key='ppt-builder.hosted-chat.v5';
   const preference='ppt-builder.hosted-mode';
   const initial=()=>({topic:'',slides:[],messages:[],versions:[],reply:'',settings:{model:'live'},warnings:[],citations:[]});
-  let state=initial(), active=false, status={available:false,reason:'checking'}, customFile=null, pending=null, loadingEngine;
-  const cachedFiles=new Map(), resourceUrls=new Set(), offlineOverrides=new Map();
-  const offlineMetaKey='ppt-builder.private-output-metadata.v1';
-  let offlineMeta={};
-  try{offlineMeta=JSON.parse(sessionStorage.getItem(offlineMetaKey)||'{}')||{};}catch{}
-  function saveOfflineMeta(){try{sessionStorage.setItem(offlineMetaKey,JSON.stringify(offlineMeta));}catch{}}
+  let state=initial(), active=false, status={available:false,reason:'checking'}, customFile=null, pending=null;
+  const cachedFiles=new Map(), resourceUrls=new Set();
   try {const saved=JSON.parse(sessionStorage.getItem(key));if(saved?.messages&&saved?.slides&&saved?.versions)state=saved;}catch{}
   function persist(){try{sessionStorage.setItem(key,JSON.stringify(state));}catch{}}
   function preferred(){try{return sessionStorage.getItem(preference)||'';}catch{return '';}}
@@ -51,35 +47,7 @@
   }
   function reset(){
     for(const link of resourceUrls)URL.revokeObjectURL(link);
-    resourceUrls.clear();cachedFiles.clear();offlineOverrides.clear();offlineMeta={};saveOfflineMeta();pending=null;customFile=null;state=initial();persist();
-  }
-  function clientEngine(){
-    if(window.PptxGenJS)return Promise.resolve(window.PptxGenJS);
-    if(!loadingEngine)loadingEngine=new Promise((resolve,reject)=>{
-      const script=document.createElement('script');script.src='vendor/pptxgen.bundle.js';
-      script.onload=()=>resolve(window.PptxGenJS);
-      script.onerror=()=>{loadingEngine=null;reject(Error('PowerPoint export did not load. Retry Generate PowerPoint.'));};
-      document.head.append(script);
-    });
-    return loadingEngine;
-  }
-  async function makeStandard(v){
-    const Engine=await clientEngine();const ppt=new Engine();ppt.layout='LAYOUT_WIDE';ppt.author='PPT Builder';ppt.title=v.topic;
-    const cfg={teal:['145C57','EFF7F4','193B38'],slate:['404C71','F3F5FA','273046'],sand:['855438','FBF4EA','49362E']}[v.theme]||['145C57','EFF7F4','193B38'];
-    const align=/^(ar|fa|ur|he)(-|$)/i.test(v.language)?'right':'left';
-    const text=(s,value,x,y,w,height,size,more={})=>s.addText(String(value||''),{x,y,w,h:height,fontSize:size,margin:0,fit:'shrink',valign:'mid',fontFace:'Aptos',color:cfg[2],align,lang:v.language,...more});
-    for(const [i,row] of v.slides.entries()){
-      const slide=ppt.addSlide();slide.background={color:cfg[1]};
-      slide.addShape(ppt.ShapeType.rect,{x:0,y:0,w:13.333,h:0.12,line:{transparency:100},fill:{color:cfg[0]}});
-      text(slide,row.title,.72,.65,11.9,1.4,33,{bold:true});
-      text(slide,row.summary,.75,2.16,11.82,2.66,22,{valign:'top'});
-      text(slide,row.sourceTitle,.75,5.32,10.9,.65,15,{bold:true});
-      text(slide,'Original slide '+row.page+'   ·   '+row.evidenceId,.75,6.08,7.6,.46,13,{color:cfg[0]});
-      if(url(row.citationUrl))text(slide,'Source record',8.2,6.08,2.5,.46,13,{hyperlink:{url:row.citationUrl},color:cfg[0]});
-      text(slide,String(i+1)+' / '+v.slides.length,11.0,6.08,1.35,.46,13,{align:'right'});
-      slide.addNotes([row.notes||row.summary,row.sourceTitle+' · original slide '+row.page,url(row.sourceUrl),url(row.citationUrl)].filter(Boolean).join('\n\n'));
-    }
-    return ppt.write({outputType:'blob'});
+    resourceUrls.clear();cachedFiles.clear();pending=null;customFile=null;state=initial();persist();
   }
   function normalized(s){
     const id=String(s.evidenceId||'').trim(),source=String(s.sourceId||''),page=Number(s.page),summary=String(s.summary||'').trim();
@@ -87,9 +55,14 @@
     return {...s,evidenceId:id,sourceId:source,page,title:String(s.title),summary,sourceTitle:String(s.sourceTitle||source),sourceUrl:url(s.sourceUrl),citationUrl:url(s.citationUrl)};
   }
   async function templateOutput(slides,opts){
-    if(!customFile)throw Error('Choose your PowerPoint template in Deck settings before exporting.');
-    if(!window.StudioTemplates?.build)throw Error('The template editor is unavailable. Refresh and select your file again.');
-    return window.StudioTemplates.build(customFile,slides,{title:opts.topic,language:opts.language,cover:!!opts.templateCover,closing:!!opts.templateClosing});
+    const own=opts.template==='custom';
+    let file;
+    if(own){
+      const item=await window.preparedTemplate.load();
+      if(!item||item.id!==opts.preparedId)return null;
+      file=item.file;
+    }else file=await window.StudioTemplates.nsa();
+    return window.StudioTemplates.build(file,slides,{title:opts.topic,language:opts.language,cover:own&&!!opts.templateCover,closing:own&&!!opts.templateClosing});
   }
   async function setTemplate(file){
     if(!window.StudioTemplates?.validate)throw Error('The private template editor did not load. Refresh and retry.');
@@ -99,14 +72,13 @@
     if(cachedFiles.has(v.id))return cachedFiles.get(v.id);
     const files={};
     try{
-      if(v.template==='custom'){
-        if(!recover) files.pptx=fileLink(await templateOutput(v.slides,v));
-      } else if(v.url) files.pptx=v.url;
-      else files.pptx=fileLink(await makeStandard(v));
+      const blob=await templateOutput(v.slides,v);
+      if(blob)files.pptx=fileLink(blob);
+      else if(!recover)throw Error('Choose your PowerPoint file again in the setup card.');
       files.sources=reportLink({version:v.id,topic:v.topic,language:v.language,slides:v.slides.map((s,i)=>({slide:i+1+(v.template==='custom'&&v.templateCover?1:0),evidenceId:s.evidenceId,title:s.title,summary:s.summary,source:s.sourceTitle,originalPage:s.page,sourceUrl:s.sourceUrl,citationUrl:s.citationUrl}))});
       const checks=[{name:'Slides returned',count:v.slides.length},{name:'Every output slide has an evidence identifier and original page',pass:v.slides.every(s=>s.evidenceId&&s.page>0)},{name:'Publisher and citation links present',pass:v.slides.every(s=>url(s.sourceUrl)&&url(s.citationUrl))}];
       files.qa=reportLink({version:v.id,scope:'Structural source and slide checks',checks,warnings:v.warnings});
-      cachedFiles.set(v.id,files);return files;
+      if(files.pptx)cachedFiles.set(v.id,files);return files;
     }catch(e){Object.values(files).forEach(release);throw e;}
   }
   async function history(){
@@ -119,10 +91,10 @@
   async function turn(body={},generate=false){
     const settings={...body.settings};
     const historyTurns=state.messages.filter(t=>t.role==='user'||t.role==='assistant').slice(-8).map(t=>({role:t.role,content:String(t.content).slice(0,700)}));
-    const theme=settings.template==='field'?'sand':settings.template==='slate'?'slate':settings.template==='teal'?'teal':state.settings.theme||'teal';
+    const theme='teal';
     const payload={action:generate?'export':'chat',message:generate?'':(body.message||'Apply the selected settings to the current brief.'),history:historyTurns,
       slides:state.slides.map(({evidenceId,sourceId,page,title,summary,notes,proof,adapted})=>({evidenceId,sourceId,page,title,summary,notes,proof,adapted})),previousLanguage:state.settings.language||settings.language||'en',topic:String(state.topic||'').slice(0,300),language:settings.language||'en',theme,
-      settings:{count:settings.count,language:settings.language||'en',audience:settings.audience||'',template:settings.template||'original',mode:settings.mode,min_year:settings.min_year}};
+      settings:{count:settings.count,language:settings.language||'en',audience:settings.audience||'',template:'custom',mode:settings.mode,min_year:settings.min_year}};
     const signature=JSON.stringify(payload);
     if(!pending||pending.signature!==signature)pending={id:uniqueId(),signature};
     const timed=new AbortController(),timer=setTimeout(()=>timed.abort(),110000);
@@ -143,43 +115,21 @@
       const download=data.download;
       const external=download.kind==='public'?publicDeck(download.url):'';
       if(!external&&download.kind!=='client')throw Error('The server did not provide a verified PowerPoint download.');
-      v={id:'v'+((state.sequence||0)+1),topic,language,template:settings.template||'original',templateCover:!!settings.templateCover,templateClosing:!!settings.templateClosing,theme:data.theme||theme,slides,warnings,url:external,
+      v={id:'v'+((state.sequence||0)+1),topic,language,template:settings.template==='custom'?'custom':'nsa',preparedId:settings.preparedId||'',templateCover:!!settings.templateCover,templateClosing:!!settings.templateClosing,theme:data.theme||theme,slides,warnings,url:external,
         filename:(typeof download.fileName==='string'?download.fileName:'AMR-Briefing.pptx').split(/[\\/]/).pop()};
       await versionFiles(v);
     }
     state.topic=topic;state.settings={...settings,language,model:'live',theme:data.theme||theme};state.slides=slides;state.warnings=warnings;state.reply=data.reply;
     state.citations=Array.isArray(data.citations)?data.citations:[];
+    state.sourceSuggestions=Array.isArray(data.sourceSuggestions)?data.sourceSuggestions.filter(s=>s.coverage==='original_page_locator'&&url(s.downloadUrl)).slice(0,3):[];
     const userText=generate?'Generate PowerPoint':body.message||'Update deck settings';
-    state.messages.push({role:'user',content:userText},{role:'assistant',content:data.reply,citations:state.citations});state.messages=state.messages.slice(-60);
+    state.messages.push({role:'user',content:userText},{role:'assistant',content:data.reply,citations:state.citations,sourceSuggestions:state.sourceSuggestions});state.messages=state.messages.slice(-60);
     if(v){state.sequence=(state.sequence||0)+1;state.versions.push(v);if(state.versions.length>12)clearFiles(state.versions.shift());}
     pending=null;persist();return history();
   }
-  async function decorateOffline(snapshot){
-    if(!snapshot?.versions?.length)return snapshot;
-    const versions=snapshot.versions.map(v=>{
-      const meta=offlineMeta[v.id];if(!meta)return v;
-      return {...v,template:'custom',slide_count:v.slide_count+meta.extra,files:{...v.files,pptx:offlineOverrides.get(v.id)?.link}};
-    });
-    const lost=versions.some(v=>v.template==='custom'&&!v.files.pptx);
-    return {...snapshot,versions,warnings:[...(snapshot.warnings||[]),...(lost?['Choose your private template and generate again to restore a custom PowerPoint after refreshing.']:[])]};
-  }
   async function offline(method,path,body={}){
     if(path==='/api/reset'||path==='/api/logout')reset();
-    const custom=body.settings?.template==='custom'||body.template==='custom';
-    // A private template never enters the public retrieval engine or an HTTP request.
-    const request=custom?{...body,...(body.template?{template:'original'}:{}),settings:{...body.settings,template:'original'}}:body;
-    if(custom&&(path==='/api/export'||path==='/api/chat')&&!customFile)throw Error('Choose your PowerPoint template in Deck settings.');
-    const before=custom?await window.browserAPI('GET','/api/history'):{};
-    const snapshot=await window.browserAPI(method,path,request);
-    if(custom&&snapshot.versions?.length&&(path==='/api/export'||snapshot.versions.length>(before.versions?.length||0))){
-      const out=snapshot.versions.at(-1),rows=snapshot.slides.map(s=>({...s,summary:s.evidence,sourceTitle:s.source,sourceUrl:s.url,citationUrl:s.url,evidenceId:s.id}));
-      const cover=!!body.settings?.templateCover,closing=!!body.settings?.templateClosing;
-      const blob=await templateOutput(rows,{topic:snapshot.topic,language:snapshot.settings.language,templateCover:cover,templateClosing:closing});
-      offlineOverrides.set(out.id,{link:fileLink(blob)});
-      offlineMeta[out.id]={extra:Number(cover)+Number(closing)};saveOfflineMeta();
-    }
-    if(custom&&snapshot.settings)snapshot.settings={...snapshot.settings,template:'custom',templateCover:!!body.settings?.templateCover,templateClosing:!!body.settings?.templateClosing};
-    return decorateOffline(snapshot);
+    return window.browserAPI(method,path,body);
   }
-  window.liveStudio={probe,choose,get active(){return active;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,offline,publicDeck};
+  window.liveStudio={libraryOrigin,probe,choose,get active(){return active;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,offline,publicDeck};
 })();

@@ -10,22 +10,25 @@ const allowedHeaders = ['accept','accept-language','content-type','content-lengt
 
 function settings(config) {
   const env = { OPENAI_MODEL: config.OPENAI_MODEL || 'gpt-6.2-sol' };
-  for (const key of ['OPENAI_API_KEY','LIVE_TOTAL_TURN_LIMIT','LIVE_VISITOR_TURN_LIMIT','LIVE_NETWORK_TURN_LIMIT','LIVE_COOLDOWN_SECONDS','LIVE_BUDGET_GRANT','LIVE_STATE_SECRET']) {
+  for (const key of ['OPENAI_API_KEY','LIVE_COOLDOWN_SECONDS','LIVE_BUDGET_GRANT','LIVE_STATE_SECRET']) {
     if (config[key]) env[key] = config[key];
   }
   if (env.LIVE_STATE_SECRET) env.PPT_STUDIO_STATE_SECRET = env.LIVE_STATE_SECRET;
   return env;
 }
 
-export function createBindings(config, database, migration) {
+export function createBindings(config, database, migrations) {
   const base = settings(config);
   let pending, ready = false, retryAt = 0;
   return async () => {
     if (!database) return base;
     if (!ready && Date.now() >= retryAt) {
-      pending ??= database.migrate(migration).then(() => { ready = true; }).catch(() => {
+      pending ??= (async () => {
+        for (const migration of Array.isArray(migrations) ? migrations : [migrations]) await database.migrate(migration);
+        ready = true;
+      })().catch(() => {
         retryAt = Date.now() + 30_000;
-        console.warn('The quota database is unavailable. Live GPT is paused.');
+        console.warn('The request database is unavailable. Live GPT is paused.');
       }).finally(() => { pending = undefined; });
       await pending;
     }
@@ -42,7 +45,8 @@ export function createWebServer({origin,studio,library,bindings}) {
       if (input.headers.host?.toLowerCase() !== canonical.host.toLowerCase()) return fail(421,'Unknown host');
       if (!/^\/(?!\/)/.test(input.url) || input.url.includes('\\')) return fail(400,'Invalid request path');
       let u = new URL(input.url, canonical.origin);
-      const libraryRequest = libraryPath.test(u.pathname);
+      const studioEvidenceAsset = ['/evidence/notes.json','/evidence/knowledge.mjs'].includes(u.pathname);
+      const libraryRequest = !studioEvidenceAsset && libraryPath.test(u.pathname);
       if (u.pathname === '/library' && ['GET','HEAD'].includes(input.method)) { output.writeHead(308,{location:'/library/'+u.search}); output.end(); return; }
       if (u.pathname === '/library/') u.pathname = '/';
       const headers = new Headers();
@@ -85,9 +89,10 @@ async function main(){
   };
   let database;
   try { if (process.env.DATABASE_URL) database = createDatabase({connectionString:process.env.DATABASE_URL}); }
-  catch { console.warn('The quota database is not configured. Live GPT is paused.'); }
-  const migration = await readFile(new URL('./vendor/studio/drizzle/0000_live_quota.sql',import.meta.url),'utf8');
-  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migration)});
+  catch { console.warn('The request database is not configured. Live GPT is paused.'); }
+  const migrations = await Promise.all(['0000_live_quota.sql','0001_recent_turns.sql'].map(name =>
+    readFile(new URL('./vendor/studio/drizzle/'+name,import.meta.url),'utf8')));
+  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migrations)});
   server.listen(port,'0.0.0.0',()=>console.log(`Studio listening on port ${port}`));
   const stop = () => server.close(async ()=> { await database?.close(); });
   process.once('SIGTERM',stop);process.once('SIGINT',stop);

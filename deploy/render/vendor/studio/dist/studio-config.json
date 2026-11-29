@@ -7,17 +7,17 @@
     },
     {
       "task": "Choose evidence",
-      "demo": "The built-in sample uses bundled public pages. Live GPT can request checked public evidence when the service is available.",
+      "demo": "Both modes select checked pages from original presentations. The outline and speaker notes identify the source and original slide.",
       "tenant": "Connect the approved library and verify the requesting user can read each source."
     },
     {
-      "task": "Choose a named template",
-      "demo": "Choose Standard or Field briefing. Live GPT also offers Slate.",
+      "task": "Choose the NSA template",
+      "demo": "The NSA template supplies the default slide size, master artwork and layouts.",
       "tenant": "Map the approved names to versioned templates in the organization’s file repository."
     },
     {
-      "task": "Use your own .pptx",
-      "demo": "Prepare a local .pptx in Developer Mode, then select its name for your brief in the same chat tab. An optional sample tests the layout.",
+      "task": "Upload your own template",
+      "demo": "Choose Upload in chat and select your .pptx or .potx. The browser applies its design when exporting the deck.",
       "tenant": "Save the file in the approved repository and supply its link or file ID. A tenant action must resolve it, verify the requester’s access and pass the file to the deck builder."
     },
     {
@@ -28,8 +28,8 @@
   ],
   "templateTest": {
     "evidenceIds": [
-      "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02-3",
-      "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02-8"
+      "E006",
+      "E008"
     ],
     "title": "Antimicrobial stewardship in Zambia"
   },
@@ -429,6 +429,7 @@
   },
   "catalog": {
     "decks": 184,
-    "pages": 4708
+    "pages": 4697,
+    "verifiedDecks": 183
   }
 }

@@ -10,11 +10,9 @@ const encoder = new TextEncoder();
 const reasons = {
   ready: 'Live GPT is available.',
   missing_key: 'Live GPT is awaiting the host’s OpenAI API key. The browser demo is available.',
-  missing_database: 'Live GPT is awaiting its quota database. The browser demo is available.',
-  quota_storage_unavailable: 'The host’s live allowance could not be verified. Try again later.',
-  configuration_error: 'The host’s live allowance is not configured. The browser demo is available.',
-  quota_exhausted: 'The shared live demo allowance has been used. Continue in the browser demo.',
-  visitor_limit: 'The live allowance for this visitor or network has been used. Continue in the browser demo.',
+  missing_database: 'Live GPT is awaiting its request database. The browser demo is available.',
+  quota_storage_unavailable: 'The request database is unavailable. Try again later.',
+  configuration_error: 'The host’s live service settings are invalid. The browser demo is available.',
   cooldown: 'Please allow a few seconds between live turns.',
   in_progress: 'This live turn is already processing. Retry the same turn shortly.',
   recover_failed: 'This attempted turn has been recorded. Its result is unavailable. No model request was repeated.',
@@ -37,10 +35,8 @@ function numberSetting(raw, defaultValue, min, max) {
 function settings(env) {
   const grant = String(env.LIVE_BUDGET_GRANT ?? 'live-demo-v1').trim();
   if (!/^[\w.-]{1,80}$/.test(grant)) throw new Error('invalid grant');
-  const total = numberSetting(env.LIVE_TOTAL_TURN_LIMIT, 20, 0, 200);
   return {
-    grant, total, perVisitor: numberSetting(env.LIVE_VISITOR_TURN_LIMIT, Math.max(total,1), 1, 200),
-    perNetwork: numberSetting(env.LIVE_NETWORK_TURN_LIMIT, Math.max(total,1), 1, 200),
+    grant,
     cooldown: numberSetting(env.LIVE_COOLDOWN_SECONDS, 2, 0, 3600)
   };
 }
@@ -116,32 +112,18 @@ async function openResult(keys, value, context) {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-const countsSQL = `SELECT COUNT(*) AS total,
-    COALESCE(SUM(visitor_id = ?), 0) AS visitor,
-    COALESCE(SUM(network_id = ?), 0) AS network,
-    COALESCE(MAX(CASE WHEN visitor_id = ? OR network_id = ? THEN created_at END), 0) AS last_at
-    FROM ppt_live_turns WHERE grant_id = ?`;
-
-async function counts(db,cfg,who) {
-  return db.prepare(countsSQL).bind(who.visitor,who.network,who.visitor,who.network,cfg.grant).first();
-}
-function limitReason(c,cfg) {
-  if (Number(c.total)>=cfg.total) return 'quota_exhausted';
-  if (Number(c.visitor)>=cfg.perVisitor || Number(c.network)>=cfg.perNetwork) return 'visitor_limit';
-  return null;
-}
+const recentTurns = `FROM ppt_live_turns WHERE grant_id = ? AND created_at > ?
+    AND (visitor_id = ? OR network_id = ?)`;
 
 async function claim(db,cfg,who,body,hash,now) {
-  // One SQLite write acquires the reservation, even across concurrent Workers.
-  // Failed or ambiguous provider attempts retain their reservation.
+  // A single SQLite write serializes competing reservations and retains old IDs for retries.
   const sql = `INSERT INTO ppt_live_turns
     (grant_id,request_id,visitor_id,network_id,request_hash,created_at,status)
-    SELECT ?,?,?,?,?,?,'reserved' FROM (${countsSQL}) AS c
-    WHERE c.total < ? AND c.visitor < ? AND c.network < ? AND c.last_at <= ?
+    SELECT ?,?,?,?,?,?,'reserved' WHERE NOT EXISTS (SELECT 1 ${recentTurns})
     ON CONFLICT(grant_id,request_id) DO NOTHING`;
-  const r = await db.prepare(sql).bind(cfg.grant,body.requestId,who.visitor,who.network,hash,now,
-    who.visitor,who.network,who.visitor,who.network,cfg.grant,cfg.total,cfg.perVisitor,cfg.perNetwork,now-cfg.cooldown).run();
-  return r.meta?.changes === 1;
+  const result = await db.prepare(sql).bind(cfg.grant,body.requestId,who.visitor,who.network,hash,now,
+    cfg.grant,now-cfg.cooldown,who.visitor,who.network).run();
+  return result.meta?.changes === 1;
 }
 
 class RequestIssue extends Error {
@@ -249,16 +231,16 @@ export function createLiveRouter(runLive) {
     const off=!base.configured?'missing_key':!base.databaseBound?'missing_database':null;
     let cfg, disabled=off;
     if(!disabled) {
-      try{cfg=settings(env);if(!cfg.total)disabled='quota_exhausted';}
+      try{cfg=settings(env);}
       catch{disabled='configuration_error';}
     }
     const now=Math.floor(Date.now()/1000);
     if(disabled) {
-      // Expire cached outputs even after the host switches off its key or allowance.
+      // Expire cached outputs even while the live service is disabled.
       if(binding.databaseBound) {
         try{await purgeOldResults(sessionBinding(binding.db),now);}catch{}
       }
-      return statusPath?status(disabled):error(disabled,disabled==='quota_exhausted'?429:503);
+      return statusPath?status(disabled):error(disabled,503);
     }
 
     let body;
@@ -276,11 +258,9 @@ export function createLiveRouter(runLive) {
       const who=await identities(request,keys);
       if(who.setCookie)headers={'Set-Cookie':who.setCookie};
       await purgeOldResults(db,now);
-      if(statusPath) {
-        const used=await counts(db,cfg,who);
-        return status(limitReason(used,cfg)||'ready',headers);
-      }
-      const requestHash=await keys.sign('request/'+JSON.stringify(body));
+      if(statusPath)return status('ready',headers);
+      // Only responses produced under the current evidence rules may be replayed.
+      const requestHash=await keys.sign('request/checked-v5/'+JSON.stringify(body));
       const context=cfg.grant+'/'+body.requestId+'/'+who.visitor;
       if(!await claim(db,cfg,who,body,requestHash,now)) {
         const existing=await db.prepare('SELECT visitor_id,request_hash,created_at,status,result_cipher,failure_status FROM ppt_live_turns WHERE grant_id=? AND request_id=?')
@@ -295,9 +275,10 @@ export function createLiveRouter(runLive) {
           if(existing.status==='failed')return error('model_failed',safeFailStatus({status:existing.failure_status}),headers);
           return error('in_progress',409,{...headers,'Retry-After':'4'});
         }
-        const used=await counts(db,cfg,who);
-        const why=limitReason(used,cfg)||'cooldown';
-        return error(why,429,why==='cooldown'?{...headers,'Retry-After':String(Math.max(1, Number(used.last_at)+cfg.cooldown-now))}:headers);
+        const recent=await db.prepare(`SELECT MAX(created_at) AS last_at ${recentTurns}`)
+          .bind(cfg.grant,now-cfg.cooldown,who.visitor,who.network).first();
+        const seconds=Math.max(1,Number(recent?.last_at)+cfg.cooldown-now);
+        return error('cooldown',429,{...headers,'Retry-After':String(seconds)});
       }
       let result;
       try {

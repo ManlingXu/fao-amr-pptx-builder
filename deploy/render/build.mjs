@@ -58,7 +58,23 @@ async function buildLibrary(origin, stage) {
   if (createHash('sha256').update(index).digest('hex') !== '622315fff2a6211ba55f9de70a9296c850223fbfcc61980d11413771dc6edd08') {
     throw new Error('Public corpus checksum mismatch.');
   }
-  await writeFile(corpus, index);
+  const catalog = JSON.parse(index);
+  const registry = JSON.parse(await readFile(path.join(studio,'src/evidence/notes.json'),'utf8'));
+  const originalEntries = new Map(catalog.pages.map(p => [p.sourceId+'#'+p.page,p]));
+  const sources = new Map(catalog.sources.map(s => [s.id,s]));
+  for (const source of registry.sources) {
+    const original = sources.get(source.id);
+    if (original?.expectedSha256 !== source.expectedSha256) throw Error('Unknown evidence source in checked registry.');
+  }
+  for (const note of registry.pages) {
+    const page = originalEntries.get(note.sourceId+'#'+note.page);
+    if (!page || (page.evidenceId && page.evidenceId !== note.evidenceId)) throw Error('Invalid checked slide locator.');
+    Object.assign(page,note);
+  }
+  catalog.translations = {...catalog.translations,...registry.translations};
+  catalog.coverage.checkedEvidencePages = registry.pages.length;
+  catalog.pageLabelCounts = Object.fromEntries([...new Set(catalog.pages.map(p => p.titleKind))].map(kind => [kind,catalog.pages.filter(p => p.titleKind===kind).length]));
+  await writeFile(corpus, JSON.stringify(catalog));
   const options = {cwd:library,stdio:'inherit'};
   execFileSync(process.env.PYTHON || 'python3', ['web/generate.py','--data',corpus,'--out',pages,
     '--origin',origin,'--studio-origin',origin],options);

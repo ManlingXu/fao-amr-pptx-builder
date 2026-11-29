@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const browserEdition = window.BROWSER_EDITION === true;
   const live = browserEdition ? window.liveStudio : null;
-  const defaults = {count: 5, mode: 'hybrid', template: 'original', language: 'en', audience: '', min_year: null, model: 'offline'};
+  const defaults = {count: 5, mode: 'hybrid', template: browserEdition ? 'nsa' : 'original', language: 'en', audience: '', min_year: null, model: 'offline'};
   const suggestions = [
     ['book', '', 'Antimicrobial stewardship', 'Prepare a briefing for veterinary teams.', 'Create a briefing for veterinary teams on antimicrobial stewardship in food-producing animals.'],
     ['leaf', 'green', 'Poultry & prevention', 'Explore responsible use on farms.', 'Build a farmer training deck about poultry, disease prevention and responsible antimicrobial use.'],
@@ -19,7 +19,7 @@
   let toastTimer;
   let openSetup = null;
   let prepared=null, loadedPreparedId='', preparedLoadError='';
-  const preparedLabel=()=>prepared?'Prepared: '+prepared.name:'Private template';
+  const preparedLabel=()=>prepared?prepared.name:'My PowerPoint';
   async function readPrepared(){
     if(!browserEdition||!window.preparedTemplate){prepared=null;return;}
     try{
@@ -37,19 +37,10 @@
     }
     choice.templateCover=!!prepared.cover;choice.templateClosing=!!prepared.closing;
   }
-  const templateChoices = [['teal','Standard · Teal'],['field','Field briefing · Warm'],['slate','Slate']];
+  const templateChoices = [['nsa','NSA template'],['custom','Upload my own PowerPoint']];
   const languageChoices = [['en','English'],['zh','中文 · Chinese'],['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский']];
-  const activeTemplates = () => {
-    const choices=live?.active?[...templateChoices]:templateChoices.slice(0,2);
-    if(prepared)choices.push(['custom',preparedLabel()]);
-    return choices;
-  };
-  function templateLabel(value){
-    if(value==='custom')return preparedLabel();
-    const key=value==='original'?'teal':value;
-    return templateChoices.find(([id])=>id===key)?.[1] || 'Standard · Teal';
-  }
-  function setupKey(){return 'ppt-builder.setup.v1.'+(live?.active?'live':'offline');}
+  function templateLabel(value){return value==='custom'?preparedLabel():'NSA template';}
+  function setupKey(){return 'ppt-builder.setup.v5.'+(live?.active?'live':'offline');}
   function rememberSetup(choice){if(browserEdition)try{sessionStorage.setItem(setupKey(),JSON.stringify({count:choice.count,language:choice.language,audience:choice.audience,template:choice.template,preparedId:choice.preparedId||'',templateCover:!!choice.templateCover,templateClosing:!!choice.templateClosing}));}catch{}}
   function restoreSetup(){
     if(!browserEdition)return {};
@@ -57,8 +48,7 @@
   }
   function clearSetup(){if(browserEdition)try{sessionStorage.removeItem(setupKey());}catch{}}
   function currentPreset(value){
-    const found=activeTemplates().some(([id])=>id===value)?value:'teal';
-    return !live?.active&&found==='teal'?'original':found;
+    return value==='custom'?'custom':'nsa';
   }
   function languageCode(input){
     const raw=input.trim().replaceAll('_','-');
@@ -121,7 +111,7 @@
       const url = new URL(raw, location.href);
       if (file) {
         if (browserEdition && url.protocol === 'blob:' && url.origin === location.origin) return url.href;
-        if(browserEdition && live?.publicDeck(raw)&&url.origin===window.PPT_PUBLIC_ORIGINS?.libraryOrigin&&url.pathname==='/api/v1/deck.pptx')return url.href;
+        if(browserEdition && live?.publicDeck(raw)===url.href)return url.href;
         if (url.origin === location.origin && (url.protocol === 'http:' || url.protocol === 'https:') && url.pathname.startsWith('/api/files/')) return url.href;
         return '';
       }
@@ -227,8 +217,9 @@
           detailText(d,'Source',s.source); detailText(d,'Original slide',s.page); detailText(d,'Issued',s.issued); detailText(d,s.adapted?'Adapted slide text':'Evidence',s.evidence); detailText(d,'Method',s.method);
           const href = safeLink(s.url);
           if (href) { const a = el('a','Open source ↗'); a.href=href; a.target='_blank'; a.rel='noopener noreferrer'; d.append(a); }
-          const cited=safeLink(s.citationUrl);
-          if(cited&&cited!==href){const a=el('a','View cited slide record ↗');a.className='record-link';a.href=cited;a.target='_blank';a.rel='noopener noreferrer';d.append(a);}
+          const cited=safeLink(s.publisherUrl);
+          if(s.archiveMember)detailText(d,'PowerPoint inside ZIP',s.archiveMember);
+          if(cited&&cited!==href){const a=el('a','Publisher page ↗');a.className='record-link';a.href=cited;a.target='_blank';a.rel='noopener noreferrer';d.append(a);}
           body.append(d);
         });
       } else {
@@ -266,6 +257,7 @@
     panel.replaceChildren(el('h1','Shared files'),el('p','Downloads generated in this session.'));
     if (!versions.length) panel.append(el('div','Your PowerPoint, source report and QA report will appear here after you generate a deck.','empty-files'));
     else versions.slice().reverse().forEach(v => panel.append(fileCard(v)));
+    window.mountOriginalFinder?.(panel);
   }
   function renderRecents() {
     const rec = $('recents'); rec.replaceChildren();
@@ -301,11 +293,21 @@
       if(Array.isArray(turn.citations)&&turn.citations.length){
         const refs=el('div',null,'reply-citations');
         for(const c of turn.citations){
-          const href=safeLink(c.citationUrl||c.sourceUrl);if(!href)continue;
-          const a=el('a',String(c.sourceTitle||c.title||c.evidenceId||'Source')+(c.page?' · p. '+c.page:''));
+          const href=safeLink(c.originalDownloadUrl||c.sourceUrl);if(!href)continue;
+          const a=el('a',String(c.sourceTitle||c.title||c.evidenceId||'Source')+(c.page?' · original slide '+c.page:'')+(c.archiveMember?' · '+c.archiveMember:''));
           a.href=href;a.rel='noopener noreferrer';a.target='_blank';refs.append(a);
         }
         if(refs.childElementCount)item.body.append(refs);
+      }
+      if(turn.sourceSuggestions?.length){
+        const block=el('section',null,'source-locators');
+        block.append(el('strong','Original pages to inspect'),el('p','These page matches have not been verified as support for this question.'));
+        for(const c of turn.sourceSuggestions.slice(0,3)){
+          const href=safeLink(c.downloadUrl);if(!href||!Number.isInteger(c.page)||c.page<1)continue;
+          const a=el('a',c.sourceTitle+' · original slide '+c.page+(c.archiveMember?' · '+c.archiveMember:''));
+          a.href=href;a.target='_blank';a.rel='noopener noreferrer';block.append(a);
+        }
+        if(block.querySelector('a'))item.body.append(block);
       }
       thread.append(item.row);
       if (turn.role !== 'user' && !turn.problem) lastBody=item.body;
@@ -334,7 +336,7 @@
     }
     renderFiles(); renderRecents(); summary();
   }
-  function transcriptKey() { return session.sessionId ? 'ppt-builder.teams.messages.'+session.sessionId : null; }
+  function transcriptKey() { return session.sessionId ? 'ppt-builder.teams.messages.v5.'+session.sessionId : null; }
   function storeMessages() {
     const key=transcriptKey(); if(!key) return;
     try {sessionStorage.setItem(key,JSON.stringify(transcript.filter(x=>!x.problem).slice(-60)));} catch {}
@@ -349,8 +351,8 @@
     if(browserEdition){
       const savedId=settings.preparedId||restoreSetup().preparedId;
       const matched=settings.template==='custom'&&prepared&&savedId===prepared.id;
-      if(settings.template==='custom'&&!matched)info('The earlier prepared template is unavailable. The Standard template is selected.');
-      settings.template=currentPreset(settings.template==='custom'&&!matched?'teal':settings.template);
+      if(settings.template==='custom'&&!matched)info('The previous file is unavailable. NSA template is selected.');
+      settings.template=currentPreset(settings.template==='custom'&&!matched?'nsa':settings.template);
       settings.preparedId=matched?prepared.id:'';
       settings.templateCover=!!(matched&&prepared.cover);settings.templateClosing=!!(matched&&prepared.closing);
       settings.mode='hybrid';settings.min_year=null;
@@ -368,7 +370,7 @@
     }
     if (!generate && msg.length>1600) { info('Keep your message under 1,600 characters.'); return; }
     if (openSetup) {
-      const values=openSetup.values();if(!values)return;
+      const values=await openSetup.values();if(!values)return;
       settings=values;rememberSetup(values);dismissSetup();
     }
     setView('chat');
@@ -377,7 +379,7 @@
     renderThread(); showWorking(true);
     try {
       const next=await api('POST',generate?'/api/export':'/api/chat', generate ? {template:settings.template,settings} : {message:msg,settings});
-      transcript.push({role:'assistant',text:next.reply || (generate?'Presentation generated.':'Draft updated.'),citations:next.citations});
+      transcript.push({role:'assistant',text:next.reply || (generate?'Presentation generated.':'Draft updated.'),citations:next.citations,sourceSuggestions:next.sourceSuggestions});
       applyState(next); storeMessages();
     } catch (e) {
       transcript.push({role:'assistant',text:e.message,problem:true});
@@ -390,7 +392,7 @@
   $('message').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();requestTurn();}});
   function selectField(label, choices, value, grid, wide=false) {
     const wrap=el('label',label,wide?'wide':'');
-    const select=el('select');
+    const select=el('select');select.setAttribute('aria-label',label);
     choices.forEach(([key,text])=>{const option=el('option',text);option.value=key;select.append(option);});
     select.value=value;wrap.append(select);grid.append(wrap);return select;
   }
@@ -411,10 +413,12 @@
     const heading=el('h2',current.slides?.length?'Edit presentation setup':'Set up a presentation');heading.id='setup-title';
     top.append(mark,heading);card.append(top);
     const grid=el('div',null,'presentation-fields');
-    const presets=activeTemplates();
-    const t=selectField('Template',presets,settings.template==='original'?'teal':settings.template,grid);
+    const t=selectField('Template',templateChoices,currentPreset(settings.template),grid);
+    const upload=field('PowerPoint template file','file','',grid,true);
+    upload.accept='.pptx,.potx';
+    let picked=null;
     const count=field('Slide count','number',settings.count??5,grid);count.min=1;count.max=20;count.step=1;count.required=true;
-    const languages=live?.active?[...languageChoices,['other','Other language…']]:languageChoices.slice(0,2);
+    const languages=live?.active?[...languageChoices,['other','Other language…']]:languageChoices.slice(0,5);
     const supported=languages.some(([id])=>id===settings.language);
     const l=selectField('Output language',languages,supported?settings.language:live?.active?'other':'en',grid);
     const audience=field('Audience (optional)','text',settings.audience||'',grid);audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';
@@ -422,27 +426,31 @@
     other.placeholder='e.g. Japanese or ja';other.maxLength=60;
     const toggleLanguage=()=>{other.parentElement.hidden=l.value!=='other';other.required=l.value==='other';};
     l.onchange=()=>{other.setCustomValidity('');toggleLanguage();};other.oninput=()=>other.setCustomValidity('');toggleLanguage();
-    function values(){
+    async function values(){
       if(!card.reportValidity())return null;
       const language=l.value==='other'?languageCode(other.value):l.value;
       if(!language){
         other.setCustomValidity('Enter a language code such as ja, ko or pt-BR.');other.reportValidity();other.focus();return null;
       }
-      if(t.value==='custom'&&!prepared){info('Choose an available template in Developer Mode or select a bundled template.');return null;}
+      if(t.value==='custom'&&upload.files[0]&&picked!==upload.files[0]){
+        try{
+          const file=upload.files[0];await live.setTemplate(file);
+          prepared=await window.preparedTemplate.save(file,{cover:false,closing:false});loadedPreparedId=prepared.id;picked=file;
+        }catch(e){problem.textContent=e.message;return null;}
+      }
+      if(t.value==='custom'&&!prepared){problem.textContent='Select a .pptx or .potx file.';upload.focus();return null;}
       const selected=t.value==='custom'?prepared:null;
       return {...defaults,count:Number(count.value),language,audience:audience.value.trim(),template:currentPreset(t.value),model:live?.active?'live':'offline',
         preparedId:selected?.id||'',templateCover:!!selected?.cover,templateClosing:!!selected?.closing};
     }
     const stencil=el('p',null,'prepared-card-note');
     function templateInfo(){
-      if(preparedLoadError){stencil.hidden=false;stencil.textContent=preparedLoadError;return;}
-      stencil.hidden=t.value!=='custom'||!prepared;
-      if(stencil.hidden)return;
-      const extras=[prepared.cover?'cover':null,prepared.closing?'closing':null].filter(Boolean);
-      const pages=Number(count.value)||0;
-      stencil.textContent='Prepared in Developer Mode for this browser tab. '+(extras.length?slideCountLabel(pages)+' of evidence + '+extras.join(' and ')+' = '+slideCountLabel(pages+extras.length)+' total.':'The template is applied to all '+slideCountLabel(pages)+'.');
+      const own=t.value==='custom';upload.parentElement.hidden=!own;
+      stencil.textContent=own?((upload.files[0]||prepared)?.name? 'Selected: '+(upload.files[0]||prepared).name+'. ':'')+
+        'Your file stays in this browser tab. New slides use its master, layout, artwork and slide size.':
+        'New evidence slides use the NSA PowerPoint template.';
     }
-    t.onchange=templateInfo;count.oninput=templateInfo;templateInfo();
+    t.onchange=templateInfo;upload.onchange=templateInfo;templateInfo();
     const problem=el('p',null,'error-msg');problem.setAttribute('role','alert');
     const actions=el('div',null,'presentation-actions');
     const submit=el('button',current.slides?.length?'Apply to outline':'Save setup','regular-btn primary');submit.type='submit';
@@ -450,7 +458,7 @@
     actions.append(submit,cancel);card.append(grid,stencil,problem,actions);
     card.onsubmit=async event=>{
       event.preventDefault();if(busy)return;
-      const choice=values();if(!choice)return;
+      const choice=await values();if(!choice)return;
       problem.textContent='';submit.disabled=cancel.disabled=true;
       const line=setupLine(choice);
       try {
@@ -460,7 +468,7 @@
           const msg=live?.active?'Revise the current presentation to use '+choice.count+' slides in '+choice.language+
             (choice.audience?' for '+choice.audience:'')+' using the selected presentation template.':'';
           const next=await api('POST','/api/chat',{message:msg,settings:choice});
-          transcript.push({role:'user',text:'Updated presentation setup · '+line},{role:'assistant',text:next.reply||'Outline updated.',citations:next.citations});
+          transcript.push({role:'user',text:'Updated presentation setup · '+line},{role:'assistant',text:next.reply||'Outline updated.',citations:next.citations,sourceSuggestions:next.sourceSuggestions});
           dismissSetup();applyState(next);rememberSetup(settings);
         } else {
           settings=choice;rememberSetup(choice);dismissSetup();
@@ -537,10 +545,9 @@
   document.querySelectorAll('[data-open-settings]').forEach(b=>{b.onclick=deckSettings;});
   function help() {
     const panel=el('div');
-    panel.append(el('p',browserEdition?'Choose a starter or ask a question. Use “Set up a presentation” in the conversation to choose a named template, slide count, language and audience.':'Choose a prompt and use Deck settings to set the language, slide count and audience.'));
+    panel.append(el('p',browserEdition?'Choose a starter or ask a question. Use “Set up a presentation” in the conversation to choose the template, slide count, language and audience.':'Choose a prompt and use Deck settings to set the language, slide count and audience.'));
     if(browserEdition){
-      panel.append(el('p','This browser simulates the Teams conversation and setup card. In Developer Mode, prepare a PowerPoint template for this tab and then select its name on the setup card. Your template file stays in your browser.'));
-      const a=el('a','Open the browser template tool ↗');a.href='studio.html#templates';a.target='_blank';a.rel='noopener noreferrer';panel.append(a);
+      panel.append(el('p','Use the NSA template or select your own .pptx or .potx in the setup card. Original example slides stay out of the new deck. Each evidence slide includes its verified page and source link.'));
     }
     panel.append(el('p','Use Preview to read the outline and speaker notes. Sources & checks shows the source deck, original page and available evidence. Send a follow-up to refine the draft before generating.'));
     panel.append(el('p','Generate PowerPoint creates a version. Open Shared files to download the editable deck and its source and QA reports.'));
@@ -622,7 +629,7 @@
   async function loadHistory() {
     const snapshot=await api('GET','/api/history');
     if(Array.isArray(snapshot.messages) && snapshot.messages.length) {
-      transcript=snapshot.messages.filter(m=>m?.role==='user'||m?.role==='assistant').map(m=>({role:m.role,text:formatted(m.text||m.content||m.message),citations:m.citations})).filter(m=>m.text);
+      transcript=snapshot.messages.filter(m=>m?.role==='user'||m?.role==='assistant').map(m=>({role:m.role,text:formatted(m.text||m.content||m.message),citations:m.citations,sourceSuggestions:m.sourceSuggestions})).filter(m=>m.text);
     }
     if(!transcript.length && transcriptKey()) {
       try{const stored=JSON.parse(sessionStorage.getItem(transcriptKey()) || '[]');if(Array.isArray(stored))transcript=stored.filter(m=>['user','assistant'].includes(m.role)&&typeof m.text==='string');}catch{}
@@ -640,7 +647,7 @@
     if(!live||busy)return;
     const body=el('div'), actions=el('div',null,'result-actions');
     const status=live.status;
-    body.append(el('p',status.available?'Live GPT can answer questions using the source library and revise a presentation across turns. Offline demo uses the 40 sample summaries.':status.message||'GPT is not connected. You can build and download a presentation with the offline sample.'));
+    body.append(el('p',status.available?'Live GPT can answer questions using the source library and revise a presentation across turns. Offline demo uses the checked source summaries.':status.message||'GPT is not connected. You can build and download a presentation with the offline sample.'));
     if(status.available)actions.append(button(live.active?'Use offline demo':'Use live GPT',async()=>{try{await switchHosted(live.active?'offline':'live');}catch(e){info(e.message);}},'regular-btn primary'));
     actions.append(button('Check connection',async e=>{
       e.currentTarget.disabled=true;const before=live.active;
@@ -666,10 +673,10 @@
   async function refreshPrepared(){
     if(!browserEdition)return;
     await readPrepared();
-    if(openSetup){dismissSetup();hostedSetup();}
+
     if(settings.template==='custom'&&(!prepared||settings.preparedId!==prepared.id)){
-      settings.template=currentPreset('teal');settings.preparedId='';settings.templateCover=settings.templateClosing=false;
-      rememberSetup(settings);info('The earlier prepared template is unavailable. The Standard template is selected.');
+      settings.template=currentPreset('nsa');settings.preparedId='';settings.templateCover=settings.templateClosing=false;
+      rememberSetup(settings);info('The previous file is unavailable. NSA template is selected.');
     }
     summary();
   }

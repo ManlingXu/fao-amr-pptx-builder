@@ -1,0 +1,9 @@
+.original-finder{margin:26px 0 16px;border-top:1px solid #dddce2;padding-top:22px;max-width:900px;color:#28282c}
+.original-finder h2{font-size:19px;margin:0 0 6px}.original-finder .original-intro,.original-finder .original-status{font-size:13px;line-height:1.5;color:#55545a;margin:0 0 12px}
+.original-controls{display:grid;grid-template-columns:minmax(150px,1fr) minmax(125px,180px);gap:12px;margin:15px 0 10px}
+.original-controls label{display:grid;gap:5px;font-size:12px;color:#44434a;font-weight:600}.original-controls input,.original-controls select{box-sizing:border-box;width:100%;height:36px;border:1px solid #bdbbc3;border-radius:5px;padding:0 9px;color:#26262d;background:white;font:inherit;font-size:14px;font-weight:400}
+.original-finder .original-list{list-style:none;padding:0;margin:0}.original-finder .original-card{padding:13px 0;border-top:1px solid #e6e5e9;overflow-wrap:anywhere}.original-card h3{font-size:15px;line-height:1.4;margin:0 0 3px;color:#26252a}
+.original-finder .original-card p{margin:3px 0;font-size:13px;line-height:1.43}.original-finder .original-card .original-meta,.original-finder .original-card .original-member{color:#626168;font-size:12px}
+.original-pages{color:#45446b;font-size:13px;margin:5px 0}.original-pages summary{cursor:pointer}.original-links,.original-actions{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.original-links{margin:7px 0 2px}.original-links a{color:#464a99;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:2px}.original-finder button{border:1px solid #c6c5ce;background:#fff;border-radius:5px;color:#393983;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px 10px}.original-finder [hidden]{display:none}
+@media(max-width:540px){.original-controls{grid-template-columns:minmax(0,1fr)}.original-finder{margin-top:18px}}
