@@ -1,6 +1,7 @@
 import {assessChecked, briefingPool, checkedPage, coversQuestion, suggestOriginalPages, snapshotDate} from './evidence-fallback.mjs';
 import {readBrief,briefSubject,sizeMessage} from './evidence/brief-request.mjs';
-const RESPONSES = 'https://api.openai.com/v1/responses';
+import {model} from './originals/model.mjs';
+import {originalTurn} from './originals/agent.mjs';
 const KNOWN_LANGUAGES = new Set(['en', 'zh', 'fr', 'es', 'ar']);
 const THEMES = new Set(['slate', 'teal', 'sand']);
 const ID = /^E\d{3,6}$/;
@@ -34,31 +35,6 @@ const messages={
   es:{empty:'Las notas verificadas no respaldan este detalle. Acote la pregunta o facilite la fuente original.',ready:'La presentación editable está lista.',local:'El navegador creará el PowerPoint editable con el texto aprobado y las fuentes.',short:'Páginas respaldadas',draft:'Revise las páginas citadas a continuación.',original:'Se conserva el texto verificado para los cambios sin respaldo.'},
   ar:{empty:'لا تدعم الملاحظات الموثقة هذه التفاصيل. يرجى تضييق نطاق السؤال أو تقديم المصدر الأصلي.',ready:'عرض PowerPoint القابل للتحرير جاهز.',local:'سينشئ المتصفح عرض PowerPoint قابلا للتحرير مع النص المعتمد والمصادر.',short:'الصفحات المدعومة',draft:'راجع الصفحات والمراجع أدناه.',original:'تم الاحتفاظ بالنص الموثق عند تعذر التحقق من التعديلات.'}
 };
-async function remote(fetcher,url,options,costly=false){
-  let res;
-  try{res=await fetcher(url,{...options,redirect:'manual',signal:AbortSignal.timeout(costly?65000:18000)});}
-  catch{throw problem(503,costly?'The GPT service did not complete this request.':'The public evidence service could not be reached.');}
-  if(!res.ok) {
-    const status=res.status===429?429:costly?502:503;
-    throw problem(status,costly?(res.status===429?'OpenAI declined this request because of an API quota or rate limit.':
-      res.status===401||res.status===403?'OpenAI rejected the server’s project credentials or model access.':'The GPT service could not complete the request.'):
-      'The public library could not validate the selected evidence or file.');
-  }
-  try{return await res.json();}catch{throw problem(502,costly?'The GPT service returned an unreadable response.':'The evidence service returned an unreadable response.');}
-}
-async function model(fetcher,env,schemaName,schema,instructions,payload,tokens,onCompletion) {
-  const modelName=env.OPENAI_MODEL||env.PPT_STUDIO_OPENAI_MODEL||'gpt-6.2-sol';
-  if(!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,100}$/.test(modelName))throw problem(503,'A valid server-side OpenAI model is required.');
-  const result=await remote(fetcher,RESPONSES,{method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({model:modelName,store:false,instructions,input:JSON.stringify(payload),
-      max_output_tokens:tokens,text:{format:{type:'json_schema',name:schemaName,strict:true,schema}}})},true);
-  const parts=(result.output||[]).flatMap(v=>v.type==='message'&&Array.isArray(v.content)?v.content:[]);
-  if(parts.some(p=>p.type==='refusal'))throw problem(422,'GPT declined this request. Please rephrase the brief.');
-  if(result.status==='incomplete'||result.status==='failed'||result.error)throw problem(502,'GPT did not return a complete response. Try a shorter brief.');
-  const content=parts.filter(p=>p.type==='output_text').map(p=>p.text).join('');
-  try{const data=JSON.parse(content);if(!data||typeof data!=='object'||Array.isArray(data))throw 0;onCompletion(clip(result.model,100)||modelName);return data;}
-  catch{throw problem(502,'GPT returned an invalid structured result.');}
-}
 function evidenceWording(raw,lang){
   // The coverage checker treats country adjectives as geographic scopes and numbers as facts.
   // Remove slide-count and output-language instructions, preserving substantive quantities and populations.
@@ -175,7 +151,8 @@ function selectedIds(value,allowed,count) {
   return [...ids];
 }
 
-export async function liveTurn({body,env,fetcher=fetch}) {
+export async function liveTurn({body,env,fetcher=fetch,visitor=''}) {
+  if(env?.PPT_ORIGINALS)return originalTurn({body,env,fetcher,visitor});
   if(!env?.OPENAI_API_KEY)throw problem(503,'Hosted GPT is not configured.');
   if(!body || typeof body!=='object' || Array.isArray(body))throw problem(400,'A message object is required.');
   const settings=body.settings||{};

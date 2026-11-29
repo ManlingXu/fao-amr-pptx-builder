@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {privateOriginals} from './vendor/studio/scripts/private-originals.mjs';
 import { publicFiles } from './vendor/studio/scripts/public-files.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -53,7 +54,7 @@ async function buildStudio(origin, output) {
     absWorkingDir:studio, entryPoints:['scripts/worker-entry.mjs'], outfile:output,
     format:'esm', platform:'browser', target:'es2022', bundle:true, minifySyntax:true,
     define:{__APPROVED_LIBRARY_ORIGIN__:JSON.stringify(origin)},
-    plugins:[{
+    plugins:[await privateOriginals(studio),{
       name:'studio-static-files',
       setup(plugin) {
         plugin.onResolve({filter:/^studio:public-assets$/},()=>({path:'public',namespace:'studio'}));

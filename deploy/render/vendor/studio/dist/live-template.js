@@ -310,7 +310,7 @@
     const lang=clean(options.language||options.locale||'en');
     const rows=selected.map((r,i)=>{
       const d={sourceId:clean(r.sourceId),title:clean(r.title),summary:clean(r.summary||r.evidence||r.body),url:safeURL(r.sourceUrl||r.url||r.publisherUrl),
-        page:Number(r.page??r.originalPage),sourceTitle:clean(r.sourceTitle||r.source||r.publisher||'Source'),recordUrl:safeURL(r.citationUrl||r.recordUrl),publisherUrl:safeURL(r.publisherUrl),archiveMember:clean(r.archiveMember),notes:clean(r.notes)};
+        page:Number(r.page??r.originalPage),sourceTitle:clean(r.sourceTitle||r.source||r.publisher||'Source'),recordUrl:safeURL(r.citationUrl||r.recordUrl),publisherUrl:safeURL(r.publisherUrl),archiveMember:clean(r.archiveMember),notes:clean(r.notes),references:(r.references||[]).map(ref=>[clean(ref.sourceTitle)+' · '+words(lang)[2]+' '+Number(ref.page),safeURL(ref.citationUrl)]).flat().filter(Boolean)};
       if(!d.title||!d.summary||!d.url||!Number.isInteger(d.page)||d.page<1)throw Error('Slide '+(i+1)+' needs checked text, an original page number and a source link.');
       return d;
     });
@@ -336,7 +336,7 @@
       }
       }
       if(d.url&&!elements(sr,PK,'Relationship').some(r=>r.getAttribute('Target')===d.url))relAdd(sr,freshRel(sr),'hyperlink',d.url,true);
-      addNotes(zip,types,path,sr,n,[...new Set([d.title,d.notes,d.summary,d.page?d.sourceTitle+' · '+words(lang)[2]+' '+d.page:'',d.url,d.archiveMember,d.publisherUrl,d.recordUrl].filter(Boolean))],noteMaster);
+      addNotes(zip,types,path,sr,n,[...new Set([d.title,d.notes,d.summary,d.page?d.sourceTitle+' · '+words(lang)[2]+' '+d.page:'',d.url,d.archiveMember,d.publisherUrl,d.recordUrl,...(d.references||[])].filter(Boolean))],noteMaster);
       zip.file(path,encode(slide));zip.file(fileRel(path),encode(sr));contentPart(types,path,'slide');
       const rid=freshRel(pr);relAdd(pr,rid,'slide', '/'+path);appendID('sldIdLst','sldId',rid,String(255+n));
     }

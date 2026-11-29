@@ -75,7 +75,7 @@
       const blob=await templateOutput(v.slides,v);
       if(blob)files.pptx=fileLink(blob);
       else if(!recover)throw Error('Choose your PowerPoint file again in the setup card.');
-      files.sources=reportLink({version:v.id,topic:v.topic,language:v.language,slides:v.slides.map((s,i)=>({slide:i+1+(v.template==='custom'&&v.templateCover?1:0),evidenceId:s.evidenceId,title:s.title,summary:s.summary,source:s.sourceTitle,originalPage:s.page,sourceUrl:s.sourceUrl,citationUrl:s.citationUrl}))});
+      files.sources=reportLink({version:v.id,topic:v.topic,language:v.language,slides:v.slides.map((s,i)=>({slide:i+1+(v.template==='custom'&&v.templateCover?1:0),evidenceId:s.evidenceId,title:s.title,summary:s.summary,source:s.sourceTitle,originalPage:s.page,references:s.references||[],evidenceFields:s.evidenceFields||[],sourceUrl:s.sourceUrl,citationUrl:s.citationUrl}))});
       const checks=[{name:'Slides returned',count:v.slides.length},{name:'Every output slide has an evidence identifier and original page',pass:v.slides.every(s=>s.evidenceId&&s.page>0)},{name:'Publisher and citation links present',pass:v.slides.every(s=>url(s.sourceUrl)&&url(s.citationUrl))}];
       files.qa=reportLink({version:v.id,scope:'Structural source and slide checks',checks,warnings:v.warnings});
       if(files.pptx)cachedFiles.set(v.id,files);return files;
@@ -93,13 +93,13 @@
     const historyTurns=state.messages.filter(t=>t.role==='user'||t.role==='assistant').slice(-8).map(t=>({role:t.role,content:String(t.content).slice(0,700)}));
     const theme='teal';
     const payload={action:generate?'export':'chat',message:generate?'':(body.message||'Apply the selected settings to the current brief.'),history:historyTurns,
-      slides:state.slides.map(({evidenceId,sourceId,page,title,summary,notes,proof,adapted})=>({evidenceId,sourceId,page,title,summary,notes,proof,adapted})),previousLanguage:state.settings.language||settings.language||'en',topic:String(state.topic||'').slice(0,300),language:settings.language||'en',theme,
+      slides:state.slides.map(({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields})=>({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields})),previousLanguage:state.settings.language||settings.language||'en',topic:String(state.topic||'').slice(0,300),language:settings.language||'en',theme,
       settings:{count:settings.count,countExact:settings.countExact===true,language:settings.language||'en',audience:settings.audience||'',template:'custom',mode:settings.mode,min_year:settings.min_year}};
     if(!generate&&state.awaitingTopic)payload.action='generate';
     if(state.pendingBrief||state.brief)payload.brief=state.pendingBrief||state.brief;
     const signature=JSON.stringify(payload);
     if(!pending||pending.signature!==signature)pending={id:uniqueId(),signature};
-    const timed=new AbortController(),timer=setTimeout(()=>timed.abort(),110000);
+    const timed=new AbortController(),timer=setTimeout(()=>timed.abort(),190000);
     let data;
     try{
       const response=await fetch('/api/live/chat',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,requestId:pending.id}),signal:timed.signal});
@@ -135,7 +135,7 @@
     state.citations=Array.isArray(data.citations)?data.citations:[];
     state.sourceSuggestions=Array.isArray(data.sourceSuggestions)?data.sourceSuggestions.filter(s=>s.coverage==='original_page_locator'&&url(s.downloadUrl)).slice(0,3):[];
     const userText=generate?'Generate PowerPoint':body.message||'Update deck settings';
-    state.messages.push({role:'user',content:userText},{role:'assistant',content:data.reply,citations:state.citations,sourceSuggestions:state.sourceSuggestions,versionId:v?.id,modelUsed:state.modelUsed,modelName:state.modelName});state.messages=state.messages.slice(-60);
+    state.messages.push({role:'user',content:userText},{role:'assistant',content:data.reply,citations:state.citations,sourceSuggestions:state.sourceSuggestions,versionId:v?.id,modelUsed:state.modelUsed,modelName:state.modelName,workSummary:data.workSummary,modelCalls:data.modelCalls});state.messages=state.messages.slice(-60);
     if(v){state.sequence=(state.sequence||0)+1;state.versions.push(v);if(state.versions.length>12)clearFiles(state.versions.shift());}
     pending=null;persist();return history();
   }

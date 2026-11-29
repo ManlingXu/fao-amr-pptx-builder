@@ -315,7 +315,7 @@
     for (const turn of transcript) {
       const item=bubble(turn.role,turn.text,turn.problem);
       if(turn.role==='assistant'&&turn.modelUsed && turn.modelName){
-        item.body.querySelector('.bubble-meta').textContent='PPT Builder · '+turn.modelName;
+        item.body.querySelector('.bubble-meta').textContent='PPT Builder · '+turn.modelName+(turn.workSummary?' · '+turn.workSummary:'');
       }
       const produced=turn.versionId&&current.versions?.find(v=>v.id===turn.versionId);
       if(produced)item.body.append(fileCard(produced));
@@ -414,7 +414,7 @@
       const next=await api('POST',generate?'/api/export':'/api/chat', generate ? {template:settings.template,settings} : {message:msg,settings});
       const receipt=next.messages?.at(-1);
       transcript.push({role:'assistant',text:next.reply || (generate?'Presentation generated.':'Draft updated.'),citations:next.citations,sourceSuggestions:next.sourceSuggestions,
-        versionId:receipt?.versionId,modelUsed:receipt?.modelUsed,modelName:receipt?.modelName});
+        versionId:receipt?.versionId,modelUsed:receipt?.modelUsed,modelName:receipt?.modelName,workSummary:receipt?.workSummary});
       applyState(next); storeMessages();
     } catch (e) {
       transcript.push({role:'assistant',text:e.message,problem:true});
@@ -503,7 +503,7 @@
           const msg=live?.active?'Make the current presentation '+choice.count+' slides.':'';
           const next=await api('POST','/api/chat',{message:msg,settings:choice});
           const receipt=next.messages?.at(-1);
-          transcript.push({role:'user',text:'Updated presentation setup · '+line},{role:'assistant',text:next.reply||'Outline updated.',citations:next.citations,sourceSuggestions:next.sourceSuggestions,versionId:receipt?.versionId,modelUsed:receipt?.modelUsed,modelName:receipt?.modelName});
+          transcript.push({role:'user',text:'Updated presentation setup · '+line},{role:'assistant',text:next.reply||'Outline updated.',citations:next.citations,sourceSuggestions:next.sourceSuggestions,versionId:receipt?.versionId,modelUsed:receipt?.modelUsed,modelName:receipt?.modelName,workSummary:receipt?.workSummary});
           dismissSetup();applyState(next);rememberSetup(settings);
         } else {
           settings=choice;rememberSetup(choice);dismissSetup();
@@ -664,7 +664,7 @@
   async function loadHistory() {
     const snapshot=await api('GET','/api/history');
     if(Array.isArray(snapshot.messages) && snapshot.messages.length) {
-      transcript=snapshot.messages.filter(m=>m?.role==='user'||m?.role==='assistant').map(m=>({role:m.role,text:formatted(m.text||m.content||m.message),citations:m.citations,sourceSuggestions:m.sourceSuggestions,versionId:m.versionId,modelUsed:m.modelUsed,modelName:m.modelName})).filter(m=>m.text);
+      transcript=snapshot.messages.filter(m=>m?.role==='user'||m?.role==='assistant').map(m=>({role:m.role,text:formatted(m.text||m.content||m.message),citations:m.citations,sourceSuggestions:m.sourceSuggestions,versionId:m.versionId,modelUsed:m.modelUsed,modelName:m.modelName,workSummary:m.workSummary})).filter(m=>m.text);
     }
     if(!transcript.length && transcriptKey()) {
       try{const stored=JSON.parse(sessionStorage.getItem(transcriptKey()) || '[]');if(Array.isArray(stored))transcript=stored.filter(m=>['user','assistant'].includes(m.role)&&typeof m.text==='string');}catch{}

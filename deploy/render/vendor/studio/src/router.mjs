@@ -1,7 +1,7 @@
 import { liveTurn } from './live.mjs';
 
 const MAX_INPUT = 64 * 1024;
-const MAX_RESULT = 100 * 1024;
+const MAX_RESULT = 512 * 1024;
 const REPLAY_SECONDS = 24 * 60 * 60;
 const SESSION = '__Host-pptlive';
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -171,6 +171,11 @@ function validate(raw, headerId) {
       // bounded view-only fields so clients can submit the previous response.
       if(!record(s)||Object.keys(s).length>30)throw new RequestIssue();
       const row={};for(const [key,max] of [['evidenceId',180],['sourceId',180],['title',360],['summary',1400],['notes',1600]])optStr(s,key,max,row);
+      for(const [key,limit,size] of [['sourceKeys',32,20],['evidenceFields',16,60]]){
+        if(s[key]===undefined)continue;
+        if(!Array.isArray(s[key])||s[key].length>limit)throw new RequestIssue();
+        row[key]=s[key].map(v=>str(v,size,1));
+      }
       if(s.proof!==undefined) {
         if(typeof s.proof!=='string' || !/^[0-9a-f]{64}$/.test(s.proof))throw new RequestIssue();
         row.proof=s.proof;
@@ -230,7 +235,7 @@ export function createLiveRouter(runLive) {
     if(request.method!==method)return error('method',405,{Allow:method});
     if(!statusPath && (request.headers.get('Origin')!==origin || request.headers.get('Sec-Fetch-Site')==='cross-site'))return error('bad_origin',403);
     const binding=bindings(env);
-    const base={configured:binding.configured,databaseBound:binding.databaseBound};
+    const base={configured:binding.configured,databaseBound:binding.databaseBound,...(env.PPT_CORPUS_COVERAGE?{originalLibrary:env.PPT_CORPUS_COVERAGE}: {})};
     const status=(reason,headers={})=>json({...base,available:reason==='ready',reason,message:reasons[reason]},200,headers);
     const off=!base.configured?'missing_key':!base.databaseBound?'missing_database':null;
     let cfg, disabled=off;
@@ -264,7 +269,7 @@ export function createLiveRouter(runLive) {
       await purgeOldResults(db,now);
       if(statusPath)return status('ready',headers);
       // Only responses produced under the current evidence rules may be replayed.
-      const requestHash=await keys.sign('request/checked-v5/'+JSON.stringify(body));
+      const requestHash=await keys.sign('request/originals-v8/'+JSON.stringify(body));
       const context=cfg.grant+'/'+body.requestId+'/'+who.visitor;
       if(!await claim(db,cfg,who,body,requestHash,now)) {
         const existing=await db.prepare('SELECT visitor_id,request_hash,created_at,status,result_cipher,failure_status FROM ppt_live_turns WHERE grant_id=? AND request_id=?')
@@ -286,7 +291,7 @@ export function createLiveRouter(runLive) {
       }
       let result;
       try {
-        result=await runLive({body,env,fetcher:fetch});
+        result=await runLive({body,env,fetcher:fetch,visitor:who.visitor});
         if(!record(result))throw new Error('invalid result');
       } catch(failure) {
         const code=safeFailStatus(failure);

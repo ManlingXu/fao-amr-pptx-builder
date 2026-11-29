@@ -75,12 +75,18 @@
       if(!drawer.hidden&&drawer.dataset.mode==='source'){hideDrawer();return;}
       hideDrawer();drawer.hidden=false;drawer.dataset.mode='source';
       const row=active.rows?.[current];if(!row)return;
-      const heading=node('h3','',row.sourceTitle||row.source||'Source presentation'),meta=node('p','','Original slide '+row.page+' · '+(row.evidenceId||row.id||''));
-      const note=node('p','',row.summary||row.evidence||''),bar=node('div','review-source-actions');
-      for(const [name,href] of [['Source record',row.citationUrl],['Open original PowerPoint',row.sourceUrl||row.url]]){
-        if(!/^https?:\/\//i.test(href||''))continue;const a=node('a','',name);a.href=href;a.target='_blank';a.rel='noopener noreferrer';bar.append(a);
+      drawer.append(node('h3','','Slide sources'));
+      for(const ref of row.references?.length?row.references:[row]){
+        const title=node('p','', (ref.sourceTitle||ref.source||'Presentation')+' · original slide '+ref.page);
+        const bar=node('div','review-source-actions');
+        for(const [name,href] of [['Source record',ref.citationUrl],['Open original PowerPoint',ref.sourceUrl||ref.url]]){
+          if(!/^https?:\/\//i.test(href||''))continue;
+          const a=node('a','',name);a.href=href;a.target='_blank';a.rel='noopener noreferrer';bar.append(a);
+        }
+        drawer.append(title,bar);
       }
-      bar.append(btn('Back to preview',hideDrawer));drawer.append(heading,meta,note,bar);
+      if(row.evidenceFields?.length)drawer.append(node('p','','Evidence used · '+row.evidenceFields.join(', ')));
+      drawer.append(btn('Back to preview',hideDrawer));
     }
     function design(){
       if(!drawer.hidden&&drawer.dataset.mode==='design'){hideDrawer();return;}
