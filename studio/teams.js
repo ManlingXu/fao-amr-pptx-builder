@@ -281,7 +281,7 @@
     const form=el('form'),grid=el('div',null,'form-grid');
     const count=field('Number of slides','number',settings.count,grid);count.min=1;count.max=20;count.required=true;
     const langOptions=[['en','English'],['zh','中文 · Chinese']];
-    if (!browserEdition) langOptions.push(['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский']);
+    if (!browserEdition) langOptions.push(['fr','Français · French'],['es','Español · Spanish'],['ar','العربية · Arabic'],['ru','Русский · Russian']);
     if(!langOptions.some(([code])=>code===settings.language)) langOptions.push([settings.language,settings.language]);
     const lang=selectField('Output language',langOptions,settings.language,grid);
     const audience=field('Audience','text',settings.audience,grid);audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';

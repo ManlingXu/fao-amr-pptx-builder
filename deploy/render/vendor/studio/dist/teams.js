@@ -38,7 +38,14 @@
     choice.templateCover=!!prepared.cover;choice.templateClosing=!!prepared.closing;
   }
   const templateChoices = [['briefing','Briefing'],['nsa','NSA template'],['custom','Upload my own PowerPoint']];
-  const languageChoices = [['en','English'],['zh','中文 · Chinese'],['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский']];
+  const languageChoices = [
+    ['en','English'],
+    ['zh','中文 · Chinese'],
+    ['fr','Français · French'],
+    ['es','Español · Spanish'],
+    ['ar','العربية · Arabic'],
+    ['ru','Русский · Russian']
+  ];
   function templateLabel(value){return value==='custom'?preparedLabel():value==='briefing'?'Briefing':'NSA template';}
   function setupKey(){return 'ppt-builder.setup.v5.'+(live&&!live.offlineSelected?'live':'offline');}
   function rememberSetup(choice){if(browserEdition)try{sessionStorage.setItem(setupKey(),JSON.stringify({count:choice.count,countExact:choice.countExact===true,language:choice.language,audience:choice.audience,template:choice.template,preparedId:choice.preparedId||'',templateCover:!!choice.templateCover,templateClosing:!!choice.templateClosing}));}catch{}}
@@ -576,8 +583,7 @@
     if(requiredLogin||busy) return;
     const form=el('form'),grid=el('div',null,'form-grid');
     const count=field('Number of slides','number',settings.count,grid);count.min=1;count.max=20;count.required=true;
-    const langOptions=[['en','English'],['zh','中文 · Chinese']];
-    langOptions.push(['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский']);
+    const langOptions=[...languageChoices];
     if(!langOptions.some(([code])=>code===settings.language)) langOptions.push([settings.language,settings.language]);
     const lang=selectField('Output language',langOptions,settings.language,grid);
     const audience=field('Audience','text',settings.audience,grid);audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';
