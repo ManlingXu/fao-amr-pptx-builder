@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 import { gunzipSync } from 'node:zlib';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -25,6 +26,19 @@ function canonicalOrigin() {
 }
 
 async function buildStudio(origin, output) {
+  // Generate a blank 16:9 presentation using the PptxGenJS distribution bundled with Studio.
+  const writer = {setTimeout, clearTimeout, setImmediate, clearImmediate, Uint8Array, ArrayBuffer};
+  const writerPath = path.join(studio, 'dist/vendor/pptxgen.bundle.js');
+  runInNewContext(await readFile(writerPath, 'utf8'), writer, {filename: writerPath});
+  const blank = new writer.PptxGenJS();
+  blank.layout = 'LAYOUT_WIDE';
+  blank.title = 'Briefing';
+  blank.author = 'PPT Builder';
+  blank.addSlide();
+  const templateFolder = path.join(studio, 'dist/templates');
+  await mkdir(templateFolder, {recursive: true});
+  await writeFile(path.join(templateFolder, 'briefing.pptx'),
+    await blank.write({outputType: 'uint8array', compression: true}));
   const assets = await publicFiles(path.join(studio, 'dist'));
   const publicConfig = 'window.PPT_PUBLIC_ORIGINS=Object.freeze(' +
     JSON.stringify({libraryOrigin:origin, studioOrigin:origin}) + ');\n' +

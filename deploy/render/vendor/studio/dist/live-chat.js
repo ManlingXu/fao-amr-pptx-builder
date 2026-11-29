@@ -61,8 +61,8 @@
       const item=await window.preparedTemplate.load();
       if(!item||item.id!==opts.preparedId)return null;
       file=item.file;
-    }else file=await window.StudioTemplates.nsa();
-    return window.StudioTemplates.build(file,slides,{title:opts.topic,language:opts.language,cover:own&&!!opts.templateCover,closing:own&&!!opts.templateClosing});
+    }else file=await window.StudioTemplates.builtin(opts.template);
+    return window.StudioTemplates.build(file,slides,{title:opts.topic,language:opts.language,template:opts.template,layout:opts.layout||(opts.template==='briefing'?'split':'stacked'),cover:own&&!!opts.templateCover,closing:own&&!!opts.templateClosing});
   }
   async function setTemplate(file){
     if(!window.StudioTemplates?.validate)throw Error('The private template editor did not load. Refresh and retry.');
@@ -83,7 +83,7 @@
   }
   async function history(){
     const versions=[];
-    for(const v of state.versions)versions.push({id:v.id,slide_count:v.slides.length+(v.template==='custom'?Number(!!v.templateCover)+Number(!!v.templateClosing):0),language:v.language,template:v.template,filename:v.filename,files:await versionFiles(v,true)});
+    for(const v of state.versions)versions.push({id:v.id,slide_count:v.slides.length+(v.template==='custom'?Number(!!v.templateCover)+Number(!!v.templateClosing):0),language:v.language,template:v.template,layout:v.layout||(v.template==='briefing'?'split':'stacked'),filename:v.filename,rows:v.slides,files:await versionFiles(v,true)});
     return {...state,slides:slidesForDisplay(state.slides),settings:{...state.settings,model:'live'},messages:state.messages,
       versions,model_used:true,warnings:[...state.warnings,...(versions.some(v=>!v.files.pptx)?['A previous custom-template file was cleared on reload. Choose your template and generate again.']:[])]};
   }
@@ -115,7 +115,7 @@
       const download=data.download;
       const external=download.kind==='public'?publicDeck(download.url):'';
       if(!external&&download.kind!=='client')throw Error('The server did not provide a verified PowerPoint download.');
-      v={id:'v'+((state.sequence||0)+1),topic,language,template:settings.template==='custom'?'custom':'nsa',preparedId:settings.preparedId||'',templateCover:!!settings.templateCover,templateClosing:!!settings.templateClosing,theme:data.theme||theme,slides,warnings,url:external,
+      v={id:'v'+((state.sequence||0)+1),topic,language,template:settings.template||'briefing',layout:settings.layout,preparedId:settings.preparedId||'',templateCover:!!settings.templateCover,templateClosing:!!settings.templateClosing,theme:data.theme||theme,slides,warnings,url:external,
         filename:(typeof download.fileName==='string'?download.fileName:'AMR-Briefing.pptx').split(/[\\/]/).pop()};
       await versionFiles(v);
     }
@@ -131,5 +131,16 @@
     if(path==='/api/reset'||path==='/api/logout')reset();
     return window.browserAPI(method,path,body);
   }
-  window.liveStudio={libraryOrigin,probe,choose,get active(){return active;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,offline,publicDeck};
+  async function restyle(version,choice){
+    const prior=state.versions.find(item=>item.id===version);
+    if(!prior)throw Error('This version is no longer in this session.');
+    const seq=(state.sequence||0)+1;
+    const v={...prior,id:'v'+seq,template:choice.template,layout:choice.layout,preparedId:choice.preparedId||'',templateCover:false,templateClosing:false,slides:structuredClone(prior.slides),filename:'AMR-'+choice.template+'-v'+seq+'.pptx'};
+    await versionFiles(v);
+    state.sequence=seq;state.versions.push(v);
+    if(state.versions.length>12)clearFiles(state.versions.shift());
+    state.settings={...state.settings,...choice};state.reply='Applied the selected design to all '+v.slides.length+' slides from '+prior.id+'.';
+    state.messages.push({role:'assistant',content:state.reply});persist();return history();
+  }
+  window.liveStudio={libraryOrigin,probe,choose,get active(){return active;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,restyle,offline,publicDeck};
 })();

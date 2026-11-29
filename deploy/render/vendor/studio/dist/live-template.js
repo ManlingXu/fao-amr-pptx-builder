@@ -213,6 +213,54 @@
     const item=slide.importNode(shape,true);tree.append(item);return item;
   }
   function emptySlide(){return parse('<p:sld xmlns:p="'+P+'" xmlns:a="'+A+'" xmlns:r="'+R+'"><p:cSld><p:spTree>'+groupFrame+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>');}
+  function nativeFill(color){
+    const type=/^[A-F0-9]{6}$/i.test(color)?'srgbClr':'schemeClr';
+    return '<a:solidFill><a:'+type+' val="'+xmlSafe(color)+'"/></a:solidFill>';
+  }
+  const figureBytes=new Map();
+  function loadFigure(path){
+    if(!figureBytes.has(path)){
+      figureBytes.set(path,fetch(new URL(path,scriptBase)).then(response=>{
+        if(!response.ok)throw Error('The original figure could not be loaded. Please retry.');
+        return response.arrayBuffer();
+      }).catch(err=>{figureBytes.delete(path);throw err;}));
+    }
+    return figureBytes.get(path);
+  }
+  async function paintParts(slide,rels,zip,types,spec,box,lang){
+    const tree=first(slide,P,'spTree');
+    let id=Math.max(1,...elements(tree,P,'cNvPr').map(el=>+el.getAttribute('id')||0));
+    for(const part of spec){
+      const nv='<p:cNvPr id="'+(++id)+'" name="'+xmlSafe(part.name)+'"/>';
+      const frame='<a:xfrm><a:off x="'+Math.round(box.width*part.x)+'" y="'+Math.round(box.height*part.y)+'"/><a:ext cx="'+Math.round(box.width*part.w)+'" cy="'+Math.round(box.height*part.h)+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>';
+      let markup;
+      if(part.type==='image'){
+        const name='brief-'+part.src.split('/').slice(-2).join('-');
+        const path='ppt/media/'+name;
+        if(!zip.file(path))zip.file(path,await loadFigure(part.src));
+        if(!elements(types,CT,'Default').some(el=>el.getAttribute('Extension')==='png')){
+          const t=types.createElementNS(CT,'Default');t.setAttribute('Extension','png');t.setAttribute('ContentType','image/png');types.documentElement.append(t);
+        }
+        const rid=freshRel(rels);relAdd(rels,rid,'image','/'+path);
+        markup='<p:pic><p:nvPicPr>'+nv+'<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>'+frame+'</p:spPr></p:pic>';
+      }else{
+        let body='';
+        if(part.type==='text'){
+          let click='';
+          if(safeURL(part.link)){
+            const rid=freshRel(rels);relAdd(rels,rid,'hyperlink',part.link,true);click='<a:hlinkClick r:id="'+rid+'"/>';
+          }
+          const font='<a:latin typeface="Arial"/><a:ea typeface="Microsoft YaHei"/><a:cs typeface="Arial"/>';
+          const lines=String(part.txt).split(/\r?\n/).map(line=>'<a:p><a:pPr'+(/^ar/.test(lang)?' rtl="1" algn="r"':'')+'><a:buNone/></a:pPr><a:r><a:rPr lang="'+xmlSafe(lang)+'" sz="'+part.pt*100+'" b="'+Number(part.bold)+'">'+nativeFill(part.color)+font+click+'</a:rPr><a:t>'+xmlSafe(line)+'</a:t></a:r></a:p>').join('');
+          body='<p:txBody><a:bodyPr lIns="0" tIns="0" rIns="0" bIns="0" wrap="square" anchor="t"><a:spAutoFit/></a:bodyPr><a:lstStyle/>'+lines+'</p:txBody>';
+        }
+        const fill=part.type==='rect'?nativeFill(part.color):'<a:noFill/>';
+        markup='<p:sp><p:nvSpPr>'+nv+'<p:cNvSpPr'+(part.type==='text'?' txBox="1"':'')+'/><p:nvPr/></p:nvSpPr><p:spPr>'+frame+fill+'<a:ln><a:noFill/></a:ln></p:spPr>'+body+'</p:sp>';
+      }
+      const wrapper=parse('<p:spTree xmlns:p="'+P+'" xmlns:a="'+A+'" xmlns:r="'+R+'">'+markup+'</p:spTree>');
+      tree.append(slide.importNode(wrapper.documentElement.firstElementChild,true));
+    }
+  }
   async function branding(state,slide,rels,copy){
     if(!state.exemplar)return;
     const ex=state.exemplar,original=await read(state.source,ex.path),tree=first(slide,P,'spTree');
@@ -261,7 +309,7 @@
     const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim();
     const lang=clean(options.language||options.locale||'en');
     const rows=selected.map((r,i)=>{
-      const d={title:clean(r.title),summary:clean(r.summary||r.evidence||r.body),url:safeURL(r.sourceUrl||r.url||r.publisherUrl),
+      const d={sourceId:clean(r.sourceId),title:clean(r.title),summary:clean(r.summary||r.evidence||r.body),url:safeURL(r.sourceUrl||r.url||r.publisherUrl),
         page:Number(r.page??r.originalPage),sourceTitle:clean(r.sourceTitle||r.source||r.publisher||'Source'),recordUrl:safeURL(r.citationUrl||r.recordUrl),publisherUrl:safeURL(r.publisherUrl),archiveMember:clean(r.archiveMember),notes:clean(r.notes)};
       if(!d.title||!d.summary||!d.url||!Number.isInteger(d.page)||d.page<1)throw Error('Slide '+(i+1)+' needs checked text, an original page number and a source link.');
       return d;
@@ -270,6 +318,10 @@
     for(const [index,d] of items.entries()){
       const slide=emptySlide(),sr=relationships(),n=index+1,path='ppt/slides/slide'+n+'.xml';
       relAdd(sr,'rIdLayout','slideLayout','/'+layout.layoutPath);await branding(s,slide,sr,copy);
+      if(window.BriefLayout){
+        const parts=window.BriefLayout.compose({...d,citationUrl:d.recordUrl},s.box,options,index,items.length);
+        await paintParts(slide,sr,zip,types,parts,s.box,lang);
+      }else{
       const phs=shapes(layout.layout).filter(s=>ph(s));
       let title=phs.find(x=>['title','ctrTitle'].includes(type(x)));
       title=title?placeholder(slide,title):newTextBox(slide,'Presentation title',.07,.08,.86,.18,s.box);
@@ -282,6 +334,8 @@
         const rid=freshRel(sr);relAdd(sr,rid,'hyperlink',d.url,true);
         const link=slide.createElementNS(A,'a:hlinkClick');link.setAttributeNS(R,'r:id',rid);rp.append(link);
       }
+      }
+      if(d.url&&!elements(sr,PK,'Relationship').some(r=>r.getAttribute('Target')===d.url))relAdd(sr,freshRel(sr),'hyperlink',d.url,true);
       addNotes(zip,types,path,sr,n,[...new Set([d.title,d.notes,d.summary,d.page?d.sourceTitle+' · '+words(lang)[2]+' '+d.page:'',d.url,d.archiveMember,d.publisherUrl,d.recordUrl].filter(Boolean))],noteMaster);
       zip.file(path,encode(slide));zip.file(fileRel(path),encode(sr));contentPart(types,path,'slide');
       const rid=freshRel(pr);relAdd(pr,rid,'slide', '/'+path);appendID('sldIdLst','sldId',rid,String(255+n));
@@ -297,5 +351,14 @@
     }).catch(e=>{bundled=null;throw e;});
     return bundled;
   }
-  window.StudioTemplates=Object.freeze({validate,build,nsa});
+  let briefing;
+  function builtin(choice){
+    if(choice!=='briefing')return nsa();
+    if(!briefing)briefing=fetch(new URL('templates/briefing.pptx',scriptBase)).then(async response=>{
+      if(!response.ok)throw Error('The briefing layout could not be opened. Retry.');
+      return new File([await response.blob()],'Briefing.pptx');
+    }).catch(error=>{briefing=null;throw error;});
+    return briefing;
+  }
+  window.StudioTemplates=Object.freeze({validate,build,nsa,builtin,ensureZip});
 })();

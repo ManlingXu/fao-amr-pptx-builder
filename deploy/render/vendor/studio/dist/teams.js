@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const browserEdition = window.BROWSER_EDITION === true;
   const live = browserEdition ? window.liveStudio : null;
-  const defaults = {count: 5, mode: 'hybrid', template: browserEdition ? 'nsa' : 'original', language: 'en', audience: '', min_year: null, model: 'offline'};
+  const defaults = {count: 5, mode: 'hybrid', template: browserEdition ? 'briefing' : 'original', language: 'en', audience: '', min_year: null, model: 'offline'};
   const suggestions = [
     ['book', '', 'Antimicrobial stewardship', 'Prepare a briefing for veterinary teams.', 'Create a briefing for veterinary teams on antimicrobial stewardship in food-producing animals.'],
     ['leaf', 'green', 'Poultry & prevention', 'Explore responsible use on farms.', 'Build a farmer training deck about poultry, disease prevention and responsible antimicrobial use.'],
@@ -37,9 +37,9 @@
     }
     choice.templateCover=!!prepared.cover;choice.templateClosing=!!prepared.closing;
   }
-  const templateChoices = [['nsa','NSA template'],['custom','Upload my own PowerPoint']];
+  const templateChoices = [['briefing','Briefing'],['nsa','NSA template'],['custom','Upload my own PowerPoint']];
   const languageChoices = [['en','English'],['zh','中文 · Chinese'],['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский']];
-  function templateLabel(value){return value==='custom'?preparedLabel():'NSA template';}
+  function templateLabel(value){return value==='custom'?preparedLabel():value==='briefing'?'Briefing':'NSA template';}
   function setupKey(){return 'ppt-builder.setup.v5.'+(live?.active?'live':'offline');}
   function rememberSetup(choice){if(browserEdition)try{sessionStorage.setItem(setupKey(),JSON.stringify({count:choice.count,language:choice.language,audience:choice.audience,template:choice.template,preparedId:choice.preparedId||'',templateCover:!!choice.templateCover,templateClosing:!!choice.templateClosing}));}catch{}}
   function restoreSetup(){
@@ -48,7 +48,7 @@
   }
   function clearSetup(){if(browserEdition)try{sessionStorage.removeItem(setupKey());}catch{}}
   function currentPreset(value){
-    return value==='custom'?'custom':'nsa';
+    return ['briefing','custom','nsa'].includes(value)?value:'briefing';
   }
   function languageCode(input){
     const raw=input.trim().replaceAll('_','-');
@@ -246,9 +246,33 @@
     }
     return links;
   }
+  async function previewVersion(version){
+    if(!version?.files?.pptx){info('Generate a PowerPoint to open its full preview.');return;}
+    await window.DeckReview.show(version,async(id,choice,file)=>{
+      if(file){await live.setTemplate(file);prepared=await window.preparedTemplate.save(file,{cover:false,closing:false});loadedPreparedId=prepared.id;}
+      if(choice.template==='custom'){
+        await readPrepared();if(!prepared)throw Error('Select a PowerPoint template to continue.');
+        choice.preparedId=prepared.id;
+      }
+      const next=live?.active?await live.restyle(id,choice):await window.browserAPI('POST','/api/export',{version:id,settings:{...choice,templateCover:false,templateClosing:false}});
+      transcript.push({role:'assistant',text:next.reply});applyState(next);storeMessages();return next.versions.at(-1);
+    });
+  }
+  async function previewCurrent(){
+    if(busy)return;
+    let v=current.versions?.at(-1);
+    const same=(a,b)=>a?.length===b?.length&&a?.every((r,i)=>r.evidenceId===b[i].evidenceId&&r.title===b[i].title&&(r.summary||r.evidence)===(b[i].summary||b[i].evidence));
+    if(!v||!same(v.rows,current.slides)){
+      await requestTurn(true);v=current.versions?.at(-1);
+      if(!v||!same(v.rows,current.slides))return;
+    }
+    await previewVersion(v);
+  }
   function fileCard(v) {
     const row = el('div',null,'file-item'), box=el('div');
-    box.append(el('h3','Presentation · '+v.id),el('small',[slideCountLabel(v.slide_count),browserEdition?(v.template==='custom'?'Private template':templateLabel(v.template)):v.template,v.language?.toUpperCase()].filter(Boolean).join(' · ')),downloadLinks(v));
+    box.append(el('h3','Presentation · '+v.id),el('small',[slideCountLabel(v.slide_count),browserEdition?(v.template==='custom'?'Private template':templateLabel(v.template)):v.template,v.language?.toUpperCase()].filter(Boolean).join(' · ')));
+    if(browserEdition&&v.files?.pptx)box.append(button('Preview this version',()=>previewVersion(v),'inline-btn','slide'));
+    box.append(downloadLinks(v));
     row.append(avatar(),box);
     return row;
   }
@@ -321,7 +345,11 @@
       const ol=el('ol',null,'slide-list'); slides.slice(0,3).forEach(s=>ol.append(el('li',s.title))); card.append(ol);
       if(slides.length>3) card.append(el('small','+'+(slides.length-3)+' more in preview','hint'));
       const make=button('Generate PowerPoint',()=>requestTurn(true),'inline-btn primary','slide'); make.dataset.busy='true'; make.disabled=busy;
-      actions.append(make,button('Preview',()=>inspect(slides),'inline-btn'),button('Sources & checks',()=>inspect(slides,'sources'),'inline-btn'));
+      if(browserEdition){
+        const full=button('Preview full PowerPoint',previewCurrent,'inline-btn primary','slide');full.dataset.busy='true';full.disabled=busy;
+        actions.append(full,button('Review outline',()=>inspect(slides),'inline-btn'));
+      }else actions.append(make,button('Preview',()=>inspect(slides),'inline-btn'));
+      actions.append(button('Sources & checks',()=>inspect(slides,'sources'),'inline-btn'));
       card.append(actions); lastBody.append(card);
     }
     if (lastBody) {
@@ -448,7 +476,7 @@
       const own=t.value==='custom';upload.parentElement.hidden=!own;
       stencil.textContent=own?((upload.files[0]||prepared)?.name? 'Selected: '+(upload.files[0]||prepared).name+'. ':'')+
         'Your file stays in this browser tab. New slides use its master, layout, artwork and slide size.':
-        'New evidence slides use the NSA PowerPoint template.';
+        'New slides use the '+(t.value==='briefing'?'briefing design':'NSA PowerPoint template')+'. You can change the design after previewing the full deck.';
     }
     t.onchange=templateInfo;upload.onchange=templateInfo;templateInfo();
     const problem=el('p',null,'error-msg');problem.setAttribute('role','alert');

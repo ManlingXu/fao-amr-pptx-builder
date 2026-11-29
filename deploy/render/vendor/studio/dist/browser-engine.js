@@ -3,7 +3,7 @@
   'use strict';
   if (!window.BROWSER_EDITION) return;
   const storageKey = 'ppt-builder.browser.tab.v5';
-  const defaults = {count: 5, language: 'en', template: 'nsa', audience: '', mode: 'hybrid', model: 'offline', min_year: null};
+  const defaults = {count: 5, language: 'en', template: 'briefing', audience: '', mode: 'hybrid', model: 'offline', min_year: null};
   const fresh = () => ({topic: '', settings: {...defaults}, slides: [], versions: [], messages: [], reply: '', warnings: []});
   let state = fresh();
   try { state = JSON.parse(sessionStorage.getItem(storageKey) || 'null') || state; } catch {}
@@ -91,10 +91,10 @@
     if(files.has(v.id))return files.get(v.id);
     const cfg=v.settings,own=cfg.template==='custom';
     const prepared=own?await window.preparedTemplate.load():null;
-    const file=own?(prepared?.id===cfg.preparedId?prepared?.file:null):await window.StudioTemplates.nsa();
+    const file=own?(prepared?.id===cfg.preparedId?prepared?.file:null):await window.StudioTemplates.builtin(cfg.template);
     if(required&&!file)throw Error('Choose your PowerPoint file again in the setup card.');
     const cover=own&&!!cfg.templateCover,closing=own&&!!cfg.templateClosing;
-    const options={language:cfg.language,title:v.topic,cover,closing};
+    const options={language:cfg.language,title:v.topic,template:cfg.template,layout:cfg.layout||(cfg.template==='briefing'?'split':'stacked'),cover,closing};
     const blob=file?await window.StudioTemplates.build(file,v.slides,options):null;
     const jsonLink=obj=>URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
     const links={sources:jsonLink({version:v.id,topic:v.topic,slides:v.slides.map((s,i)=>({output_slide:i+1+Number(cover),source:s.source,original_slide:s.page,url:s.url,citationUrl:s.citationUrl,evidenceId:s.evidenceId,evidence:s.evidence}))}),qa:jsonLink(qa(v))};
@@ -103,7 +103,7 @@
   }
   async function snapshot(rows) {
     const versions=[];
-    for(const v of state.versions) versions.push({id:v.id,slide_count:v.slides.length+Number(!!v.settings.templateCover)+Number(!!v.settings.templateClosing),template:v.settings.template,mode:v.settings.mode,language:v.settings.language,created_at:v.created_at,files:await buildFiles(v)});
+    for(const v of state.versions) versions.push({id:v.id,slide_count:v.slides.length+Number(!!v.settings.templateCover)+Number(!!v.settings.templateClosing),template:v.settings.template,layout:v.settings.layout||(v.settings.template==='briefing'?'split':'stacked'),rows:v.slides,mode:v.settings.mode,language:v.settings.language,created_at:v.created_at,files:await buildFiles(v)});
     return {...state,versions,stats:scope(rows),model_used:'offline',edition:'browser'};
   }
   const addMessage=(role,content)=>{state.messages.push({role,content,text:content,...(role==='assistant'?{citations:state.citations||[],sourceSuggestions:state.sourceSuggestions||[]}:{})}); if(state.messages.length>60)state.messages.splice(0,2);};

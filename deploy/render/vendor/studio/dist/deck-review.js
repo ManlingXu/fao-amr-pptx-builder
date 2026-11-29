@@ -1,0 +1,121 @@
+(() => {
+  'use strict';
+  const node=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
+  const btn=(label,fn,cls='')=>{const el=node('button',cls,label);el.type='button';el.onclick=fn;return el;};
+  const templates={briefing:'Briefing',nsa:'NSA template',custom:'Uploaded template'};
+  const layouts={split:'Side by side',stacked:'Figure below text'};
+  const signature=v=>[v.template,v.layout].join('|');
+  async function show(first,restyle){
+    const dia=node('dialog','deck-review'),shell=node('div','review-shell');
+    dia.setAttribute('aria-label','Full PowerPoint preview');
+    document.body.append(dia);dia.append(shell);
+    const header=node('header','review-head'),identity=node('div'),small=node('div','review-meta'),title=node('h2','','Full PowerPoint preview');
+    identity.append(small,title);
+    const close=btn('×',()=>dia.close(),'review-close');close.setAttribute('aria-label','Close full preview');
+    header.append(identity,close);
+    const workspace=node('div','review-workspace'),toc=node('nav','review-toc'),pages=node('section','review-pages');
+    toc.setAttribute('aria-label','All slides');pages.tabIndex=0;pages.setAttribute('aria-label','Full slide pages');
+    workspace.append(toc,pages);
+    const controls=node('div','review-controls'),source=btn('View source',sourceToggle),choose=btn('Choose layout & template',design,'review-primary'),download=node('a','review-download','Download PPTX');
+    const versions=node('select','review-versions');versions.setAttribute('aria-label','Preview version');
+    versions.onchange=()=>load(list.find(v=>v.id===versions.value));
+    controls.append(versions,source,choose,download);
+    const drawer=node('section','review-drawer');drawer.hidden=true;
+    const status=node('p','review-status');status.setAttribute('role','status');status.hidden=true;
+    shell.append(header,workspace,drawer,status,controls);dia.showModal();close.focus();
+    let active=first,reader=null,current=0,papers=[],tokens=0,observer=null,applying=false;
+    const list=[first];let navs=[];
+    const notify=message=>{status.textContent=message;status.hidden=!message;};
+    const hideDrawer=()=>{drawer.hidden=true;drawer.replaceChildren();};
+    dia.addEventListener('close',()=>{tokens++;observer?.disconnect();reader?.close();dia.remove();},{once:true});
+    function goto(i){
+      const n=papers[i];if(!n)return;
+      pages.scrollTo({top:pages.scrollTop+n.getBoundingClientRect().top-pages.getBoundingClientRect().top-10,behavior:'instant'});select(i);
+    }
+    function select(i){
+      current=i;navs.forEach((b,k)=>{b.classList.toggle('review-current',i===k);if(i===k)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+      const row=active.rows?.[i];source.disabled=!row;source.textContent=row?'Source · slide '+(row.page||row.originalPage):'View source';
+    }
+    pages.onscroll=()=>{
+      if(!papers.length)return;
+      const target=pages.getBoundingClientRect().top+pages.clientHeight*.44;
+      let i=papers.findIndex(p=>p.getBoundingClientRect().bottom>target);
+      if(pages.scrollHeight-pages.scrollTop-pages.clientHeight<3)i=papers.length-1;
+      if(i>=0)select(i);
+    };
+    dia.onkeydown=event=>{
+      if(drawer.contains(event.target)||['SELECT','INPUT','A'].includes(event.target.tagName))return;
+      if(['ArrowRight','ArrowLeft','PageDown','PageUp'].includes(event.key)){
+        event.preventDefault();goto(Math.max(0,Math.min(papers.length-1,current+(['ArrowRight','PageDown'].includes(event.key)?1:-1))));
+      }
+    };
+    async function load(v){
+      const token=++tokens;
+      hideDrawer();notify('Opening PowerPoint…');choose.disabled=true;source.disabled=true;
+      reader?.close();reader=null;active=v;toc.replaceChildren();pages.replaceChildren();papers=[];navs=[];
+      versions.replaceChildren(...list.map(item=>{const op=node('option','','Version '+item.id.replace(/^v/,'')+' · '+(templates[item.template]||item.template));op.value=item.id;return op;}));versions.value=v.id;
+      small.textContent=(templates[v.template]||v.template)+'  /  '+(layouts[v.layout]||'Layout')+'  /  '+v.slide_count+' slides';
+      download.href=v.files.pptx;download.download=v.filename||'AMR-'+v.template+'-'+v.id+'.pptx';
+      try{
+        const next=await window.DeckReader.open(v.files.pptx);
+        if(token!==tokens){next.close();return;}reader=next;
+        for(let i=0;i<next.count;i++){
+          const {paper,title,sourceLink}=await next.render(i);
+          if(token!==tokens)return;
+          const container=node('article','review-page');
+          container.setAttribute('aria-label','Slide '+(i+1)+' of '+next.count);container.append(paper);
+          if(sourceLink)container.dataset.source=sourceLink;
+          const label=node('div','review-pagenum','Slide '+(i+1)+' of '+next.count);
+          container.append(label);pages.append(container);papers.push(container);
+          const jump=btn('',()=>goto(i),'review-jump');jump.append(node('span','review-num',String(i+1).padStart(2,'0')),node('span','',title));
+          jump.setAttribute('aria-label','Slide '+(i+1)+': '+title);navs.push(jump);toc.append(jump);
+        }
+        notify('');choose.disabled=false;goto(0);
+      }catch(err){if(token===tokens)notify(err.message||'PowerPoint preview is unavailable.');}
+    }
+    function sourceToggle(){
+      if(!drawer.hidden&&drawer.dataset.mode==='source'){hideDrawer();return;}
+      hideDrawer();drawer.hidden=false;drawer.dataset.mode='source';
+      const row=active.rows?.[current];if(!row)return;
+      const heading=node('h3','',row.sourceTitle||row.source||'Source presentation'),meta=node('p','','Original slide '+row.page+' · '+(row.evidenceId||row.id||''));
+      const note=node('p','',row.summary||row.evidence||''),bar=node('div','review-source-actions');
+      for(const [name,href] of [['Source record',row.citationUrl],['Open original PowerPoint',row.sourceUrl||row.url]]){
+        if(!/^https?:\/\//i.test(href||''))continue;const a=node('a','',name);a.href=href;a.target='_blank';a.rel='noopener noreferrer';bar.append(a);
+      }
+      bar.append(btn('Back to preview',hideDrawer));drawer.append(heading,meta,note,bar);
+    }
+    function design(){
+      if(!drawer.hidden&&drawer.dataset.mode==='design'){hideDrawer();return;}
+      hideDrawer();drawer.hidden=false;drawer.dataset.mode='design';
+      const heading=node('h3','','Choose layout & template'),form=node('form','review-form');
+      const temp=node('select'),layout=node('select'),file=node('input');file.type='file';file.accept='.pptx,.potx';let chosen=null;
+      const label=(txt,input)=>{const w=node('label','',txt);w.append(input);return w;};
+      function option(el,id,text){const op=node('option','',text);op.value=id;el.append(op);}
+      option(temp,'briefing','Briefing');option(temp,'nsa','NSA template');option(temp,'custom','Upload my PowerPoint');
+      for(const [id,text] of Object.entries(layouts))option(layout,id,text);
+      temp.value=active.template;layout.value=active.layout||'split';
+      const own=label('PowerPoint template',file);own.hidden=temp.value!=='custom';
+      const problem=node('span','review-form-error');problem.setAttribute('role','alert');
+      temp.onchange=()=>{own.hidden=temp.value!=='custom';if(temp.value!==active.template)layout.value=temp.value==='briefing'?'split':'stacked';problem.textContent='';};
+      file.onchange=()=>{chosen=file.files[0]||null;};
+      const apply=node('button','review-primary','Apply & preview');apply.type='submit';
+      const cancel=btn('Back',hideDrawer);
+      form.append(label('Template',temp),label('Slide layout',layout),own,apply,cancel,problem);drawer.append(heading,form);temp.focus();
+      form.onsubmit=async e=>{
+        e.preventDefault();if(applying)return;
+        if(temp.value==='custom'&&!chosen&&active.template!=='custom'){problem.textContent='Choose a .pptx or .potx file.';file.focus();return;}
+        const choice={template:temp.value,layout:layout.value};
+        if(signature(choice)===signature(active)&&!chosen){hideDrawer();return;}
+        applying=true;apply.disabled=cancel.disabled=versions.disabled=choose.disabled=true;apply.textContent='Applying…';problem.textContent='';
+        try{
+          const next=await restyle(active.id,choice,chosen);
+          if(!dia.open)return;
+          list.push(next);await load(next);
+        }catch(err){problem.textContent=err.message||'Could not apply this design.';apply.textContent='Apply & preview';apply.disabled=cancel.disabled=false;}
+        finally{applying=false;versions.disabled=choose.disabled=false;}
+      };
+    }
+    await load(first);
+  }
+  window.DeckReview={show};
+})();
