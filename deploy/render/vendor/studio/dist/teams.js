@@ -226,22 +226,38 @@
       parent.append(group);
     }
   }
+  function additionalSources(parent, references) {
+    if(!references.length)return;
+    const more=el('details',null,'additional-sources');
+    more.append(el('summary','Additional references'));
+    sourcePageLinks(more,references);
+    parent.append(more);
+  }
   function versionSources(version){
-    const {slides,counts}=window.SlideSources.describe(version.rows,version);
-    if(!counts.uniqueOriginalPages)return null;
+    const {slides,primaryCounts}=window.SlideSources.describe(version.rows,version);
+    if(!primaryCounts.uniqueOriginalPages)return null;
     const details=el('details',null,'version-sources');
-    details.append(el('summary',quantity(counts.uniqueOriginalPages,'original page')+' cited from '+quantity(counts.sourcePresentations,'presentation')));
-    const first=slides.find(s=>s.references.length).references[0];
-    if(counts.sourcePresentations===1)details.append(el('div',first.sourceTitle||first.source||first.sourceId,'original-document'));
-    const list=el('div',null,'source-map');list.setAttribute('aria-label','Sources by output slide');
+    details.append(el('summary','Primary source pages · '+quantity(primaryCounts.uniqueOriginalPages,'original page')+' from '+quantity(primaryCounts.sourcePresentations,'presentation')));
+    const first=slides.find(s=>s.primaryReference).primaryReference;
+    if(primaryCounts.sourcePresentations===1)details.append(el('div',first.sourceTitle||first.source||first.sourceId,'original-document'));
+    const list=el('div',null,'source-map');list.setAttribute('aria-label','Primary source by output slide');
+    const additional=el('details',null,'additional-sources');
+    additional.append(el('summary','Additional references'));
     for(const item of slides){
-      if(!item.references.length)continue;
+      if(!item.primaryReference)continue;
       const line=el('div',null,'source-map-row');
       line.append(el('strong','Slide '+item.slide));
-      const refs=el('div');sourcePageLinks(refs,item.references,counts.sourcePresentations>1);line.append(refs);
+      const refs=el('div');sourcePageLinks(refs,[item.primaryReference],primaryCounts.sourcePresentations>1);line.append(refs);
       list.append(line);
+      if(item.supportingReferences.length){
+        const extra=el('div',null,'source-map-row'),links=el('div');
+        extra.append(el('strong','Slide '+item.slide),links);
+        sourcePageLinks(links,item.supportingReferences);
+        additional.append(extra);
+      }
     }
     details.append(list);
+    if(slides.some(s=>s.supportingReferences.length))details.append(additional);
     return details;
   }
   function inspect(slides, tab = 'preview') {
@@ -266,7 +282,11 @@
         slides.forEach((s,i) => {
           const d = el('details',null,'list-detail'); d.open = i === 0;
           d.append(el('summary',(i+1)+'. '+s.title));
-          if(window.SlideSources)sourcePageLinks(d,window.SlideSources.referencesFor(s));
+          if(window.SlideSources){
+            const {primaryReference,supportingReferences}=window.SlideSources.rolesFor(s);
+            if(primaryReference){d.append(el('strong','Primary source'));sourcePageLinks(d,[primaryReference]);}
+            additionalSources(d,supportingReferences);
+          }
           else {detailText(d,'Source',s.source);detailText(d,'Original slide',s.page);}
           detailText(d,'Issued',s.issued); detailText(d,s.adapted?'Adapted slide text':'Evidence',s.evidence); detailText(d,'Method',s.method);
           const href = safeLink(s.url);

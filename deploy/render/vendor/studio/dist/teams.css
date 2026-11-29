@@ -44,3 +44,5 @@ dialog{width:min(552px,calc(100vw - 32px));max-height:87dvh;border:1px solid #de
 .original-page-links{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .original-page-links .original-document{flex-basis:100%;margin:2px 0}
 .original-page-links a{font-size:12px;line-height:1.5;text-decoration:underline;text-underline-offset:2px}
+
+.additional-sources{margin:8px 0}.additional-sources>summary{cursor:pointer;font-size:13px}.additional-sources[open]>summary{margin-bottom:6px}

@@ -78,7 +78,7 @@
       if(blob)files.pptx=fileLink(blob);
       else if(!recover)throw Error('Choose your PowerPoint file again in the setup card.');
       const sources=window.SlideSources.describe(v.slides,v);
-      files.sources=reportLink({version:v.id,topic:v.topic,language:v.language,sourceSummary:sources.counts,slides:v.slides.map((s,i)=>({slide:sources.slides[i].slide,evidenceId:s.evidenceId,title:s.title,summary:s.summary,source:s.sourceTitle,originalPage:s.page,references:sources.slides[i].references,evidenceFields:s.evidenceFields||[],sourceUrl:s.sourceUrl,citationUrl:s.citationUrl}))});
+      files.sources=reportLink({version:v.id,topic:v.topic,language:v.language,sourceSummary:sources.counts,primarySourceSummary:sources.primaryCounts,slides:v.slides.map((s,i)=>({slide:sources.slides[i].slide,evidenceId:s.evidenceId,title:s.title,summary:s.summary,source:sources.slides[i].primaryReference?.sourceTitle||s.sourceTitle,originalPage:sources.slides[i].primaryReference?.page,primaryReference:sources.slides[i].primaryReference,supportingReferences:sources.slides[i].supportingReferences,references:sources.slides[i].references,evidenceFields:s.evidenceFields||[],sourceUrl:s.sourceUrl,citationUrl:s.citationUrl}))});
       const checks=[{name:'Slides returned',count:v.slides.length},{name:'Every output slide has an evidence identifier and original page',pass:v.slides.every(s=>s.evidenceId&&s.page>0)},{name:'Publisher and citation links present',pass:v.slides.every(s=>url(s.sourceUrl)&&url(s.citationUrl))}];
       files.qa=reportLink({version:v.id,scope:'Structural source and slide checks',checks,warnings:v.warnings});
       if(files.pptx)cachedFiles.set(v.id,files);return files;

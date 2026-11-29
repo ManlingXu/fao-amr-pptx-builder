@@ -91,7 +91,7 @@
     const blob=file?await window.StudioTemplates.build(file,v.slides,options):null;
     const jsonLink=obj=>URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
     const sources=window.SlideSources.describe(v.slides,cfg);
-    const links={sources:jsonLink({version:v.id,topic:v.topic,sourceSummary:sources.counts,slides:v.slides.map((s,i)=>({output_slide:sources.slides[i].slide,source:s.source,original_slide:s.page,url:s.url,citationUrl:s.citationUrl,evidenceId:s.evidenceId,evidence:s.evidence,references:sources.slides[i].references}))}),qa:jsonLink(qa(v))};
+    const links={sources:jsonLink({version:v.id,topic:v.topic,sourceSummary:sources.counts,primarySourceSummary:sources.primaryCounts,slides:v.slides.map((s,i)=>({output_slide:sources.slides[i].slide,source:sources.slides[i].primaryReference?.sourceTitle||s.source,original_slide:sources.slides[i].primaryReference?.page,url:s.url,citationUrl:s.citationUrl,evidenceId:s.evidenceId,evidence:s.evidence,primaryReference:sources.slides[i].primaryReference,supportingReferences:sources.slides[i].supportingReferences,references:sources.slides[i].references}))}),qa:jsonLink(qa(v))};
     if(blob){links.pptx=URL.createObjectURL(blob);files.set(v.id,links);}
     return links;
   }

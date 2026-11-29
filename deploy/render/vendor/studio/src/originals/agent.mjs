@@ -236,19 +236,39 @@ export async function originalTurn({body,env,fetcher,visitor}){
   const writeInput={request:message,subject:research,intent,edit:edit?plan.edit:'none',editFields:fields,
     scope:plan.scope||'library',selection:plan.selection||'pages',outputLanguage:state.language,audience:settings.audience||'',
     ...(plan.scope==='current_draft'&&!edit?{currentDraft:atPositions(prior,plan.targets).map(s=>({position:prior.indexOf(s)+1,...slim(s)}))}:{})};
+  const newSlides=deck&&(!edit||plan.edit==='expand');
+  const combinedPositions=new Set(plan.combinedSourceSlides||[]);
+  const outputPosition=index=>index+1+unchanged.length;
+  const singlePageAt=index=>newSlides&&!combinedPositions.has(outputPosition(index));
+  const mixedPages=new Map();
   let reportedGap='',topic='',checkReason='';
-  async function writeAndCheck(positions,corpus,existing=[],repair=false){
+  async function writeAndCheck(positions,corpus,existing=[],repair=false,repairPages=new Map()){
     const byId=new Map(corpus.map(c=>[c.id,c]));
-    const selectedSlots=positions.map(i=>editJobs[i]).filter(Boolean);
+    function slotAt(index){
+      const allowed=repairPages.get(index);
+      if(!allowed)return editJobs[index];
+      return {currentPositions:[],current:[],originalSourceIds:[],allowedSourceIds:[allowed]};
+    }
+    const selectedSlots=positions.map(slotAt);
+    const slotsForAuthor=selectedSlots.some(Boolean)?selectedSlots.map(slot=>slot||{allowedSourceIds:[...byId.keys()]}):[];
+    const sourceRule=newSlides?'For each output position listed in singlePagePositions, choose ONE original page and use only its passages for the title, body, speaker notes and any chart. Multiple fields on the same original are fine. Use different pages across the deck when they offer distinct relevant content. Where a slot specifies allowedSourceIds, write from the permitted material. For explicitly combined positions cite every contributing original.':'';
     const graphicRule='For a deck slide whose point is a quantitative comparison, include an editable graphic when it will help the audience: give the common measure, unit (% for percentages) and 2 to 4 concise, distinctly labelled values directly recorded in the cited originals. Point to the exact original id and field key for EACH numeric value. Labels describe comparable categories or periods with the same metric and denominator definition. If the original distinguishes two periods without their dates use First period and Second period. Do not graph a target as an observation, unrelated percentages, a causal claim, or a calculated change as if it were a period. When a comparison is unsuitable leave measure/unit empty and points empty. Write labels in the output language.';
-    const authored=await ask('write_from_originals',deck?deckAuthorSchema:authorSchema,deck?authorPrompt+'\n'+graphicRule:authorPrompt,{...writeInput,requestedItems:deck||finding?positions.length:0,
-      slots:selectedSlots,existingOutline:[...unchanged.map(s=>s.title),...existing.map(s=>s.title)],originalPages:corpus,
+    const authored=await ask('write_from_originals',deck?deckAuthorSchema:authorSchema,deck?[authorPrompt,graphicRule,sourceRule].join('\n'):authorPrompt,{...writeInput,requestedItems:deck||finding?positions.length:0,
+      ...(newSlides?{outputPositions:positions.map(outputPosition),singlePagePositions:positions.filter(singlePageAt).map(outputPosition)}:{}),
+      slots:slotsForAuthor,existingOutline:[...unchanged.map(s=>s.title),...existing.map(s=>s.title)],originalPages:corpus,
       ...(repair?{instruction:'Check these passages for what was missing. Return only distinct supported items, preserve any restrictions and edit fields. For a briefing write the missing slides only. Do not fill any gap with a made-up claim.'}:{})},
       deck||finding?Math.min(14000,1000+positions.length*(finding?235:580)):2100);
     if(!topic)topic=clean(authored.topic,250);reportedGap=clean(authored.gap,650);
     const verified=[];
     for(const [i,item] of (authored.items||[]).slice(0,deck||finding?positions.length:5).entries()){
-      const pos=deck||finding?positions[i]:i,slot=editJobs[pos],row={...item};
+      const pos=deck||finding?positions[i]:i,slot=slotAt(pos),row={...item};
+      const refPages=IDs((row.refs||[]).map(r=>r.id));
+      if(singlePageAt(pos)&&refPages.length>1){
+        // Rewrite the whole slide. Dropping the second reference would leave its claims in the text.
+        const options=refPages.filter(id=>validateItem({...row,refs:row.refs.filter(ref=>ref.id===id)},byId,slot?.allowedSourceIds));
+        if(options.length)mixedPages.set(pos,options);
+        continue;
+      }
       // Lock unrequested fields in code, before the evidence checker sees the edited page.
       if(slot?.current.length===1&&['titles','rewrite','translate'].includes(plan.edit)){
         for(const key of ['title','body','notes'])if(!fields.includes(key))row[key]=slot.current[0][key];
@@ -257,8 +277,9 @@ export async function originalTurn({body,env,fetcher,visitor}){
       if(v)verified.push({...v,index:pos,comparison:deck?verifiedComparison(row.comparison,v,byId):null});
     }
     if(!verified.length){checkReason='';return [];}
-    const supported=await ask('check_original_evidence',verifySchema,verifyPrompt+' Evaluate each proposed comparison separately. Include its item index in supportedComparisons only when each label maps to its exact value, the same measure and unit are comparable for the named categories, and the graphic answers the slide title without overstating the source. Do not reject accurate slide text solely because an optional graphic is unsuitable. When there is no graphic return an empty supportedComparisons list.',{request:message,language:state.language,
+    const supported=await ask('check_original_evidence',verifySchema,verifyPrompt+' Evaluate each proposed comparison separately. Include its item index in supportedComparisons only when each label maps to its exact value, the same measure and unit are comparable for the named categories, and the graphic answers the slide title without overstating the source. Do not reject accurate slide text solely because an optional graphic is unsuitable. When there is no graphic return an empty supportedComparisons list. For an explicitly combined slide, each cited original page must contribute to the title, body, graphic or speaker notes. Reject a reference added solely as related reading.',{request:message,language:state.language,
       items:verified.map((v,i)=>({index:i+1,title:v.title,body:v.summary,notes:v.notes,
+        ...(newSlides&&!singlePageAt(v.index)?{explicitlyCombined:true}:{}),
         ...(v.comparison?{proposedComparison:v.comparison.visual,comparisonEvidence:v.comparison.evidence}:{}),
         evidence:IDs(v.proofs.map(p=>p.id)).map(id=>{const c=byId.get(id);return {id,source:c.document,page:c.page,
           cited:v.proofs.filter(p=>p.id===id).map(p=>({field:p.field,text:p.segment})),
@@ -288,9 +309,20 @@ export async function originalTurn({body,env,fetcher,visitor}){
     const extra=scopedRows!==null||edit&&plan.edit!=='expand'?[]:usable(lib.neighbors(candidates,seedPlan,Math.min(28,12+missing.length*3)));
     const additional=lib.context(extra,query,1400);
     const locked=edit&&plan.edit!=='expand'?new Set(missing.flatMap(i=>editJobs[i]?.allowedSourceIds||[])):null;
-    const eligible=[...new Map([...additional,...context].map(c=>[c.id,c])).values()].filter(c=>(!sameSource||lib.sources[lib.pages.get(c.id).s].id===sameSource.sourceId)&&(locked?locked.has(c.id):!used.has(c.id)));
+    const repairPages=new Map(),assigned=new Set(used);
+    for(const i of missing){
+      const options=mixedPages.get(i);
+      if(!options)continue;
+      const selected=options.find(id=>!assigned.has(id))||options[0];
+      repairPages.set(i,selected);assigned.add(selected);
+    }
+    // Keep each rejected slide's chosen original available even if another slide used it too.
+    const pinnedIds=new Set(repairPages.values());
+    const pins=[...pinnedIds].map(id=>allowed.get(id));
+    const pool=repairPages.size===missing.length?pins:[...pins,...additional,...context];
+    const eligible=[...new Map(pool.map(c=>[c.id,c])).values()].filter(c=>(!sameSource||lib.sources[lib.pages.get(c.id).s].id===sameSource.sourceId)&&(pinnedIds.has(c.id)||(locked?locked.has(c.id):!used.has(c.id))));
     if(eligible.some(c=>c.material.some(f=>!['slide title','search label'].includes(f.field)))){
-      const repairs=await writeAndCheck(missing,eligible.slice(0,Math.max(20,missing.length*5)),accepted.map(a=>a.row),true);
+      const repairs=await writeAndCheck(missing,eligible.slice(0,Math.max(20,missing.length*5)),accepted.map(a=>a.row),true,repairPages);
       accepted=accepted.concat(repairs).sort((a,b)=>a.index-b.index);
       if(finding)accepted=shortlist(accepted,plan.selection,count);
     }

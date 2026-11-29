@@ -34,9 +34,12 @@
       return active.rows?.[i-Number(active.template==='custom'&&!!active.templateCover)];
     }
     function select(i){
+      const changed=current!==i;
       current=i;navs.forEach((b,k)=>{b.classList.toggle('review-current',i===k);if(i===k)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-      const refs=window.SlideSources.referencesFor(rowAt(i));source.disabled=!refs.length;
-      source.textContent=refs.length>1?'Sources · '+refs.length+' original pages':refs.length?'Source · slide '+refs[0].page:'View source';
+      const {primaryReference}=window.SlideSources.rolesFor(rowAt(i));
+      source.disabled=!primaryReference;
+      source.textContent=primaryReference?'Source · slide '+primaryReference.page:'View source';
+      if(changed&&!drawer.hidden&&drawer.dataset.mode==='source')showSources();
     }
     pages.onscroll=()=>{
       if(!papers.length)return;
@@ -77,17 +80,29 @@
     }
     function sourceToggle(){
       if(!drawer.hidden&&drawer.dataset.mode==='source'){hideDrawer();return;}
-      hideDrawer();drawer.hidden=false;drawer.dataset.mode='source';
-      const row=rowAt(current);if(!row)return;
-      drawer.append(node('h3','','Sources for output slide '+(current+1)));
-      for(const ref of window.SlideSources.referencesFor(row)){
-        const title=node('p','', (ref.sourceTitle||ref.source||'Presentation')+' · original slide '+ref.page);
-        const bar=node('div','review-source-actions');
-        for(const [name,href] of [['Source record',ref.citationUrl],['Open original PowerPoint',ref.sourceUrl||ref.url]]){
-          if(!/^https?:\/\//i.test(href||''))continue;
-          const a=node('a','',name);a.href=href;a.target='_blank';a.rel='noopener noreferrer';bar.append(a);
-        }
-        drawer.append(title,bar);
+      showSources();
+    }
+    function sourceEntry(parent,ref){
+      const title=node('p','', (ref.sourceTitle||ref.source||'Presentation')+' · original slide '+ref.page);
+      const bar=node('div','review-source-actions');
+      for(const [name,href] of [['Source record',ref.citationUrl],['Open original PowerPoint',ref.sourceUrl||ref.url]]){
+        if(!/^https?:\/\//i.test(href||''))continue;
+        const a=node('a','',name);a.href=href;a.target='_blank';a.rel='noopener noreferrer';bar.append(a);
+      }
+      parent.append(title,bar);
+    }
+    function showSources(){
+      hideDrawer();
+      const row=rowAt(current),{primaryReference,supportingReferences}=window.SlideSources.rolesFor(row);
+      if(!primaryReference)return;
+      drawer.hidden=false;drawer.dataset.mode='source';
+      drawer.append(node('h3','','Primary source for output slide '+(current+1)));
+      sourceEntry(drawer,primaryReference);
+      if(supportingReferences.length){
+        const more=node('details','additional-sources');
+        more.append(node('summary','','Additional references'));
+        for(const ref of supportingReferences)sourceEntry(more,ref);
+        drawer.append(more);
       }
       if(row.evidenceFields?.length)drawer.append(node('p','','Evidence used · '+row.evidenceFields.join(', ')));
       drawer.append(btn('Back to preview',hideDrawer));
