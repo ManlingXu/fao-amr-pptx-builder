@@ -51,6 +51,14 @@ export function createOriginalLibrary(data) {
     throw Error('Incomplete original-slide library.');
   const sources=data.sources.map(id=>{const s=catalogById.get(id);if(!s)throw Error('Unexpected original presentation.');return s;});
   const sourceWords=sources.map(s=>new Set(words(s.title+' '+s.country+' '+s.topic)));
+  // Editions share the same publisher, country, language and title apart from the final year.
+  const editions=sources.map(s=>{
+    const title=normalize(s.title),m=/^(.*?)[\s(:–—-]+((?:19|20)\d{2})\)?$/.exec(title);
+    return m?{year:Number(m[2]),series:[s.publisher,s.country,s.language,m[1]].map(normalize).join('|')}:null;
+  });
+  const newest=new Map();
+  editions.forEach((e,i)=>{if(e&&(!newest.has(e.series)||editions[newest.get(e.series)].year<e.year))newest.set(e.series,i);});
+  const editionSource=(i,scope)=>scope==='latest'&&Number.isInteger(i)&&editions[i]?newest.get(editions[i].series):i;
   const byKey=new Map(),bySource=sources.map(()=>[]),postings=new Map();
   const pages=data.pages.map((p,index)=>{
     const s=sources[p.s];if(!s||p.p!==bySource[p.s].length+1||!p.part||!p.hash)throw Error('Invalid original page sequence.');
@@ -85,7 +93,7 @@ export function createOriginalLibrary(data) {
       downloadKind:s.downloadKind||'presentation',sourceSha256:s.expectedSha256,originalPart:p.part,slideXmlSha256:p.hash};
   }
   function resolveSource(key){const m=/^S(\d+)$/.exec(key||'');return m&&sources[Number(m[1])-1]?Number(m[1])-1:null;}
-  function ranked(query,sourceIndexes,requestedPage){
+  function ranked(query,sourceIndexes,requestedPage,minYear){
     const ts=new Set(words(query)),scores=new Float32Array(pages.length);
     for(const term of ts){
       const entries=postings.get(term);if(!entries)continue;
@@ -97,6 +105,7 @@ export function createOriginalLibrary(data) {
     for(let i=0;i<pages.length;i++){
       const p=pages[i];if(sourceIndexes.length&&!sourceIndexes.includes(p.s))continue;
       if(requestedPage&&p.p!==requestedPage)continue;
+      if(minYear&&!(Number(String(sources[p.s].issued||'').slice(0,4))>=minYear))continue;
       let score=scores[i]+Math.min(12,docs[p.s]*1.6);
       if(sourceIndexes.length)score+=2;
       if(!score)continue;
@@ -107,12 +116,13 @@ export function createOriginalLibrary(data) {
     rankedRows.sort((a,b)=>b.score-a.score||a.p.p-b.p.p);
     return rankedRows.map(r=>r.p);
   }
-  function search(message,plan,limit=22) {
+  function search(message,plan,limit=22,minYear=0) {
     const queries=plan.queries?.length?plan.queries:[{terms:message,source:'',page:0}];
-    const explicit=(plan.sourceIds||[]).map(resolveSource).filter(Number.isInteger);
+    const explicit=(plan.sourceIds||[]).map(id=>editionSource(resolveSource(id),plan.timeScope)).filter(Number.isInteger);
     const lists=queries.slice(0,6).map(q=>{
-      const i=resolveSource(q.source), scoped=i!==null?(!explicit.length||explicit.includes(i)?[i]:explicit):explicit;
-      return ranked(q.terms||message,scoped,Number.isInteger(q.page)&&q.page>0?q.page:0);
+      const i=editionSource(resolveSource(q.source),plan.timeScope), scoped=i!==null?(!explicit.length||explicit.includes(i)?[i]:explicit):explicit;
+      const matches=ranked(q.terms||message,scoped,Number.isInteger(q.page)&&q.page>0?q.page:0,minYear);
+      return plan.timeScope==='latest'?matches.filter(p=>editionSource(p.s,'latest')===p.s):matches;
     });
     const selected=new Map();
     for(let rank=0;selected.size<limit&&lists.some(l=>rank<l.length);rank++){
@@ -121,7 +131,7 @@ export function createOriginalLibrary(data) {
     return [...selected.values()];
   }
   function neighbors(seed,plan,limit=22){
-    const scoped=(plan.sourceIds||[]).map(resolveSource).filter(Number.isInteger);
+    const scoped=[...new Set((plan.sourceIds||[]).map(id=>editionSource(resolveSource(id),plan.timeScope)).filter(Number.isInteger))];
     const pools=scoped.length?scoped:IDsFromRows(seed,4);
     const already=new Set(seed.map(p=>p.key));
     const added=[];
@@ -145,6 +155,9 @@ export function createOriginalLibrary(data) {
       const add=f=>{if(!f||used.has(f.key)||length+Math.min(620,f.text.length)>perPage)return;selected.push({field:f.field,key:f.key,text:f.text.slice(0,620)});length+=Math.min(620,f.text.length);used.add(f.key);};
       for(const kind of ['title','text','notes','tables','charts','diagrams','visuals','reviewed','labels'])add(pass.find(f=>f.key.startsWith(kind+'.')));
       for(const f of pass)add(f);
+      const edition=editions[p.s];
+      if(s.issued)selected.push({key:'issued.0',field:'catalogue publication date',text:'Published: '+s.issued});
+      if(edition)selected.push({key:'edition.0',field:'catalogue edition',text:'Edition: '+edition.year+'. Latest edition of this title in this collection: '+editions[newest.get(edition.series)].year+'.'});
       return {id:p.key,source:'S'+(p.s+1),document:s.title,country:s.country||'',page:p.p,material:selected,
         imageOnly:!substantive(p)&&p.flags.includes('hasImages')};
     });

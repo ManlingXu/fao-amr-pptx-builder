@@ -142,7 +142,7 @@ function choice(val,values) {if(!values.includes(val))throw new RequestIssue();r
 function int(val,min,max) {if(!Number.isInteger(val)||val<min||val>max)throw new RequestIssue();return val;}
 
 function validate(raw, headerId) {
-  exact(raw,['requestId','message','action','history','slides','topic','brief','language','previousLanguage','theme','count','settings']);
+  exact(raw,['requestId','message','action','history','slides','recentSources','topic','brief','language','previousLanguage','theme','count','settings']);
   const id=raw.requestId ?? headerId;
   if(!UUID.test(id || '') || (headerId && id!==headerId))throw new RequestIssue();
   const action=choice(raw.action??'chat',['chat','generate','export']);
@@ -150,6 +150,13 @@ function validate(raw, headerId) {
   optStr(raw,'topic',300,body);optStr(raw,'brief',1600,body);optStr(raw,'language',65,body);optStr(raw,'previousLanguage',65,body);
   if(raw.theme!==undefined)body.theme=choice(raw.theme,['slate','teal','sand']);
   if(raw.count!==undefined)body.count=int(raw.count,1,20);
+  if(raw.recentSources!==undefined){
+    if(!Array.isArray(raw.recentSources)||raw.recentSources.length>32)throw new RequestIssue();
+    body.recentSources=raw.recentSources.map(id=>{
+      if(typeof id!=='string'||!/^P[1-9]\d{0,3}\.[1-9]\d{0,4}$/.test(id))throw new RequestIssue();
+      return id;
+    });
+  }
   if(raw.settings!==undefined){
     const s=raw.settings;exact(s,['language','count','countExact','audience','template','mode','min_year','model']);
     body.settings={}; for(const [key,max] of [['language',65],['audience',180],['template',60],['mode',32],['model',40]])optStr(s,key,max,body.settings);

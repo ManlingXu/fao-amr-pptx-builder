@@ -11,9 +11,11 @@
   try {const saved=JSON.parse(sessionStorage.getItem(key));if(saved?.messages&&saved?.slides&&saved?.versions)state=saved;}catch{}
   function persist(){try{sessionStorage.setItem(key,JSON.stringify(state));}catch{}}
   function preferred(){try{return sessionStorage.getItem(preference)||'';}catch{return '';}}
+  let wantsOffline=preferred()==='offline';
   function choose(mode){
+    wantsOffline=mode==='offline';
     active=mode==='live'&&status.available;
-    try{sessionStorage.setItem(preference,active?'live':'offline');}catch{}
+    try{sessionStorage.setItem(preference,wantsOffline?'offline':'live');}catch{}
     return active;
   }
   async function probe(){
@@ -25,7 +27,7 @@
       status={available:d.available===true,reason:d.reason|| (d.available?'ready':'not_configured'),message:typeof d.message==='string'?d.message:'',model:typeof d.model==='string'?d.model:''};
     }catch{status={available:false,reason:'status_unavailable',message:'The live service could not be reached. You can retry or use the offline demo.'};}
     finally{clearTimeout(timer);}
-    active=status.available&&preferred()!=='offline';
+    active=status.available&&!wantsOffline;
     return status;
   }
   function publicDeck(raw){
@@ -96,7 +98,9 @@
       slides:state.slides.map(({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields})=>({evidenceId,sourceId,page,title,summary,notes,proof,adapted,sourceKeys,evidenceFields})),previousLanguage:state.settings.language||settings.language||'en',topic:String(state.topic||'').slice(0,300),language:settings.language||'en',theme,
       settings:{count:settings.count,countExact:settings.countExact===true,language:settings.language||'en',audience:settings.audience||'',template:'custom',mode:settings.mode,min_year:settings.min_year}};
     if(!generate&&state.awaitingTopic)payload.action='generate';
-    if(state.pendingBrief||state.brief)payload.brief=state.pendingBrief||state.brief;
+    const recent=state.researchKeys??[...state.messages].reverse().find(t=>t.role==='assistant'&&!t.versionId&&t.citations?.length)?.citations?.map(c=>c.evidenceId);
+    if(recent?.length)payload.recentSources=[...new Set(recent.filter(id=>/^P[1-9]\d{0,3}\.[1-9]\d{0,4}$/.test(id)))].slice(0,32);
+    if(state.pendingBrief||state.brief)payload.brief=(state.slides.length?state.brief:state.pendingBrief)||state.brief||state.pendingBrief;
     const signature=JSON.stringify(payload);
     if(!pending||pending.signature!==signature)pending={id:uniqueId(),signature};
     // A proxy may close the connection while the model is still writing. Poll
@@ -134,12 +138,12 @@
       const download=data.download;
       const external=download.kind==='public'?publicDeck(download.url):'';
       if(!external&&download.kind!=='client')throw Error('The server did not provide a verified PowerPoint download.');
-      v={id:'v'+((state.sequence||0)+1),topic,language,template:settings.template||'briefing',layout:settings.layout,preparedId:settings.preparedId||'',templateCover:!!settings.templateCover,templateClosing:!!settings.templateClosing,theme:data.theme||theme,slides,warnings,url:external,
+      v={id:'v'+((state.sequence||0)+1),topic,brief:data.brief||state.brief||topic,language,template:settings.template||'briefing',layout:settings.layout,preparedId:settings.preparedId||'',templateCover:!!settings.templateCover,templateClosing:!!settings.templateClosing,theme:data.theme||theme,slides,warnings,url:external,
         filename:(typeof download.fileName==='string'?download.fileName:'AMR-Briefing.pptx').split(/[\\/]/).pop()};
       await versionFiles(v);
     }
     const updatesDraft=slides.length>0&&(v||['outline','revise','generate'].includes(data.intent));
-    state.showDraft=!!updatesDraft;
+    state.showDraft=!!updatesDraft||(['preview','template'].includes(data.intent)&&state.slides.length>0);
     state.awaitingTopic=data.awaitingTopic===true;
     state.modelUsed=data.modelUsed===true;state.modelName=data.modelName;
     if(updatesDraft){
@@ -147,7 +151,8 @@
       state.pendingBrief='';
     }else if(data.brief && data.availableCount!=null)state.pendingBrief=data.brief;
     else if(!state.slides.length&&data.intent==='answer'&&data.citations?.length)state.brief=body.message;
-    state.settings={...settings,language,model:'live',theme:data.theme||theme,count:data.requestedCount??settings.count};
+    if(Array.isArray(data.researchKeys)){state.researchKeys=data.researchKeys;if(data.availableCount==null)state.pendingBrief='';}
+    state.settings={...settings,language:updatesDraft||!state.slides.length?language:state.settings.language,model:'live',theme:data.theme||theme,count:data.requestedCount??settings.count};
     state.warnings=warnings;state.reply=data.reply;
     state.citations=Array.isArray(data.citations)?data.citations:[];
     state.sourceSuggestions=Array.isArray(data.sourceSuggestions)?data.sourceSuggestions.filter(s=>s.coverage==='original_page_locator'&&url(s.downloadUrl)).slice(0,3):[];
@@ -168,9 +173,10 @@
     await versionFiles(v);
     state.sequence=seq;state.versions.push(v);
     if(state.versions.length>12)clearFiles(state.versions.shift());
-    state.settings={...state.settings,...choice};state.reply='Applied the selected design to all '+v.slides.length+' slides from '+prior.id+'.';
+    state.slides=v.slides;state.topic=v.topic;state.brief=v.brief||v.topic;state.pendingBrief='';state.awaitingTopic=false;
+    state.settings={...state.settings,...choice,language:v.language,count:v.slides.length};state.reply='Applied the selected design to all '+v.slides.length+' slides from '+prior.id+'.';
     state.showDraft=true;state.modelUsed=false;state.modelName=undefined;
     state.messages.push({role:'assistant',content:state.reply,versionId:v.id});persist();return history();
   }
-  window.liveStudio={libraryOrigin,probe,choose,get active(){return active;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,restyle,offline,publicDeck};
+  window.liveStudio={libraryOrigin,probe,choose,get active(){return active;},get offlineSelected(){return wantsOffline;},get status(){return status;},get templateName(){return customFile?.name||'';},setTemplate,reset,history,turn,restyle,offline,publicDeck};
 })();

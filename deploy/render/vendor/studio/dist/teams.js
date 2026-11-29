@@ -40,7 +40,7 @@
   const templateChoices = [['briefing','Briefing'],['nsa','NSA template'],['custom','Upload my own PowerPoint']];
   const languageChoices = [['en','English'],['zh','中文 · Chinese'],['fr','Français'],['es','Español'],['ar','العربية'],['ru','Русский']];
   function templateLabel(value){return value==='custom'?preparedLabel():value==='briefing'?'Briefing':'NSA template';}
-  function setupKey(){return 'ppt-builder.setup.v5.'+(live?.active?'live':'offline');}
+  function setupKey(){return 'ppt-builder.setup.v5.'+(live&&!live.offlineSelected?'live':'offline');}
   function rememberSetup(choice){if(browserEdition)try{sessionStorage.setItem(setupKey(),JSON.stringify({count:choice.count,countExact:choice.countExact===true,language:choice.language,audience:choice.audience,template:choice.template,preparedId:choice.preparedId||'',templateCover:!!choice.templateCover,templateClosing:!!choice.templateClosing}));}catch{}}
   function restoreSetup(){
     if(!browserEdition)return {};
@@ -120,13 +120,18 @@
   }
   async function api(method, path, body) {
     if (browserEdition) {
-      if((path==='/api/chat'||path==='/api/export')&&body?.settings?.template==='custom')await usePrepared(body.settings);
-      if(live?.active){
-        if(path==='/api/status')return {requiresLogin:false,authenticated:true,role:'guest',sessionId:'live-tab',modelAvailable:true};
+      if(live&&!live.offlineSelected){
+        if(path==='/api/status')return {requiresLogin:false,authenticated:true,role:'guest',sessionId:'live-tab',modelAvailable:live.active};
         if(path==='/api/history')return live.history();
         if(path==='/api/reset'){live.reset();return {sessionId:'live-tab'};}
-        if(path==='/api/chat'||path==='/api/export')return live.turn(body||{},path==='/api/export');
+        if(path==='/api/chat'||path==='/api/export'){
+          if(!live.active)await live.probe();
+          if(!live.active)throw Error((live.status.message||'Live GPT is temporarily unavailable.')+' Your draft is saved. Use Check connection to retry or select Offline demo.');
+          if(body?.settings?.template==='custom'&&path==='/api/export')await usePrepared(body.settings);
+          return live.turn(body||{},path==='/api/export');
+        }
       }
+      if((path==='/api/chat'||path==='/api/export')&&body?.settings?.template==='custom')await usePrepared(body.settings);
       return live?live.offline(method,path,body):window.browserAPI(method,path,body);
     }
     const response = await fetch(path, {method, credentials: 'same-origin', cache:'no-store', headers:body ? {'Content-Type':'application/json'} : {}, body:body ? JSON.stringify(body) : undefined});
@@ -157,7 +162,8 @@
   document.querySelectorAll('[data-view]').forEach(btn => { btn.onclick = () => setView(btn.dataset.view); });
   $('mobile-menu').onclick = () => $('sidebar').classList.toggle('open');
   function editionText() {
-    return live?.active ? 'Live GPT · Source-linked answers' : browserEdition ? 'Offline demo · Public source sample' : 'Local workspace · ' + (settings.model === 'openai' ? 'OpenAI selected' : settings.model === 'ollama' ? 'Ollama selected' : 'Offline retrieval');
+    if(live&&!live.offlineSelected)return live.active?'Live GPT · Source-linked answers':'Live GPT · Waiting for connection';
+    return browserEdition ? 'Offline demo · Public source sample' : 'Local workspace · ' + (settings.model === 'openai' ? 'OpenAI selected' : settings.model === 'ollama' ? 'Ollama selected' : 'Offline retrieval');
   }
   function summary() {
     $('setting-summary').textContent=browserEdition?[slideCountLabel(settings.count),String(settings.language).toUpperCase(),templateLabel(settings.template)].join(' · '):settings.count+' slides · '+String(settings.language).toUpperCase()+' · '+settings.mode;
@@ -171,7 +177,7 @@
     if(modelState&&browserEdition){
       modelState.hidden=false;
       const reason=live?.status.reason;
-      const label=live?.active?'Live GPT connected':live?.status.available?'Offline demo':reason==='checking'?'Checking GPT…':reason==='status_unavailable'?'GPT unavailable · Offline demo':'GPT not connected · Offline demo';
+      const label=live?.active?'Live GPT connected':live?.offlineSelected?'Offline demo':reason==='checking'?'Checking GPT…':'Live GPT unavailable · Retry';
       modelState.querySelector('span:last-child').textContent=label;
       modelState.classList.toggle('connected',!!live?.active);
       modelState.disabled=busy||reason==='checking';
@@ -322,7 +328,7 @@
       if(Array.isArray(turn.citations)&&turn.citations.length){
         const refs=el('div',null,'reply-citations');
         for(const c of turn.citations){
-          const href=safeLink(c.originalDownloadUrl||c.sourceUrl);if(!href)continue;
+          const href=safeLink(c.citationUrl||c.originalDownloadUrl||c.sourceUrl);if(!href)continue;
           const a=el('a',String(c.sourceTitle||c.title||c.evidenceId||'Source')+(c.page?' · original slide '+c.page:'')+(c.archiveMember?' · '+c.archiveMember:''));
           a.href=href;a.rel='noopener noreferrer';a.target='_blank';refs.append(a);
         }
@@ -332,7 +338,7 @@
         const block=el('section',null,'source-locators');
         block.append(el('strong','Original pages to inspect'),el('p','These page matches have not been verified as support for this question.'));
         for(const c of turn.sourceSuggestions.slice(0,3)){
-          const href=safeLink(c.downloadUrl);if(!href||!Number.isInteger(c.page)||c.page<1)continue;
+          const href=safeLink(c.citationUrl||c.downloadUrl);if(!href||!Number.isInteger(c.page)||c.page<1)continue;
           const a=el('a',c.sourceTitle+' · original slide '+c.page+(c.archiveMember?' · '+c.archiveMember:''));
           a.href=href;a.target='_blank';a.rel='noopener noreferrer';block.append(a);
         }
@@ -683,11 +689,11 @@
     const body=el('div'), actions=el('div',null,'result-actions');
     const status=live.status;
     body.append(el('p',status.available?'Live GPT can answer questions using the source library and revise a presentation across turns. Offline demo uses the checked source summaries.':status.message||'GPT is not connected. You can build and download a presentation with the offline sample.'));
-    if(status.available)actions.append(button(live.active?'Use offline demo':'Use live GPT',async()=>{try{await switchHosted(live.active?'offline':'live');}catch(e){info(e.message);}},'regular-btn primary'));
+    if(!live.offlineSelected||status.available)actions.append(button(live.offlineSelected?'Use live GPT':'Use offline demo',async()=>{try{await switchHosted(live.offlineSelected?'live':'offline');}catch(e){info(e.message);}},'regular-btn primary'));
     actions.append(button('Check connection',async e=>{
       e.currentTarget.disabled=true;const before=live.active;
       await live.probe();
-      if(live.active!==before)await switchHosted(live.active?'live':'offline');
+      if(live.active!==before&&!live.offlineSelected)await switchHosted('live');
       summary();connectionDialog();
     }));
     body.append(actions);showDialog('Teams Mode','Model connection',body);
