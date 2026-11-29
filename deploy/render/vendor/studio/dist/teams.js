@@ -198,6 +198,45 @@
     const p = el('p'); p.append(el('strong',name + ' '),document.createTextNode(formatted(value)));
     parent.append(p);
   }
+  const quantity=(n,word)=>n+' '+word+(n===1?'':'s');
+  function sourcePageLinks(parent,refs,showDocument=true){
+    const groups=new Map();
+    for(const ref of refs){
+      const key=window.SlideSources.documentKey(ref);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(ref);
+    }
+    for(const originals of groups.values()){
+      const first=originals[0],documentName=first.sourceTitle||first.source||first.sourceId||'Source presentation';
+      const group=el('div',null,'original-page-links');
+      if(showDocument)group.append(el('span',documentName,'original-document'));
+      for(const ref of originals){
+        const href=safeLink(ref.citationUrl||ref.originalDownloadUrl||ref.sourceUrl||ref.url);
+        const page=el(href?'a':'span','p. '+ref.page);
+        if(href){page.href=href;page.target='_blank';page.rel='noopener noreferrer';page.setAttribute('aria-label',documentName+' · original slide '+ref.page);}
+        group.append(page);
+      }
+      parent.append(group);
+    }
+  }
+  function versionSources(version){
+    const {slides,counts}=window.SlideSources.describe(version.rows,version);
+    if(!counts.uniqueOriginalPages)return null;
+    const details=el('details',null,'version-sources');
+    details.append(el('summary',quantity(counts.uniqueOriginalPages,'original page')+' cited from '+quantity(counts.sourcePresentations,'presentation')));
+    const first=slides.find(s=>s.references.length).references[0];
+    if(counts.sourcePresentations===1)details.append(el('div',first.sourceTitle||first.source||first.sourceId,'original-document'));
+    const list=el('div',null,'source-map');list.setAttribute('aria-label','Sources by output slide');
+    for(const item of slides){
+      if(!item.references.length)continue;
+      const line=el('div',null,'source-map-row');
+      line.append(el('strong','Slide '+item.slide));
+      const refs=el('div');sourcePageLinks(refs,item.references,counts.sourcePresentations>1);line.append(refs);
+      list.append(line);
+    }
+    details.append(list);
+    return details;
+  }
   function inspect(slides, tab = 'preview') {
     let index = 0;
     function render() {
@@ -220,7 +259,9 @@
         slides.forEach((s,i) => {
           const d = el('details',null,'list-detail'); d.open = i === 0;
           d.append(el('summary',(i+1)+'. '+s.title));
-          detailText(d,'Source',s.source); detailText(d,'Original slide',s.page); detailText(d,'Issued',s.issued); detailText(d,s.adapted?'Adapted slide text':'Evidence',s.evidence); detailText(d,'Method',s.method);
+          if(window.SlideSources)sourcePageLinks(d,window.SlideSources.referencesFor(s));
+          else {detailText(d,'Source',s.source);detailText(d,'Original slide',s.page);}
+          detailText(d,'Issued',s.issued); detailText(d,s.adapted?'Adapted slide text':'Evidence',s.evidence); detailText(d,'Method',s.method);
           const href = safeLink(s.url);
           if (href) { const a = el('a','Open source ↗'); a.href=href; a.target='_blank'; a.rel='noopener noreferrer'; d.append(a); }
           const cited=safeLink(s.publisherUrl);
@@ -276,9 +317,12 @@
   }
   function fileCard(v) {
     const row = el('div',null,'file-item'), box=el('div');
-    box.append(el('h3','Presentation · '+v.id),el('small',[slideCountLabel(v.slide_count),browserEdition?(v.template==='custom'?'Private template':templateLabel(v.template)):v.template,v.language?.toUpperCase()].filter(Boolean).join(' · ')));
+    const hasRows=window.SlideSources&&Array.isArray(v.rows)&&v.rows.length;
+    const countText=hasRows?quantity(v.slide_count,'output slide'):slideCountLabel(v.slide_count);
+    box.append(el('h3','Presentation · '+v.id),el('small',[countText,browserEdition?(v.template==='custom'?'Private template':templateLabel(v.template)):v.template,v.language?.toUpperCase()].filter(Boolean).join(' · ')));
     if(browserEdition&&v.files?.pptx)box.append(button('Preview this version',()=>previewVersion(v),'inline-btn','slide'));
     box.append(downloadLinks(v));
+    if(hasRows){const sources=versionSources(v);if(sources)box.append(sources);}
     row.append(avatar(),box);
     return row;
   }
@@ -325,14 +369,14 @@
       }
       const produced=turn.versionId&&current.versions?.find(v=>v.id===turn.versionId);
       if(produced)item.body.append(fileCard(produced));
-      if(Array.isArray(turn.citations)&&turn.citations.length){
+      if(!produced?.rows?.length&&Array.isArray(turn.citations)&&turn.citations.length){
         const refs=el('div',null,'reply-citations');
         for(const c of turn.citations){
           const href=safeLink(c.citationUrl||c.originalDownloadUrl||c.sourceUrl);if(!href)continue;
           const a=el('a',String(c.sourceTitle||c.title||c.evidenceId||'Source')+(c.page?' · original slide '+c.page:'')+(c.archiveMember?' · '+c.archiveMember:''));
           a.href=href;a.rel='noopener noreferrer';a.target='_blank';refs.append(a);
         }
-        if(refs.childElementCount)item.body.append(refs);
+        if(refs.childElementCount)item.body.append(el('small','Cited original pages','original-document'),refs);
       }
       if(turn.sourceSuggestions?.length){
         const block=el('section',null,'source-locators');

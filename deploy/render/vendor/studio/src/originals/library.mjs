@@ -1,5 +1,6 @@
 import catalog from '../evidence/discovery.json' with {type:'json'};
 import reviewed from '../evidence/notes.json' with {type:'json'};
+import {briefSubject,readBrief,wholeReport} from '../evidence/brief-request.mjs';
 
 const catalogById = new Map(catalog.sources.map(s=>[s.id,s]));
 const reviewedByPage = new Map(reviewed.pages.map(p=>[p.sourceId+'#'+p.page,p]));
@@ -50,6 +51,12 @@ export function createOriginalLibrary(data) {
   if(data.version!==1||data.sources.length!==catalog.sources.length||data.pages.length!==catalog.coverage.originalPages)
     throw Error('Incomplete original-slide library.');
   const sources=data.sources.map(id=>{const s=catalogById.get(id);if(!s)throw Error('Unexpected original presentation.');return s;});
+  const verifiedTitles=sources.map(({id,title})=>({id,title,status:'verified'}));
+  function namedReport(request){
+    const id=wholeReport(briefSubject(readBrief(request).wording),verifiedTitles);
+    if(!id)return null;
+    return 'S'+(sources.findIndex(s=>s.id===id)+1);
+  }
   const sourceWords=sources.map(s=>new Set(words(s.title+' '+s.country+' '+s.topic)));
   // Editions share the same publisher, country, language and title apart from the final year.
   const editions=sources.map(s=>{
@@ -163,6 +170,6 @@ export function createOriginalLibrary(data) {
     });
   }
   function legacyKey(id){const old=reviewed.pages.find(p=>p.evidenceId===id);if(!old)return null;const i=sources.findIndex(s=>s.id===old.sourceId);return bySource[i]?.[old.page-1]?.key||null;}
-  return {pages:byKey,sources,matchSources,reference,search,neighbors,context,legacyKey,resolveSource,
+  return {pages:byKey,sources,matchSources,namedReport,reference,search,neighbors,context,legacyKey,resolveSource,
     at:(index,page)=>bySource[index]?.[page-1],sourceRows:index=>bySource[index]||[]};
 }

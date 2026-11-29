@@ -77,7 +77,8 @@
       const blob=await templateOutput(v.slides,v);
       if(blob)files.pptx=fileLink(blob);
       else if(!recover)throw Error('Choose your PowerPoint file again in the setup card.');
-      files.sources=reportLink({version:v.id,topic:v.topic,language:v.language,slides:v.slides.map((s,i)=>({slide:i+1+(v.template==='custom'&&v.templateCover?1:0),evidenceId:s.evidenceId,title:s.title,summary:s.summary,source:s.sourceTitle,originalPage:s.page,references:s.references||[],evidenceFields:s.evidenceFields||[],sourceUrl:s.sourceUrl,citationUrl:s.citationUrl}))});
+      const sources=window.SlideSources.describe(v.slides,v);
+      files.sources=reportLink({version:v.id,topic:v.topic,language:v.language,sourceSummary:sources.counts,slides:v.slides.map((s,i)=>({slide:sources.slides[i].slide,evidenceId:s.evidenceId,title:s.title,summary:s.summary,source:s.sourceTitle,originalPage:s.page,references:sources.slides[i].references,evidenceFields:s.evidenceFields||[],sourceUrl:s.sourceUrl,citationUrl:s.citationUrl}))});
       const checks=[{name:'Slides returned',count:v.slides.length},{name:'Every output slide has an evidence identifier and original page',pass:v.slides.every(s=>s.evidenceId&&s.page>0)},{name:'Publisher and citation links present',pass:v.slides.every(s=>url(s.sourceUrl)&&url(s.citationUrl))}];
       files.qa=reportLink({version:v.id,scope:'Structural source and slide checks',checks,warnings:v.warnings});
       if(files.pptx)cachedFiles.set(v.id,files);return files;
@@ -85,7 +86,7 @@
   }
   async function history(){
     const versions=[];
-    for(const v of state.versions)versions.push({id:v.id,slide_count:v.slides.length+(v.template==='custom'?Number(!!v.templateCover)+Number(!!v.templateClosing):0),language:v.language,template:v.template,layout:v.layout||(v.template==='briefing'?'split':'stacked'),filename:v.filename,rows:v.slides,files:await versionFiles(v,true)});
+    for(const v of state.versions)versions.push({id:v.id,slide_count:v.slides.length+(v.template==='custom'?Number(!!v.templateCover)+Number(!!v.templateClosing):0),language:v.language,template:v.template,templateCover:!!v.templateCover,templateClosing:!!v.templateClosing,layout:v.layout||(v.template==='briefing'?'split':'stacked'),filename:v.filename,rows:v.slides,files:await versionFiles(v,true)});
     return {...state,slides:slidesForDisplay(state.slides),settings:{...state.settings,model:'live'},messages:state.messages,
       versions,model_used:state.modelUsed===true,warnings:[...state.warnings,...(versions.some(v=>!v.files.pptx)?['A previous custom-template file was cleared on reload. Choose your template and generate again.']:[])]};
   }

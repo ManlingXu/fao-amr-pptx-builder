@@ -121,7 +121,7 @@ export async function originalTurn({body,env,fetcher,visitor}){
   }
   const edit=intent==='edit';
   const finding=intent==='find',deck=!finding&&intent!=='answer';
-  const scopedRows=plan.scope==='last_sources'?atPositions(recent,plan.targets):
+  let scopedRows=plan.scope==='last_sources'?atPositions(recent,plan.targets):
     (!edit&&plan.scope==='current_draft'?rowsFor(keysOf(atPositions(prior,plan.targets)),lib):null);
   const explicitCount=Number.isInteger(plan.count)&&plan.count>0?plan.count:format.count;
   if(deck&&explicitCount!==null&&(explicitCount<1||explicitCount>20)){
@@ -131,6 +131,18 @@ export async function originalTurn({body,env,fetcher,visitor}){
     (settings.countExact?settings.count:null)||scopedRows?.length||settings.count||body.count||5;
   const count=Math.max(1,Math.min(20,explicitCount||defaultCount));
   const research=clean((edit&&plan.edit==='expand'?previous+' ':'')+(plan.subject||message||previous),1600);
+  let fixedReport=!edit&&deck&&plan.scope!=='last_sources'?lib.namedReport(message):null;
+  if(edit&&plan.edit==='expand'&&format.resizeOnly){
+    const originalDocuments=new Set(rowsFor(keysOf(prior),lib).map(p=>'S'+(p.s+1)));
+    if(originalDocuments.size===1){
+      const prompts=[previous,...history.filter(t=>t.role==='user').reverse().map(t=>t.content)];
+      fixedReport=prompts.map(q=>lib.namedReport(q)).find(id=>originalDocuments.has(id))||null;
+    }
+  }
+  if(fixedReport){
+    // Keep a specifically named edition through search and second-pass retrieval.
+    plan.sourceIds=[fixedReport];plan.timeScope='historical';plan.scope='library';scopedRows=null;
+  }
   const query=[research,...(plan.queries||[]).map(q=>q.terms),message].join(' ');
   let candidates,slots=[],unchanged=[],jobs=[],requested=count;
   const usable=rows=>settings.min_year?rows.filter(p=>Number(String(lib.sources[p.s].issued||'').slice(0,4))>=settings.min_year):rows;
@@ -158,7 +170,10 @@ export async function originalTurn({body,env,fetcher,visitor}){
     if(plan.edit==='expand'){
       unchanged=prior.slice();requested=Math.max(0,count-prior.length);
       const searchRows=plan.scope==='last_sources'?scopedRows:search(Math.max(26,count*3));
-      candidates=searchRows.filter(p=>!locked.some(old=>old.key===p.key));
+      const used=new Set(locked.map(p=>p.key));
+      candidates=searchRows.filter(p=>!used.has(p.key));
+      // A source page can support a different slide as well, especially near the end of a short report.
+      if(fixedReport)candidates.push(...searchRows.filter(p=>used.has(p.key)));
       jobs=range(requested).map(()=>null);
     }else{
       if(plan.newEvidence===true)extraEvidence=plan.scope==='last_sources'?recent:search(16);
@@ -317,6 +332,6 @@ export async function originalTurn({body,env,fetcher,visitor}){
   if(edit && plan.edit==='expand')finalRows=unchanged.concat(result);
   else if(edit){const updated=new Map(accepted.map(a=>[jobs[a.index].position,a.row]));finalRows=slots.map((ids,i)=>updated.get(i)||prior[ids[0]-1]);}
   state.topic=edit?(body.topic||topic):(topic||research);
-  state.brief=edit?(previous||research):research;state.requestedCount=finalRows.length;
+  state.brief=edit?(previous||research):(fixedReport?message:research);state.requestedCount=finalRows.length;
   return deliver(finalRows,edit?'revise':intent==='outline'?'outline':'generate',intent!=='outline');
 }

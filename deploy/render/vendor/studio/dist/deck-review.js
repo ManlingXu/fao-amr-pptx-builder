@@ -30,9 +30,13 @@
       const n=papers[i];if(!n)return;
       pages.scrollTo({top:pages.scrollTop+n.getBoundingClientRect().top-pages.getBoundingClientRect().top-10,behavior:'instant'});select(i);
     }
+    function rowAt(i){
+      return active.rows?.[i-Number(active.template==='custom'&&!!active.templateCover)];
+    }
     function select(i){
       current=i;navs.forEach((b,k)=>{b.classList.toggle('review-current',i===k);if(i===k)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-      const row=active.rows?.[i];source.disabled=!row;source.textContent=row?'Source · slide '+(row.page||row.originalPage):'View source';
+      const refs=window.SlideSources.referencesFor(rowAt(i));source.disabled=!refs.length;
+      source.textContent=refs.length>1?'Sources · '+refs.length+' original pages':refs.length?'Source · slide '+refs[0].page:'View source';
     }
     pages.onscroll=()=>{
       if(!papers.length)return;
@@ -74,9 +78,9 @@
     function sourceToggle(){
       if(!drawer.hidden&&drawer.dataset.mode==='source'){hideDrawer();return;}
       hideDrawer();drawer.hidden=false;drawer.dataset.mode='source';
-      const row=active.rows?.[current];if(!row)return;
-      drawer.append(node('h3','','Slide sources'));
-      for(const ref of row.references?.length?row.references:[row]){
+      const row=rowAt(current);if(!row)return;
+      drawer.append(node('h3','','Sources for output slide '+(current+1)));
+      for(const ref of window.SlideSources.referencesFor(row)){
         const title=node('p','', (ref.sourceTitle||ref.source||'Presentation')+' · original slide '+ref.page);
         const bar=node('div','review-source-actions');
         for(const [name,href] of [['Source record',ref.citationUrl],['Open original PowerPoint',ref.sourceUrl||ref.url]]){

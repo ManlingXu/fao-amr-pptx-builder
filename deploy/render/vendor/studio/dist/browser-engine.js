@@ -90,13 +90,14 @@
     const options={language:cfg.language,title:v.topic,template:cfg.template,layout:cfg.layout||(cfg.template==='briefing'?'split':'stacked'),cover,closing};
     const blob=file?await window.StudioTemplates.build(file,v.slides,options):null;
     const jsonLink=obj=>URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
-    const links={sources:jsonLink({version:v.id,topic:v.topic,slides:v.slides.map((s,i)=>({output_slide:i+1+Number(cover),source:s.source,original_slide:s.page,url:s.url,citationUrl:s.citationUrl,evidenceId:s.evidenceId,evidence:s.evidence}))}),qa:jsonLink(qa(v))};
+    const sources=window.SlideSources.describe(v.slides,cfg);
+    const links={sources:jsonLink({version:v.id,topic:v.topic,sourceSummary:sources.counts,slides:v.slides.map((s,i)=>({output_slide:sources.slides[i].slide,source:s.source,original_slide:s.page,url:s.url,citationUrl:s.citationUrl,evidenceId:s.evidenceId,evidence:s.evidence,references:sources.slides[i].references}))}),qa:jsonLink(qa(v))};
     if(blob){links.pptx=URL.createObjectURL(blob);files.set(v.id,links);}
     return links;
   }
   async function snapshot(rows) {
     const versions=[];
-    for(const v of state.versions) versions.push({id:v.id,slide_count:v.slides.length+Number(!!v.settings.templateCover)+Number(!!v.settings.templateClosing),template:v.settings.template,layout:v.settings.layout||(v.settings.template==='briefing'?'split':'stacked'),rows:v.slides,mode:v.settings.mode,language:v.settings.language,created_at:v.created_at,files:await buildFiles(v)});
+    for(const v of state.versions) versions.push({id:v.id,slide_count:v.slides.length+(v.settings.template==='custom'?Number(!!v.settings.templateCover)+Number(!!v.settings.templateClosing):0),template:v.settings.template,templateCover:!!v.settings.templateCover,templateClosing:!!v.settings.templateClosing,layout:v.settings.layout||(v.settings.template==='briefing'?'split':'stacked'),rows:v.slides,mode:v.settings.mode,language:v.settings.language,created_at:v.created_at,files:await buildFiles(v)});
     return {...state,versions,stats:scope(rows),model_used:'offline',edition:'browser'};
   }
   const addMessage=(role,content)=>{state.messages.push({role,content,text:content,...(role==='assistant'?{citations:state.citations||[],sourceSuggestions:state.sourceSuggestions||[]}:{})}); if(state.messages.length>60)state.messages.splice(0,2);};

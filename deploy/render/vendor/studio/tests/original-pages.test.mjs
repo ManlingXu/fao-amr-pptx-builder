@@ -153,3 +153,62 @@ test('rank individual pages, carry exact selections into a deck, protect note-on
   reply=await run('A separate question about published guidance.',{slides:[{...draft.slides[0],summary:'UNVERIFIED DRAFT TEXT'}]});
   assert.ok(reply.citations.length);assert.equal(reply.slides.length,0);
 });
+
+test('count different source pages and presentations separately from output slides, including older and restyled versions',()=>{
+  const browser={window:{}};
+  runInNewContext(readFileSync(new URL('../dist/slide-sources.js',import.meta.url),'utf8'),browser);
+  const {describe,referencesFor}=browser.window.SlideSources;
+  const ref=(page,sourceId='edition-2025')=>({sourceId,page,citationUrl:'https://example.org/'+sourceId+'/#slide-'+page});
+  const rows=[[3,6],[4,5],[6,7],[13,10,9],[15,14]].map((pages,i)=>({title:'Briefing slide '+(i+1),references:pages.map(p=>ref(p))}));
+  rows[0].references.push(ref(3)); // Two fields from one original are a single reference on this output slide.
+  const json=x=>JSON.parse(JSON.stringify(x));
+  const result=describe(rows);
+  assert.deepEqual(json(result.counts),{outputSlides:5,sourcePresentations:1,uniqueOriginalPages:10,citationCount:11});
+  assert.deepEqual(json(result.slides.map(s=>s.references.map(r=>r.page))),[[3,6],[4,5],[6,7],[13,10,9],[15,14]]);
+  const extended=[...rows,{title:'Previous edition',...ref(3,'edition-2024'),references:[],proof:'private-state'}];
+  const custom=describe(extended,{template:'custom',templateCover:true,templateClosing:true});
+  assert.deepEqual(json(custom.counts),{outputSlides:8,sourcePresentations:2,uniqueOriginalPages:11,citationCount:12});
+  assert.deepEqual(json(custom.slides.map(s=>s.slide)),[2,3,4,5,6,7]);
+  assert.equal(custom.slides.at(-1).references[0].proof,undefined);
+  assert.equal(referencesFor({title:'Cover'}).length,0);
+});
+
+test('an explicit report edition survives a count-only edit and repair; an explicitly requested comparison can add an edition',{skip:!lib},async()=>{
+  const request='Create a briefing from the UK-VARSS report for "2025"';
+  const doc=lib.namedReport(request),older=lib.namedReport('UK-VARSS 2024');
+  assert.ok(doc&&older&&doc!==older);
+  assert.equal(lib.namedReport('Compare UK-VARSS 2024 and 2025'),null);
+  let mode='create',attempts=0;
+  const env={PPT_ORIGINALS:async()=>lib,OPENAI_API_KEY:'fixture'};
+  async function provider(_url,options){
+    const call=JSON.parse(options.body),input=JSON.parse(call.input);
+    let answer;
+    if(call.text.format.name==='original_page_work'){
+      answer={intent:mode==='create'?'create':'edit',edit:mode==='create'?'none':'expand',scope:'library',
+        count:mode==='create'?5:mode==='resize'?9:10,newEvidence:true,selection:'pages',timeScope:'any',sourceIds:[older],
+        queries:[{source:older,terms:'antibiotic sales resistance',page:0}],targets:[],groups:[],language:'en',subject:'Veterinary surveillance'};
+    }else if(call.text.format.name==='write_from_originals'){
+      attempts++;
+      const expected=mode==='compare'?older:doc;
+      assert.ok(input.originalPages.length&&input.originalPages.every(p=>p.source===expected));
+      const items=input.originalPages.filter(p=>p.material.some(f=>f.field==='slide text')).slice(0,input.requestedItems).map(p=>{
+        const field=p.material.find(f=>f.field==='slide text');
+        return {title:p.id,body:field.text,notes:field.text,refs:[{id:p.id,field:field.key,quote:field.text.slice(0,60)}]};
+      });
+      answer={topic:'Surveillance',gap:'',items:mode==='resize'&&attempts===1?items.slice(0,-1):items};
+    }else if(call.text.format.name==='check_original_evidence'){
+      answer={accepted:input.items.map(s=>s.index),supportedComparisons:[],reason:''};
+    }else throw Error(call.text.format.name);
+    return Response.json({status:'completed',model:'fixture',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(answer)}]}]});
+  }
+  const run=(message,more={})=>originalTurn({body:{message,language:'en',...more},env,fetcher:provider,visitor:'edition-scope'});
+  const v1=await run(request);
+  assert.equal(v1.slides.length,5);assert.equal(v1.brief,request);
+  attempts=0;mode='resize';
+  const v2=await run('Make the current presentation 9 slides.',{brief:'Veterinary surveillance',history:[{role:'user',content:request}],slides:v1.slides});
+  assert.equal(v2.slides.length,9);assert.equal(attempts,2);
+  assert.ok(v2.citations.every(c=>c.sourceId==='vmd-uk-varss-2025'));
+  attempts=0;mode='compare';
+  const v3=await run('Add one slide from the UK-VARSS 2024 report for comparison.',{brief:request,slides:v2.slides});
+  assert.equal(v3.slides.length,10);assert.equal(v3.slides.at(-1).sourceId,'vmd-uk-varss-2024');
+});
