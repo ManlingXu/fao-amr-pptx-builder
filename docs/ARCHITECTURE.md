@@ -1,5 +1,7 @@
 # Architecture
 
+The optional native Teams runtime streams the existing web assets from Node, proxies the Teams contract to FastAPI on loopback and uses frozen SQLite evidence, publisher rights decisions, editable assembly and on-demand rasterization. [Candidate topology](LEADERSHIP_READINESS.md) · [Copilot and data-source boundaries](TEAMS_KNOWLEDGE_ARCHITECTURE.md)
+
 Identify the shipping entry point before following a request. The target branch contains three ways to build a presentation.
 
 | Surface | Entry points | State and output |

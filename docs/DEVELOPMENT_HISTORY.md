@@ -1,5 +1,7 @@
 # Development history
 
+On 1 December 2026 the consolidated Teams candidate reached 4,621 verified searchable pages and 467 native-eligible pages, restored source-level assets and measured curation across eleven briefs. [Release record](LEADERSHIP_READINESS.md)
+
 Dates and revisions below identify which runtime produced the evidence. Keep new release entries short and link to the commit, changed behavior and observed check. Outstanding work belongs in the [roadmap](ROADMAP.md).
 
 | Date | Milestone | Evidence and scope |

@@ -1,0 +1,566 @@
+{
+  "baseline_for_evaluator": "9157558ab32cc2ebb5bdd283a7bc2d5dc3c8f49e",
+  "front_door": "http://127.0.0.1:17144",
+  "local_original_digests_verified": 179,
+  "pages_searchable": 4621,
+  "pages_eligible": 413,
+  "cloud_model_calls": 0,
+  "http": {
+    "before/leadership-four": {
+      "topic": "Harmonising data collection on antimicrobial use in livestock",
+      "audience": "Senior policy decision makers",
+      "source_pages": [
+        [
+          "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+          8
+        ],
+        [
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          4
+        ],
+        [
+          "zenodo-7546547",
+          25
+        ]
+      ],
+      "revision_verified": true,
+      "count_met": true,
+      "exports": {
+        "original": {
+          "bytes": 2082666,
+          "sha256": "6a9be30702f42fb6053095de11827d606c42a606635e35c8f8e757ff48aef65f",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 6,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 1,
+            "errors": 0,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        },
+        "nsa": {
+          "bytes": 2706433,
+          "sha256": "3e99b8df844c6a1a0ed1c4c30ccf046e850481d45e8f643621cd5ce1c47a1d93",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 6,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 1,
+            "errors": 0,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        },
+        "custom": {
+          "bytes": 2082946,
+          "sha256": "d0b4d87bb375a6650e70aac72d775e44082d2287563ef30c4dbdd3cfae503979",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 6,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 1,
+            "errors": 0,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        }
+      }
+    },
+    "before/analysts-four": {
+      "topic": "Harmonising data collection on antimicrobial use in livestock",
+      "audience": "Survey enumerators and research analysts",
+      "source_pages": [
+        [
+          "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+          8
+        ],
+        [
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          4
+        ],
+        [
+          "zenodo-7546547",
+          25
+        ]
+      ],
+      "revision_verified": true,
+      "count_met": true,
+      "exports": {
+        "original": {
+          "bytes": 2082692,
+          "sha256": "75b1cc0a861fb7854e42bee61531263cd31a39bcd0d42ffc755556b328e9d91a",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 6,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 1,
+            "errors": 0,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        },
+        "nsa": {
+          "bytes": 2706460,
+          "sha256": "f4da0f009f9e6b9b287827536052da8297571b210ba9fcc6e7351a30fe74e302",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 6,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 1,
+            "errors": 0,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        },
+        "custom": {
+          "bytes": 2082971,
+          "sha256": "5186f38c25a3bb70ed692adbbd309ecb5b2e17ac7620fc3a9779bbd10ab65765",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 6,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 1,
+            "errors": 0,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        }
+      }
+    },
+    "after/leadership-four": {
+      "topic": "Harmonising data collection on antimicrobial use in livestock",
+      "audience": "Senior policy decision makers",
+      "source_pages": [
+        [
+          "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+          8
+        ],
+        [
+          "cgiar-antimicrobial-use-in-smallholder-livestock-systems-in-3b653332",
+          24
+        ],
+        [
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          17
+        ]
+      ],
+      "revision_verified": true,
+      "count_met": true,
+      "exports": {
+        "original": {
+          "bytes": 1626455,
+          "sha256": "7cb76915333c726ebf80e5fdf4a6f263f18ca93bbbfc18cc331d8199ef0df8f6",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 5,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 2,
+            "errors": 1,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        },
+        "nsa": {
+          "bytes": 2250216,
+          "sha256": "aabdbdd52abffc7ff8806fd21e1fb3d3e01b368201f5b4ad4a30bd938699d0e2",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 5,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 2,
+            "errors": 1,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        },
+        "custom": {
+          "bytes": 1626734,
+          "sha256": "c3f027b5458eedc2bdd106e8a969576413fd5829db3a4d7cdb5f3287ee4666f8",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 8,
+            "picture": 5,
+            "original_page_with_notes": 1
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 2,
+            "errors": 1,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "cover_rtl": false
+        }
+      }
+    },
+    "after/analysts-four": {
+      "topic": "Harmonising data collection on antimicrobial use in livestock",
+      "audience": "Survey enumerators and research analysts",
+      "source_pages": [
+        [
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          7
+        ],
+        [
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          9
+        ],
+        [
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          12
+        ]
+      ],
+      "revision_verified": true,
+      "count_met": true,
+      "exports": {
+        "original": {
+          "bytes": 599637,
+          "sha256": "b5469b66aba4dd7fbecaf71b541f348107911c0e03b444070d327282101cc95c",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 11,
+            "picture": 11
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 9,
+            "errors": 2,
+            "warnings": 7,
+            "slidesNeedingReview": 3
+          },
+          "cover_rtl": false
+        },
+        "nsa": {
+          "bytes": 1223408,
+          "sha256": "aa8bd6e5affd64554672330796c7ab5da0472d0e3394080c6eaafbf776ba92ed",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 11,
+            "picture": 11
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 9,
+            "errors": 2,
+            "warnings": 7,
+            "slidesNeedingReview": 3
+          },
+          "cover_rtl": false
+        },
+        "custom": {
+          "bytes": 599926,
+          "sha256": "5b8ad7d731b7876f3e718fe93c0891bbd52ac8f0874d5a4b99e11963d364d07f",
+          "slide_count": 4,
+          "native_objects": {
+            "text": 11,
+            "picture": 11
+          },
+          "layout": {
+            "slides": 4,
+            "issues": 9,
+            "errors": 2,
+            "warnings": 7,
+            "slidesNeedingReview": 3
+          },
+          "cover_rtl": false
+        }
+      }
+    },
+    "after/chinese-five": {
+      "topic": "英国 UK-VARSS 2022 畜牧业兽用抗菌药物销售和使用监测简报",
+      "audience": "农业政策与监测团队",
+      "source_pages": [
+        [
+          "vmd-uk-varss-2022",
+          3
+        ],
+        [
+          "vmd-uk-varss-2022",
+          4
+        ],
+        [
+          "vmd-uk-varss-2022",
+          9
+        ],
+        [
+          "vmd-uk-varss-2022",
+          17
+        ]
+      ],
+      "revision_verified": true,
+      "count_met": true,
+      "exports": {
+        "original": {
+          "bytes": 414494,
+          "sha256": "25ecb624d5a742de56576346fc9baa5bfa7d69e90fec41c8b35f65d751935ec6",
+          "slide_count": 5,
+          "native_objects": {
+            "text": 21,
+            "chart": 1,
+            "chart_data_container": 1,
+            "picture": 4,
+            "group": 4
+          },
+          "layout": {
+            "slides": 5,
+            "issues": 22,
+            "errors": 5,
+            "warnings": 17,
+            "slidesNeedingReview": 4
+          },
+          "cover_rtl": false
+        },
+        "nsa": {
+          "bytes": 1038231,
+          "sha256": "0d10e1c9d1de1b3796f2ed0ceaf02332b834da35917214f3b9bc054418011a43",
+          "slide_count": 5,
+          "native_objects": {
+            "text": 21,
+            "chart": 1,
+            "chart_data_container": 1,
+            "picture": 4,
+            "group": 4
+          },
+          "layout": {
+            "slides": 5,
+            "issues": 22,
+            "errors": 5,
+            "warnings": 17,
+            "slidesNeedingReview": 4
+          },
+          "cover_rtl": false
+        },
+        "custom": {
+          "bytes": 414733,
+          "sha256": "b859c2595216e9e6b7a51290fa38077bf454fc0db7cb1fe9062cbee992a6965b",
+          "slide_count": 5,
+          "native_objects": {
+            "text": 21,
+            "chart": 1,
+            "chart_data_container": 1,
+            "picture": 4,
+            "group": 4
+          },
+          "layout": {
+            "slides": 5,
+            "issues": 22,
+            "errors": 5,
+            "warnings": 17,
+            "slidesNeedingReview": 4
+          },
+          "cover_rtl": false
+        }
+      }
+    },
+    "after/arabic-ten": {
+      "topic": "حوكمة استخدام المضادات الحيوية في الماشية وتنسيق جمع البيانات والتوعية البيطرية في نهج الصحة الواحدة",
+      "audience": "مسؤولو الصحة العامة والبيطرية",
+      "source_pages": [
+        [
+          "zenodo-14948351",
+          30
+        ],
+        [
+          "cgiar-comparing-the-effectiveness-of-different-approaches-t-3a698da3",
+          3
+        ],
+        [
+          "cgiar-antimicrobial-resistance-in-the-animal-sector-6639fc3b",
+          3
+        ],
+        [
+          "cgiar-one-health-and-antimicrobial-resistance-58910247",
+          8
+        ],
+        [
+          "cgiar-one-health-and-antimicrobial-resistance-58910247",
+          26
+        ],
+        [
+          "zenodo-7546547",
+          4
+        ],
+        [
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          7
+        ],
+        [
+          "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd",
+          11
+        ],
+        [
+          "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+          16
+        ]
+      ],
+      "revision_verified": true,
+      "count_met": true,
+      "exports": {
+        "original": {
+          "bytes": 4830627,
+          "sha256": "b0933ac2b92fa3298ff933c7f7c244a4aa78387bbe09d9c1da6f23bccced7894",
+          "slide_count": 10,
+          "native_objects": {
+            "text": 23,
+            "picture": 32,
+            "original_page_with_notes": 2
+          },
+          "layout": {
+            "slides": 10,
+            "issues": 11,
+            "errors": 2,
+            "warnings": 9,
+            "slidesNeedingReview": 5
+          },
+          "cover_rtl": true
+        },
+        "nsa": {
+          "bytes": 5454477,
+          "sha256": "5a5c3393d1a279ce740a725538e778b46d4c05ddbb8174065ac3cd47d764b03b",
+          "slide_count": 10,
+          "native_objects": {
+            "text": 23,
+            "picture": 32,
+            "original_page_with_notes": 2
+          },
+          "layout": {
+            "slides": 10,
+            "issues": 11,
+            "errors": 2,
+            "warnings": 9,
+            "slidesNeedingReview": 5
+          },
+          "cover_rtl": true
+        },
+        "custom": {
+          "bytes": 4830985,
+          "sha256": "8c6d451eaf1d5c6862dd354fe32dc60ebbe1cd90b88fd6ca83638e3539842b91",
+          "slide_count": 10,
+          "native_objects": {
+            "text": 23,
+            "picture": 32,
+            "original_page_with_notes": 2
+          },
+          "layout": {
+            "slides": 10,
+            "issues": 11,
+            "errors": 2,
+            "warnings": 9,
+            "slidesNeedingReview": 5
+          },
+          "cover_rtl": true
+        }
+      }
+    }
+  },
+  "browser": {
+    "before/browser-analysts": {
+      "version": "158.0.4370.45",
+      "slides_rendered": 4,
+      "dimensions": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "javascript_errors": [],
+      "external_requests_filtered": [],
+      "original_page_inspected": 8,
+      "nsa_download": "5262560c9c63ee437e4b68e9540e9d52caafcb128ed9b4f393b48def1780104e",
+      "source_preview_capture": "297f0475c3cdb7371baffbcaf7049fd12fdf5401bfeeb61a5ee51f40640b2909"
+    },
+    "after/browser-analysts": {
+      "version": "158.0.4370.45",
+      "slides_rendered": 4,
+      "dimensions": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "javascript_errors": [],
+      "external_requests_filtered": [],
+      "original_page_inspected": 7,
+      "nsa_download": "138b39a389360acb9f20f519af9845803e4069ad74b640aa6931409c02229abf",
+      "source_preview_capture": "fa8d2659b4d381bf12060d70bb57ebce931be750bb5d8b3414cf2a6e08e414df"
+    },
+    "after/browser-zh": {
+      "version": "158.0.4370.45",
+      "slides_rendered": 5,
+      "dimensions": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "javascript_errors": [],
+      "external_requests_filtered": [],
+      "original_page_inspected": 3,
+      "nsa_download": "02987242c2eefbc5c17a8c458c585d9430e95846012b98f276d65cf99e3dd53e",
+      "source_preview_capture": "6912e3154dfb9a6bb04383618843f3478430559fc0475fabffec92bc2c5abd31"
+    },
+    "after/browser-ar": {
+      "version": "158.0.4370.45",
+      "slides_rendered": 10,
+      "dimensions": [
+        [
+          1280,
+          720
+        ]
+      ],
+      "javascript_errors": [],
+      "external_requests_filtered": [],
+      "original_page_inspected": 30,
+      "nsa_download": "f5e1832c35b9cc129ac0c8505dffcaad4e1d2632f335147a67f6127265528e5b",
+      "source_preview_capture": "efd405326a4eef1fdc2c19e95fd7581092dbdf0f7adad2736d0a4ad1ab0fb84a"
+    }
+  },
+  "visual_limit": {
+    "source": "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+    "page": 7,
+    "content_type": "image/x-emf",
+    "picture_bytes": 3106520,
+    "observation": "The workstation preview showed a generic picture symbol. The editable PowerPoint retained the original drawing payload and crop settings."
+  }
+}

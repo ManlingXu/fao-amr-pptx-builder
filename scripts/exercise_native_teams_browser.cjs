@@ -9,6 +9,8 @@ const cases={
 };
 const lang=process.env.STUDIO_BENCH_LANGUAGE || 'en', testCase=cases[lang];
 if(!testCase) throw Error('Use en, ar, or zh for STUDIO_BENCH_LANGUAGE');
+if(process.env.STUDIO_BENCH_COUNT) testCase.count=Number(process.env.STUDIO_BENCH_COUNT);
+if(process.env.STUDIO_BENCH_AUDIENCE) testCase.audience=process.env.STUDIO_BENCH_AUDIENCE;
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)) throw Error('Use a loopback candidate');
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
@@ -23,7 +25,7 @@ const save=()=>fs.writeFileSync(path.join(out,'browser.json'),JSON.stringify(r,n
 try{
  await page.goto(origin+'/',{waitUntil:'networkidle'});r.browser=ctx.browser().version();
  r.start=await state();await snap('01-chat');
- if(lang!=='en'){
+ if(lang!=='en'||testCase.audience){
    await page.getByRole('button',{name:'Deck settings',exact:true}).last().click();
    await page.getByLabel('Number of slides').fill(String(testCase.count));
    await page.getByLabel('Output language').selectOption(lang);

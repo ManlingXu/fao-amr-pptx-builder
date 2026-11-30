@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
+from zipfile import ZipFile, is_zipfile
 
 import httpx
 from pptx import Presentation
@@ -19,6 +20,8 @@ CASES = {
     "arabic-ten": ("حوكمة استخدام المضادات الحيوية في الماشية وتنسيق جمع البيانات والتوعية البيطرية في نهج الصحة الواحدة", "ar", 10),
     "animal-five": ("Improving antibiotic stewardship in animal health and livestock farming", "en", 5),
     "chinese-five": ("英国 UK-VARSS 2022 畜牧业兽用抗菌药物销售和使用监测简报", "zh", 5),
+    "leadership-four": ("Harmonising data collection on antimicrobial use in livestock", "en", 4),
+    "analysts-four": ("Harmonising data collection on antimicrobial use in livestock", "en", 4),
 }
 
 
@@ -44,7 +47,14 @@ def shape_evidence(slide):
                 items[("chart", chart.part.blob)] += 1
                 book = chart.part.chart_workbook.xlsx_part
                 if book:
-                    items[("workbook", hashlib.sha256(book.blob).hexdigest())] += 1
+                    blob = book.blob
+                    data = io.BytesIO(blob)
+                    kind = "chart_data_container"
+                    if is_zipfile(data):
+                        with ZipFile(data) as package:
+                            if "xl/workbook.xml" in package.namelist():
+                                kind = "workbook"
+                    items[(kind, hashlib.sha256(blob).hexdigest())] += 1
             if local_tag == "pic":
                 items[("picture", hashlib.sha256(shape.image.blob).hexdigest(),
                        shape.crop_left, shape.crop_right, shape.crop_top, shape.crop_bottom)] += 1
@@ -128,6 +138,7 @@ def run_case(args, key):
         session = client.get("/api/session").raise_for_status().json()
         history = client.get("/api/history").raise_for_status().json()
         audience = {"ar":"مسؤولو الصحة العامة والبيطرية", "zh":"农业政策与监测团队", "en":"Animal health policy teams"}[language]
+        audience={"leadership-four":"Senior policy decision makers","analysts-four":"Survey enumerators and research analysts"}.get(key,audience)
         settings = {"count":count, "language":language, "audience":audience, "model":"offline", "mode":"compilation"}
         plan = post("/api/chat", message=topic, settings=settings)
         save(root / "plan.json", plan)

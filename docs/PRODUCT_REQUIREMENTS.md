@@ -1,5 +1,7 @@
 # Product requirements and current evidence
 
+Current development prioritizes Teams selection and complete native slide reuse, multilingual covers, full preview and template-aware exports. Developer Mode is outside the present scope. [Current acceptance evidence](LEADERSHIP_READINESS.md)
+
 A presenter should be able to specify a topic, audience, language and slide count, review a complete sourced briefing, choose a template and download an editable file. An AMR reviewer should be able to find the cited original and determine whether it supports the claim.
 
 Here **verified** means an observed check with the scope named below. **Implemented, unverified** means the branch contains the path but the stated user outcome still needs acceptance. **Known bug** means observed behavior at the dated baseline. **Planned** means work or external setup remains. Verification details and dates belong in the [testing guide](TESTING_GUIDE.md).

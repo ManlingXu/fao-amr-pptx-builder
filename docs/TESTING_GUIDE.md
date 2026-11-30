@@ -1,5 +1,7 @@
 # Testing guide
 
+For the native candidate, run the [container resource rehearsal](../scripts/probe_teams_container.py), [curation benchmark](LEADERSHIP_CURATION.md) and [Teams acceptance](NATIVE_TEAMS_ACCEPTANCE.md). The [leadership report](LEADERSHIP_READINESS.md) distinguishes hosted, workstation and human review.
+
 Use a local checkout or staging service. Start with no live model key and no production database connection. A passing result applies to the entry point, data and renderer exercised.
 
 ## Baseline verification

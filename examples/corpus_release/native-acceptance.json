@@ -123,40 +123,40 @@
       "met_count": true,
       "planned_pages": [
         [
+          "zenodo-14948351",
+          30
+        ],
+        [
+          "cgiar-comparing-the-effectiveness-of-different-approaches-t-3a698da3",
+          3
+        ],
+        [
           "cgiar-antimicrobial-resistance-in-the-animal-sector-6639fc3b",
           3
         ],
         [
-          "vmd-uk-varss-2019",
-          3
-        ],
-        [
-          "vmd-uk-varss-2019",
-          5
-        ],
-        [
-          "vmd-uk-varss-2019",
-          6
-        ],
-        [
-          "vmd-uk-varss-2019",
-          7
-        ],
-        [
-          "vmd-uk-varss-2019",
+          "cgiar-one-health-and-antimicrobial-resistance-58910247",
           8
         ],
         [
-          "vmd-uk-varss-2019",
-          9
+          "cgiar-one-health-and-antimicrobial-resistance-58910247",
+          26
         ],
         [
-          "vmd-uk-varss-2019",
-          10
+          "zenodo-7546547",
+          4
         ],
         [
-          "meded-10726-1",
-          25
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          7
+        ],
+        [
+          "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd",
+          11
+        ],
+        [
+          "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+          16
         ]
       ],
       "revision_reply": "Moved slide 3 to 2.",
@@ -165,77 +165,80 @@
         "original": {
           "slides": 10,
           "native_pages": 9,
-          "source_editions": 3,
+          "source_editions": 8,
           "cover_rtl": true,
           "source_content_verified": {
-            "text": 42,
-            "picture": 10
+            "text": 23,
+            "picture": 32,
+            "original_page_with_notes": 2
           },
           "layout": {
             "slides": 10,
-            "issues": 31,
-            "errors": 8,
-            "warnings": 23,
-            "slidesNeedingReview": 8
+            "issues": 11,
+            "errors": 2,
+            "warnings": 9,
+            "slidesNeedingReview": 5
           },
-          "bytes": 495346,
+          "bytes": 4830627,
           "model_used": false,
-          "sha256": "c451d97fb497609c2981fee1eefe1d3f86e10647a368d587bcedf8518e3a0f3a",
+          "sha256": "b0933ac2b92fa3298ff933c7f7c244a4aa78387bbe09d9c1da6f23bccced7894",
           "template_decisions": {},
-          "source_geometry_with_same_error": 8,
-          "content_geometry_errors": 8
+          "source_geometry_with_same_error": 2,
+          "content_geometry_errors": 2
         },
         "nsa": {
           "slides": 10,
           "native_pages": 9,
-          "source_editions": 3,
+          "source_editions": 8,
           "cover_rtl": true,
           "source_content_verified": {
-            "text": 42,
-            "picture": 10
+            "text": 23,
+            "picture": 32,
+            "original_page_with_notes": 2
           },
           "layout": {
             "slides": 10,
-            "issues": 31,
-            "errors": 8,
-            "warnings": 23,
-            "slidesNeedingReview": 8
+            "issues": 11,
+            "errors": 2,
+            "warnings": 9,
+            "slidesNeedingReview": 5
           },
-          "bytes": 1156381,
+          "bytes": 5454477,
           "model_used": false,
-          "sha256": "2af0a2362df98368ff912a083f119b8fe6960340a3830ba80f780aa85f6e1728",
+          "sha256": "5a5c3393d1a279ce740a725538e778b46d4c05ddbb8174065ac3cd47d764b03b",
           "template_decisions": {
-            "adapted": 2,
-            "source-preserved": 8
+            "adapted": 1,
+            "source-preserved": 9
           },
-          "source_geometry_with_same_error": 8,
-          "content_geometry_errors": 8
+          "source_geometry_with_same_error": 2,
+          "content_geometry_errors": 2
         },
         "custom": {
           "slides": 10,
           "native_pages": 9,
-          "source_editions": 3,
+          "source_editions": 8,
           "cover_rtl": true,
           "source_content_verified": {
-            "text": 42,
-            "picture": 10
+            "text": 23,
+            "picture": 32,
+            "original_page_with_notes": 2
           },
           "layout": {
             "slides": 10,
-            "issues": 31,
-            "errors": 8,
-            "warnings": 23,
-            "slidesNeedingReview": 8
+            "issues": 11,
+            "errors": 2,
+            "warnings": 9,
+            "slidesNeedingReview": 5
           },
-          "bytes": 492189,
+          "bytes": 4830985,
           "model_used": false,
-          "sha256": "452bc760ceb4a3d87eae3af15c03cff7d90aca8ef8d6ba7c5c9aad9a0497d73d",
+          "sha256": "8c6d451eaf1d5c6862dd354fe32dc60ebbe1cd90b88fd6ca83638e3539842b91",
           "template_decisions": {
-            "adapted": 2,
-            "source-preserved": 8
+            "adapted": 1,
+            "source-preserved": 9
           },
-          "source_geometry_with_same_error": 8,
-          "content_geometry_errors": 8
+          "source_geometry_with_same_error": 2,
+          "content_geometry_errors": 2
         }
       }
     },
@@ -271,7 +274,7 @@
           "source_content_verified": {
             "text": 21,
             "chart": 1,
-            "workbook": 1,
+            "chart_data_container": 1,
             "picture": 4,
             "group": 4
           },
@@ -297,7 +300,7 @@
           "source_content_verified": {
             "text": 21,
             "chart": 1,
-            "workbook": 1,
+            "chart_data_container": 1,
             "picture": 4,
             "group": 4
           },
@@ -326,7 +329,7 @@
           "source_content_verified": {
             "text": 21,
             "chart": 1,
-            "workbook": 1,
+            "chart_data_container": 1,
             "picture": 4,
             "group": 4
           },
@@ -405,58 +408,58 @@
       ],
       "external_requests": [],
       "javascript_errors": [],
-      "source_drawer": "Primary source for output slide 2\n\nAntimicrobial resistance in the animal sector · original slide 3\n\nSource record\nOpen original PowerPoint\n\nSource edition · 0b2dcbb4b7fb571952c9c548dc125bda7631e37cc264f0f63bd553c8bff06331\n\n“Two thirds of global consumption of antibiotics is in livestock production!!”\nUK One Health report 2019 using 2017 data\nBack to preview",
+      "source_drawer": "Primary source for output slide 2\n\nEthics and Antimicrobial Resistance · original slide 30\n\nSource record\nOpen original PowerPoint\n\nSource edition · dac0f9c7c55d12b4ade38a2ee2d2ba07fc89655e0e2c71b0c42b3f06f343f5ce\n\nAMR governance\nBack to preview",
       "planned_pages": [
+        [
+          "zenodo-14948351",
+          30
+        ],
+        [
+          "cgiar-comparing-the-effectiveness-of-different-approaches-t-3a698da3",
+          3
+        ],
         [
           "cgiar-antimicrobial-resistance-in-the-animal-sector-6639fc3b",
           3
         ],
         [
-          "vmd-uk-varss-2019",
-          3
-        ],
-        [
-          "vmd-uk-varss-2019",
-          5
-        ],
-        [
-          "vmd-uk-varss-2019",
-          6
-        ],
-        [
-          "vmd-uk-varss-2019",
-          7
-        ],
-        [
-          "vmd-uk-varss-2019",
+          "cgiar-one-health-and-antimicrobial-resistance-58910247",
           8
         ],
         [
-          "vmd-uk-varss-2019",
-          9
+          "cgiar-one-health-and-antimicrobial-resistance-58910247",
+          26
         ],
         [
-          "vmd-uk-varss-2019",
-          10
+          "zenodo-7546547",
+          4
         ],
         [
-          "meded-10726-1",
-          25
+          "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+          7
+        ],
+        [
+          "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd",
+          11
+        ],
+        [
+          "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+          16
         ]
       ],
       "screens": {
         "01-chat": "5ca0b8cdb721907a9a848be2c15755118527c9e2c9802d1421c51d6743f1b27b",
-        "02-native-plan": "c2c6224f355a11f0bacd5b7099df512ea82d920a4018e693f4c873ea55cfb9b5",
-        "03-preview-cover": "5e202a458d603f542c29bd3f6f695927d6f22a4eac212e08b40d186120558b19",
-        "04-original-slide": "9c9cb90b57db846b5c1254a8f40044eee1157b7d100a02c9d5ad5859a3395405",
-        "05-source": "6f607951e98ba89012278e0462a83a76111e5d24c0a7e926ef14cfcd791721de",
-        "06-template": "1b86588f5a74917eda1f798824e4e54399d9f6e48d54f4558130413c41831aab",
-        "07-nsa-preview": "8bad65374c3bc48b68c671a852cc508c262775876f0a7a05217a4c6125344812",
-        "08-files": "793de108c804808829a8465aba1d03428cafd3a2a9284e9c52eaa39b1cb3ccf3"
+        "02-native-plan": "e59e8a8657cd161b166a7b71a752be5b26a33da4f82406fe643b1cd0bd93c8da",
+        "03-preview-cover": "d8c449c4e5ff359e7215cf2e2fc5122847545d3909bb4b82ed109693e0babfcb",
+        "04-original-slide": "efd405326a4eef1fdc2c19e95fd7581092dbdf0f7adad2736d0a4ad1ab0fb84a",
+        "05-source": "2d7eda222f6126dade77b4831023a2f950a748b7c7e19dea90a9c96b9b9780c0",
+        "06-template": "c64cf6d5e8d8876b030bf8fcbf40a67ae244c723f91a8a18715f2279c2ea610e",
+        "07-nsa-preview": "680fd27046ff4dce3b4a1d5123c85f9b27f876d020b7aec2379345a7897c6c6c",
+        "08-files": "808d6e6162d0f6e8195920c82f16a1ce347bc5709d1029fff453a0c51af7f272"
       },
       "downloads": {
-        "NSA.pptx": "fd4cac39e412d4ba3225a5b3a63790b0bee2f525be21e24396f7e70757d9d46b",
-        "source-format.pptx": "d08c02f4d5f1a7b2dea43d57b58d788780fb98fc34803017785455298c50348f"
+        "NSA.pptx": "e519dbd93761c853b3b0ee39b7d26714901a34cb3a243095e544da84e96ee9b5",
+        "source-format.pptx": "8cd43de81b765a9cf2f5ee74f4d09cccdc47b10bd7f3cf25453c6f5b3f753a4b"
       }
     },
     "zh": {
@@ -501,6 +504,239 @@
       "downloads": {
         "NSA.pptx": "243781784807afb7d7b9d9198ec92fae710aa547194eb2f880ea53ec04f5b606",
         "source-format.pptx": "789c7944125df4798e466d65178e4060cc4e6de3f2a51ea0194e75466f71ffb9"
+      }
+    }
+  },
+  "arabic_brief_review": {
+    "query": "حوكمة استخدام المضادات الحيوية في الماشية وتنسيق جمع البيانات والتوعية البيطرية في نهج الصحة الواحدة",
+    "before_pivots": [
+      "use",
+      "antibiotics"
+    ],
+    "after_pivots": "use antibiotics governance coordination data collection awareness outreach One Health livestock veterinary",
+    "before": {
+      "visibly_supported_topic_pages": {
+        "one_health": [
+          [
+            "cgiar-antimicrobial-resistance-in-the-animal-sector-6639fc3b",
+            3
+          ]
+        ]
+      },
+      "pages_headed_sales_of_antibiotics": 7,
+      "distinct_editions": 3
+    },
+    "after": {
+      "visibly_supported_topic_pages": {
+        "governance": [
+          [
+            "zenodo-14948351",
+            30
+          ]
+        ],
+        "awareness": [
+          [
+            "cgiar-comparing-the-effectiveness-of-different-approaches-t-3a698da3",
+            3
+          ]
+        ],
+        "one_health": [
+          [
+            "cgiar-antimicrobial-resistance-in-the-animal-sector-6639fc3b",
+            3
+          ],
+          [
+            "cgiar-one-health-and-antimicrobial-resistance-58910247",
+            8
+          ],
+          [
+            "cgiar-one-health-and-antimicrobial-resistance-58910247",
+            26
+          ],
+          [
+            "zenodo-7546547",
+            4
+          ],
+          [
+            "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+            7
+          ],
+          [
+            "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+            16
+          ]
+        ],
+        "collection": [
+          [
+            "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+            7
+          ]
+        ]
+      },
+      "pages_headed_sales_of_antibiotics": 0,
+      "distinct_editions": 8
+    },
+    "comparison": "Same prompt, same authorized snapshot, same page budget. Counts describe visible text.",
+    "control_queries": {
+      "chinese-five": {
+        "query": "英国 UK-VARSS 2022 畜牧业兽用抗菌药物销售和使用监测简报",
+        "baseline_pages": [
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            4
+          ],
+          [
+            "vmd-uk-varss-2022",
+            9
+          ],
+          [
+            "vmd-uk-varss-2022",
+            17
+          ]
+        ],
+        "actual_pages": [
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            4
+          ],
+          [
+            "vmd-uk-varss-2022",
+            9
+          ],
+          [
+            "vmd-uk-varss-2022",
+            17
+          ]
+        ],
+        "exact_page_order_preserved": true
+      },
+      "animal-five": {
+        "query": "Improving antibiotic stewardship in animal health and livestock farming",
+        "baseline_pages": [
+          [
+            "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+            9
+          ],
+          [
+            "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd",
+            11
+          ],
+          [
+            "vmd-uk-varss-2019",
+            15
+          ],
+          [
+            "zenodo-6806664",
+            5
+          ]
+        ],
+        "actual_pages": [
+          [
+            "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5",
+            9
+          ],
+          [
+            "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd",
+            11
+          ],
+          [
+            "vmd-uk-varss-2019",
+            15
+          ],
+          [
+            "zenodo-6806664",
+            5
+          ]
+        ],
+        "exact_page_order_preserved": true
+      },
+      "arabic-UK-sales": {
+        "query": "مبيعات المضادات الحيوية البيطرية في المملكة المتحدة UK-VARSS ٢٠٢٢",
+        "baseline_pages": [
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            4
+          ],
+          [
+            "vmd-uk-varss-2022",
+            6
+          ],
+          [
+            "vmd-uk-varss-2022",
+            9
+          ]
+        ],
+        "actual_pages": [
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            4
+          ],
+          [
+            "vmd-uk-varss-2022",
+            6
+          ],
+          [
+            "vmd-uk-varss-2022",
+            17
+          ]
+        ],
+        "exact_page_order_preserved": false
+      },
+      "arabic-sales-only": {
+        "query": "UK-VARSS ٢٠٢٢ مبيعات المضادات الحيوية في المملكة المتحدة",
+        "baseline_pages": [
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            4
+          ],
+          [
+            "vmd-uk-varss-2022",
+            6
+          ],
+          [
+            "vmd-uk-varss-2022",
+            9
+          ]
+        ],
+        "actual_pages": [
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            4
+          ],
+          [
+            "vmd-uk-varss-2022",
+            6
+          ],
+          [
+            "vmd-uk-varss-2022",
+            9
+          ]
+        ],
+        "exact_page_order_preserved": true
       }
     }
   }

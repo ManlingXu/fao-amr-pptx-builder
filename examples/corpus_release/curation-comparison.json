@@ -1,0 +1,793 @@
+{
+  "baseline_commit": "9157558ab32cc2ebb5bdd283a7bc2d5dc3c8f49e",
+  "label_sha256": "e63a0931509583a1ded4c16f3c32b340993c062ff4f2daae40517503981f7441",
+  "allowed_pages": 413,
+  "inventory": {
+    "section_names": {
+      "(unlabelled)": 386,
+      "Default Section": 27
+    },
+    "provenance": {
+      "dated": 413,
+      "source_sha256": 413,
+      "named_publisher": 413
+    },
+    "identical_long_visible_text_and_images": [],
+    "identical_long_visible_text": [
+      [
+        [
+          "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd",
+          12
+        ],
+        [
+          "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62",
+          13
+        ]
+      ]
+    ]
+  },
+  "results": {
+    "baseline": {
+      "groups": 12,
+      "possible": 25,
+      "fully_covered": 3,
+      "relevant_pages": 12,
+      "selected_pages": 33,
+      "median_ms": 122.7,
+      "cases": [
+        {
+          "id": "survey-decision",
+          "pages": [
+            "survey:3",
+            "survey:4",
+            "survey:7",
+            "survey:11"
+          ],
+          "covered_groups": [
+            "rationale",
+            "value"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 192.7
+        },
+        {
+          "id": "survey-method",
+          "pages": [
+            "survey:3",
+            "survey:4",
+            "survey:7",
+            "survey:11"
+          ],
+          "covered_groups": [
+            "questionnaire design"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 163.7
+        },
+        {
+          "id": "education-decision",
+          "pages": [
+            "education:2",
+            "education:3",
+            "education:9"
+          ],
+          "covered_groups": [
+            "purpose",
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 122.7
+        },
+        {
+          "id": "education-method",
+          "pages": [
+            "education:2",
+            "education:3",
+            "education:9"
+          ],
+          "covered_groups": [
+            "design"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 105.2
+        },
+        {
+          "id": "tool-tradeoffs",
+          "pages": [
+            "survey:7",
+            "survey:15",
+            "survey:16"
+          ],
+          "covered_groups": [
+            "benefits",
+            "limitations"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 102.2
+        },
+        {
+          "id": "uganda-programme",
+          "pages": [
+            "investments:1",
+            "investments:2",
+            "investments:3",
+            "investments:10"
+          ],
+          "covered_groups": [
+            "planned outcomes"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 70.6
+        },
+        {
+          "id": "latest-sales",
+          "pages": [
+            "uk25:3"
+          ],
+          "covered_groups": [
+            "latest official sales"
+          ],
+          "num_groups": 1,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 90.5
+        },
+        {
+          "id": "absent",
+          "pages": [],
+          "covered_groups": [],
+          "num_groups": 0,
+          "relevant_pages": 0,
+          "source_editions": 0,
+          "max_single_source_share": 0.0,
+          "ms": 61.0
+        },
+        {
+          "id": "open-uganda",
+          "pages": [
+            "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd:13",
+            "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd:16",
+            "investments:1",
+            "investments:2"
+          ],
+          "covered_groups": [],
+          "num_groups": 3,
+          "relevant_pages": 0,
+          "source_editions": 2,
+          "max_single_source_share": 0.5,
+          "ms": 264.8
+        },
+        {
+          "id": "open-survey",
+          "pages": [
+            "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5:8",
+            "survey:4",
+            "survey:7",
+            "zenodo-7546547:25"
+          ],
+          "covered_groups": [
+            "questionnaire design"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 1,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 339.5
+        },
+        {
+          "id": "open-extension",
+          "pages": [
+            "education:2",
+            "education:3",
+            "zenodo-7546547:18"
+          ],
+          "covered_groups": [
+            "purpose"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 1,
+          "source_editions": 2,
+          "max_single_source_share": 0.667,
+          "ms": 381.7
+        }
+      ]
+    },
+    "current": {
+      "groups": 21,
+      "possible": 25,
+      "fully_covered": 6,
+      "relevant_pages": 23,
+      "selected_pages": 33,
+      "median_ms": 101.7,
+      "cases": [
+        {
+          "id": "survey-decision",
+          "pages": [
+            "survey:3",
+            "survey:4",
+            "survey:7",
+            "survey:17"
+          ],
+          "covered_groups": [
+            "rationale",
+            "limitations or recommendations"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 123.8
+        },
+        {
+          "id": "survey-method",
+          "pages": [
+            "survey:7",
+            "survey:8",
+            "survey:9",
+            "survey:12"
+          ],
+          "covered_groups": [
+            "questionnaire design",
+            "pilot field testing",
+            "validation"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 4,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 147.1
+        },
+        {
+          "id": "education-decision",
+          "pages": [
+            "education:2",
+            "education:3",
+            "education:9"
+          ],
+          "covered_groups": [
+            "purpose",
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 100.5
+        },
+        {
+          "id": "education-method",
+          "pages": [
+            "education:3",
+            "education:6",
+            "education:7"
+          ],
+          "covered_groups": [
+            "design",
+            "follow-up survey",
+            "analysis"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 3,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 90.3
+        },
+        {
+          "id": "tool-tradeoffs",
+          "pages": [
+            "survey:7",
+            "survey:15",
+            "survey:16"
+          ],
+          "covered_groups": [
+            "benefits",
+            "limitations"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 101.7
+        },
+        {
+          "id": "uganda-programme",
+          "pages": [
+            "investments:1",
+            "investments:2",
+            "investments:4",
+            "investments:5"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 96.9
+        },
+        {
+          "id": "latest-sales",
+          "pages": [
+            "uk25:3"
+          ],
+          "covered_groups": [
+            "latest official sales"
+          ],
+          "num_groups": 1,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 82.9
+        },
+        {
+          "id": "absent",
+          "pages": [],
+          "covered_groups": [],
+          "num_groups": 0,
+          "relevant_pages": 0,
+          "source_editions": 0,
+          "max_single_source_share": 0.0,
+          "ms": 51.6
+        },
+        {
+          "id": "open-uganda",
+          "pages": [
+            "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd:16",
+            "investments:4",
+            "investments:5",
+            "cgiar-strengths-of-the-cgiar-antimicrobial-resistance-hub-52618401:13"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 361.4
+        },
+        {
+          "id": "open-survey",
+          "pages": [
+            "survey:7",
+            "survey:8",
+            "survey:9",
+            "survey:12"
+          ],
+          "covered_groups": [
+            "questionnaire design",
+            "pilot field testing",
+            "validation"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 4,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 365.1
+        },
+        {
+          "id": "open-extension",
+          "pages": [
+            "education:2",
+            "education:9",
+            "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62:17"
+          ],
+          "covered_groups": [
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 1,
+          "source_editions": 2,
+          "max_single_source_share": 0.667,
+          "ms": 416.1
+        }
+      ]
+    },
+    "deck-first": {
+      "groups": 20,
+      "possible": 25,
+      "fully_covered": 6,
+      "relevant_pages": 21,
+      "selected_pages": 33,
+      "median_ms": 110.8,
+      "cases": [
+        {
+          "id": "survey-decision",
+          "pages": [
+            "survey:3",
+            "survey:4",
+            "survey:7",
+            "survey:17"
+          ],
+          "covered_groups": [
+            "rationale",
+            "limitations or recommendations"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 90.1
+        },
+        {
+          "id": "survey-method",
+          "pages": [
+            "survey:7",
+            "survey:8",
+            "survey:9",
+            "survey:12"
+          ],
+          "covered_groups": [
+            "questionnaire design",
+            "pilot field testing",
+            "validation"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 4,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 113.7
+        },
+        {
+          "id": "education-decision",
+          "pages": [
+            "education:2",
+            "education:3",
+            "education:9"
+          ],
+          "covered_groups": [
+            "purpose",
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 106.5
+        },
+        {
+          "id": "education-method",
+          "pages": [
+            "education:3",
+            "education:6",
+            "education:7"
+          ],
+          "covered_groups": [
+            "design",
+            "follow-up survey",
+            "analysis"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 3,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 110.8
+        },
+        {
+          "id": "tool-tradeoffs",
+          "pages": [
+            "survey:7",
+            "survey:15",
+            "survey:16"
+          ],
+          "covered_groups": [
+            "benefits",
+            "limitations"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 107.8
+        },
+        {
+          "id": "uganda-programme",
+          "pages": [
+            "investments:1",
+            "investments:2",
+            "investments:4",
+            "investments:5"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 91.6
+        },
+        {
+          "id": "latest-sales",
+          "pages": [
+            "uk25:3"
+          ],
+          "covered_groups": [
+            "latest official sales"
+          ],
+          "num_groups": 1,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 71.4
+        },
+        {
+          "id": "absent",
+          "pages": [],
+          "covered_groups": [],
+          "num_groups": 0,
+          "relevant_pages": 0,
+          "source_editions": 0,
+          "max_single_source_share": 0.0,
+          "ms": 120.9
+        },
+        {
+          "id": "open-uganda",
+          "pages": [
+            "investments:1",
+            "investments:2",
+            "investments:4",
+            "investments:5"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 127.5
+        },
+        {
+          "id": "open-survey",
+          "pages": [
+            "survey:4",
+            "survey:7",
+            "cgiar-antimicrobial-use-in-smallholder-livestock-systems-in-3b653332:7",
+            "education:7"
+          ],
+          "covered_groups": [
+            "questionnaire design"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 1,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 183.4
+        },
+        {
+          "id": "open-extension",
+          "pages": [
+            "education:2",
+            "education:3",
+            "education:9"
+          ],
+          "covered_groups": [
+            "purpose",
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 177.4
+        }
+      ]
+    },
+    "neighbors": {
+      "groups": 18,
+      "possible": 25,
+      "fully_covered": 4,
+      "relevant_pages": 20,
+      "selected_pages": 33,
+      "median_ms": 80.9,
+      "cases": [
+        {
+          "id": "survey-decision",
+          "pages": [
+            "survey:3",
+            "survey:4",
+            "survey:7",
+            "survey:17"
+          ],
+          "covered_groups": [
+            "rationale",
+            "limitations or recommendations"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 93.6
+        },
+        {
+          "id": "survey-method",
+          "pages": [
+            "survey:7",
+            "survey:8",
+            "survey:9",
+            "survey:12"
+          ],
+          "covered_groups": [
+            "questionnaire design",
+            "pilot field testing",
+            "validation"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 4,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 106.5
+        },
+        {
+          "id": "education-decision",
+          "pages": [
+            "education:2",
+            "education:3",
+            "education:9"
+          ],
+          "covered_groups": [
+            "purpose",
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 75.1
+        },
+        {
+          "id": "education-method",
+          "pages": [
+            "education:2",
+            "education:6",
+            "education:7"
+          ],
+          "covered_groups": [
+            "follow-up survey",
+            "analysis"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 80.5
+        },
+        {
+          "id": "tool-tradeoffs",
+          "pages": [
+            "survey:7",
+            "survey:15",
+            "survey:16"
+          ],
+          "covered_groups": [
+            "benefits",
+            "limitations"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 80.9
+        },
+        {
+          "id": "uganda-programme",
+          "pages": [
+            "investments:1",
+            "investments:3",
+            "investments:4",
+            "investments:5"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 3,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 76.6
+        },
+        {
+          "id": "latest-sales",
+          "pages": [
+            "uk25:3"
+          ],
+          "covered_groups": [
+            "latest official sales"
+          ],
+          "num_groups": 1,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 68.6
+        },
+        {
+          "id": "absent",
+          "pages": [],
+          "covered_groups": [],
+          "num_groups": 0,
+          "relevant_pages": 0,
+          "source_editions": 0,
+          "max_single_source_share": 0.0,
+          "ms": 47.7
+        },
+        {
+          "id": "open-uganda",
+          "pages": [
+            "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd:16",
+            "investments:4",
+            "investments:5",
+            "cgiar-strengths-of-the-cgiar-antimicrobial-resistance-hub-52618401:13"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 231.9
+        },
+        {
+          "id": "open-survey",
+          "pages": [
+            "survey:4",
+            "survey:7",
+            "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5:8",
+            "cgiar-antimicrobial-use-in-smallholder-livestock-systems-in-3b653332:7"
+          ],
+          "covered_groups": [
+            "questionnaire design"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 1,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 244.8
+        },
+        {
+          "id": "open-extension",
+          "pages": [
+            "education:2",
+            "education:9",
+            "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62:17"
+          ],
+          "covered_groups": [
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 1,
+          "source_editions": 2,
+          "max_single_source_share": 0.667,
+          "ms": 288.8
+        }
+      ]
+    }
+  }
+}

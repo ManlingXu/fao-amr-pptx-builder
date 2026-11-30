@@ -1,5 +1,7 @@
 # Prioritized development backlog
 
+The [current prioritized backlog with acceptance criteria](LEADERSHIP_READINESS.md#next-acceptance-gates) governs the native Teams candidate. The earlier baseline backlog below records the priorities that led to this work.
+
 Items are proposed work under the [provisional decisions](DECISIONS.md). Sequence reflects impact on a public demonstration, then repeatable releases, evidence quality and the future tenant pilot.
 
 | Order | Deliverable | Acceptance criteria |

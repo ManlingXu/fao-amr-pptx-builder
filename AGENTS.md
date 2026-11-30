@@ -2,6 +2,8 @@
 
 Read [project context](docs/PROJECT_CONTEXT.md) to identify the runtime you are changing. Read the corresponding [requirements](docs/PRODUCT_REQUIREMENTS.md), [open issues](docs/KNOWN_ISSUES.md) and [test guide](docs/TESTING_GUIDE.md). The public Render service demonstrates a possible FAO pilot. Organizational authority, funding and tenant access are recorded in the [decision log](docs/DECISIONS.md).
 
+For current Teams work, read the [leadership release gates](docs/LEADERSHIP_READINESS.md) and the [edition-specific rights review](docs/PUBLISHER_RIGHTS_REVIEW.md). Run offline by default. Using the owner’s OpenAI API key or credits requires explicit approval for that bounded evaluation.
+
 ## Protect the evidence
 
 - Keep the original source ID, edition or digest, original page number and publisher link attached through retrieval, drafting, reordering, translation, preview, restyling and export. Distinguish output slide position from original page number. Preserve primary and supporting references for deliberate comparisons.

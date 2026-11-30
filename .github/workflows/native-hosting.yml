@@ -9,7 +9,7 @@ on:
       - 'deploy/render/start-native.sh'
   push:
     branches: [release/teams-leadership-readiness]
-    paths: ['examples/corpus_release/coverage.json.gz']
+    paths: ['examples/corpus_release/coverage.json.gz', 'scripts/render_impress_preview.py']
   workflow_dispatch:
 permissions:
   contents: read

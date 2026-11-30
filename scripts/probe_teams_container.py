@@ -20,11 +20,12 @@ def docker(*args):
 def measure(image, originals):
     name = "amr-readiness-" + uuid4().hex[:10]
     result = {}
-    def launch():
+    def launch(warm_originals=True):
         start = time.monotonic()
+        mounts = ["--mount", f"type=bind,source={originals.resolve()},target=/tmp/teams-originals,readonly"] if warm_originals else []
         docker("run", "-d", "--name", name, "--cpus=0.1", "--memory=512000000",
                "--memory-swap=512000000", "-p", "127.0.0.1:10000:10000",
-               "--mount", f"type=bind,source={originals.resolve()},target=/tmp/teams-originals,readonly", image)
+               *mounts, image)
         while time.monotonic() - start < 150:
             try:
                 if httpx.get(ORIGIN + "/healthz", timeout=5, trust_env=False).status_code == 200:
@@ -50,9 +51,10 @@ def measure(image, originals):
 
     try:
         result["cold_ready_seconds"] = launch()
-        for path, marker in (("/", b"<html"), ("/templates/nsa.pptx", b"PK")):
-            page = httpx.get(ORIGIN + path, trust_env=False, timeout=30).raise_for_status()
-            assert marker in page.content[:1500].lower() if path == "/" else page.content.startswith(marker)
+        with httpx.Client(base_url=ORIGIN, trust_env=False, timeout=30) as browser:
+            assert b"<html" in browser.get("/").raise_for_status().content[:1500].lower()
+            assert browser.get("/templates/nsa.pptx").raise_for_status().content.startswith(b"PK")
+            assert browser.get("/library/").status_code == 200
         result["memory_limit"] = int(cgroup("memory.max"))
         result["cpu_max"] = cgroup("cpu.max")
         assert result["memory_limit"] <= 512000000 and cgroup("memory.swap.max") == "0"
@@ -90,14 +92,44 @@ def measure(image, originals):
                 turn(client, "logout").raise_for_status()
             result["workspace_after_logout_kib"] = int(docker("exec", name, "du", "-sk", "/app/.local/studio").split()[0])
             assert result["workspace_after_logout_kib"] < result["workspace_before_logout_kib"]
+        if result["index"]["decks"] > 1:
+            from scripts.exercise_native_teams_http import CASES
+            topic, language, count = CASES["arabic-ten"]
+            with httpx.Client(**kwargs) as visitor:
+                visitor.get("/api/session").raise_for_status()
+                plan = timed("arabic_ten_plan", lambda:turn(visitor,"chat",message=topic,
+                    settings={"count":count,"language":language,"mode":"compilation","model":"offline"})).raise_for_status().json()
+                assert len(plan["slides"]) + 1 == count
+                timed("arabic_ten_preview", lambda:visitor.get(plan["preview_pptx_url"])).raise_for_status()
+                for number in range(1, count+1):
+                    response = timed(f"arabic_page_{number}", lambda:visitor.get(f"/api/rendered/preview/{number}.png"))
+                    assert response.raise_for_status().content.startswith(b"\x89PNG")
+                export_data = timed("arabic_ten_nsa",lambda:turn(visitor,"export",template="nsa")).raise_for_status().json()
+                assert visitor.get(export_data["versions"][-1]["files"]["pptx"]).raise_for_status().content.startswith(b"PK")
+                turn(visitor,"logout").raise_for_status()
+        with httpx.Client(**kwargs) as active:
+            active.get("/api/session").raise_for_status()
+            active.get("/api/history").raise_for_status()
+            active_cookie = active.cookies.get("ppt_studio_session")
         result["peak_bytes"] = int(cgroup("memory.peak"))
         result["memory_events"] = cgroup("memory.events")
         result["cpu_stat"] = cgroup("cpu.stat")
         docker("rm", "-f", name)
-        result["recreate_ready_seconds"] = launch()
+        result["recreate_ready_seconds"] = launch(warm_originals=False)
         stale = httpx.get(ORIGIN+"/api/files/preview/brief.pptx",cookies={"ppt_studio_session":old_cookie},trust_env=False)
         assert stale.status_code in (401,404)
         result["stale_file_http_status"] = stale.status_code
+        old_history = httpx.get(ORIGIN+"/api/history",cookies={"ppt_studio_session":active_cookie},trust_env=False)
+        assert old_history.status_code == 401
+        result["prior_active_session_http_status"] = old_history.status_code
+        with httpx.Client(**kwargs) as visitor:
+            visitor.get("/api/session").raise_for_status()
+            visitor.post("/api/chat",json={"message":BRIEF,"settings":{"count":5,"mode":"compilation","model":"offline"}}).raise_for_status()
+            got = timed("empty_cache_export",lambda:turn(visitor,"export",template="original"))
+            if got.status_code == 200:
+                timed("warm_cache_export",lambda:turn(visitor,"export",template="nsa")).raise_for_status()
+            result["publisher_cache_kib"] = int(docker("exec",name,"du","-sk","/tmp/teams-cache").split()[0])
+            result["refill_peak_bytes"] = int(cgroup("memory.peak"))
         print("HOSTING_PROBE " + json.dumps(result, sort_keys=True), flush=True)
         return result
     finally:

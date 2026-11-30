@@ -128,6 +128,16 @@ def rendered_page(source, cache, number, command):
     cache.mkdir(exist_ok=True)
     folder = cache / digest
     with _render_lock:
+        if len(command) > 1 and Path(command[1]).name == "render_impress_preview.py":
+            from scripts.render_impress_preview import convert_to_pdf, render_page
+            folder.mkdir(exist_ok=True)
+            pdf = folder / "preview.pdf"
+            image = folder / f"{number}.png"
+            if not pdf.exists():
+                convert_to_pdf(source, pdf)
+            if not image.exists():
+                render_page(pdf, number, image)
+            return image
         if folder.exists():
             file = folder / f"{number}.png"
             if not file.is_file():
@@ -136,8 +146,7 @@ def rendered_page(source, cache, number, command):
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
             images = Path(tmp) / "pages"
             images.mkdir()
-            native_impress = len(command) > 1 and Path(command[1]).name == "render_impress_preview.py"
-            render_source = source if native_impress else tiff_preview_source(source, Path(tmp) / "appearance-preview.pptx")
+            render_source = tiff_preview_source(source, Path(tmp) / "appearance-preview.pptx")
             subprocess.run([*command, str(render_source.resolve()), str(images.resolve())], timeout=100,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            check=True)

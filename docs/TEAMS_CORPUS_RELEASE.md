@@ -1,5 +1,7 @@
 # Teams Mode corpus release candidate
 
+This is the historical PR #12 baseline at `9157558`. The current consolidated candidate retains the same verified inventory and admits 467 native pages. Its current instructions, hosting evidence and promotion gates are in the [leadership readiness report](LEADERSHIP_READINESS.md). For the exact earlier 413-page decision file and receipt, use the [immutable baseline](https://github.com/ManlingXu/fao-amr-pptx-builder/tree/9157558ab32cc2ebb5bdd283a7bc2d5dc3c8f49e/examples/corpus_release).
+
 ## What is running
 
 The public demonstration runs the Node service on the `render-leadership-demo` branch at `1342671`. Its packed library exposes 184 source records and 4,697 historical slide locators. The build attaches 65 editorial notes. Its live chat, browser assembly and historical source pack are separate from the native assembly path below. The Render service metadata confirmed one Free instance in Frankfurt with automatic deployments and PR previews off. A read-only health request returned OK. [Public demonstration](https://amr-studio-demo.onrender.com/) · [Deployment branch](https://github.com/ManlingXu/fao-amr-pptx-builder/tree/render-leadership-demo)

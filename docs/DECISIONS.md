@@ -1,5 +1,7 @@
 # Decisions and approvals
 
+The native prototype retains the reusable backend and an offline Teams interface. Publisher-level grants are edition-scoped evidence; organizational corpus and template approval remains outstanding. The current Render plan and development budget remain in force. [Release decision and pending authorizations](LEADERSHIP_READINESS.md)
+
 These are working decisions for this prototype, supplied for the 30 November 2026 handover. They establish a development baseline. Formal FAO approval, procurement, licensing, security review and tenant grants require their respective decision makers.
 
 | ID and status | Working decision | Consequence and revisit point |

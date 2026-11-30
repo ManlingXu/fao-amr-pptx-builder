@@ -82,3 +82,23 @@ def test_preview_preserves_high_bit_depth_grayscale_values(tmp_path):
     preview=native_preview.tiff_preview_source(source,tmp_path/"preview.pptx")
     with Image.open(io.BytesIO(Presentation(preview).slides[0].shapes[0].image.blob)) as rendered:
         assert [rendered.getpixel((i,0)) for i in range(3)]==[0,16000,60000]
+
+
+def test_impress_preview_caches_pdf_and_renders_only_requested_pages(tmp_path, monkeypatch):
+    from scripts import render_impress_preview
+    source = tmp_path / "input.pptx"
+    source.write_bytes(b"fixture")
+    converted, pages = [], []
+    def convert(deck, pdf):
+        converted.append(deck)
+        pdf.write_bytes(b"pdf")
+    def raster(pdf, page, image):
+        assert pdf.read_bytes() == b"pdf"
+        pages.append(page)
+        image.write_bytes(str(page).encode())
+    monkeypatch.setattr(render_impress_preview, "convert_to_pdf", convert)
+    monkeypatch.setattr(render_impress_preview, "render_page", raster)
+    for page in [3, 1, 3]:
+        result = native_preview.rendered_page(source, tmp_path / "cache", page, ("python", "render_impress_preview.py"))
+        assert result.read_bytes() == str(page).encode()
+    assert converted == [source] and pages == [3, 1]
