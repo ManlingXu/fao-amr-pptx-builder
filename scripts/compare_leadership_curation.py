@@ -89,12 +89,22 @@ def main(args):
         sources={s["id"]:s for s in csv.DictReader(stream)}
     allowed={(sid,p["page"]) for sid,doc in coverage["sources"].items() for p in doc["pages"] if p["nativeReuse"]}
     blocked={p["page_id"] for p in index.locations() if (p["source_id"],p["page_number"]) not in allowed}
-    old,commit=baseline(args.baseline)
-    methods={"baseline":(old,index),"current":(curate_slides,index),
-             "deck-first":(curate_slides,RoutingExperiment(index,"deck-first")),
-             "neighbors":(curate_slides,RoutingExperiment(index,"neighbors"))}
-    report={"baseline_commit":commit,"label_sha256":hashlib.sha256(args.labels.read_bytes().replace(b"\r\n",b"\n")).hexdigest(),
-            "allowed_pages":len(allowed),"inventory":inventory(index,allowed,sources),"results":{}}
+    if args.planning:
+        if not args.semantic_model:
+            raise ValueError("Provide the fitted SQLite semantic model for the planning comparison.")
+        blocked = set()
+        methods = {"lexical":(curate_slides,index),
+                   "semantic":(curate_slides,open_evidence_index(args.index,semantic_model=args.semantic_model))}
+        report = {"scope":"All verified planning candidates","planning_pages":sum(1 for _ in index.locations()),
+                  "label_sha256":hashlib.sha256(args.labels.read_bytes().replace(b"\r\n",b"\n")).hexdigest(),
+                  "results":{}}
+    else:
+        old,commit=baseline(args.baseline)
+        methods={"baseline":(old,index),"current":(curate_slides,index),
+                 "deck-first":(curate_slides,RoutingExperiment(index,"deck-first")),
+                 "neighbors":(curate_slides,RoutingExperiment(index,"neighbors"))}
+        report={"baseline_commit":commit,"label_sha256":hashlib.sha256(args.labels.read_bytes().replace(b"\r\n",b"\n")).hexdigest(),
+                "allowed_pages":len(allowed),"inventory":inventory(index,allowed,sources),"results":{}}
     names={v:k for k,v in labels["sources"].items()}
     for name,(method,engine) in methods.items():
         results=[]
@@ -126,5 +136,7 @@ if __name__=="__main__":
     p.add_argument("--catalogue",type=Path,required=True)
     p.add_argument("--labels",type=Path,default=Path("examples/corpus_release/curation-briefs.json"))
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--planning",action="store_true",help="Compare lexical and learned ranking on the full planning pool")
+    p.add_argument("--semantic-model",type=Path)
     p.add_argument("--baseline",default="9157558")
     main(p.parse_args())

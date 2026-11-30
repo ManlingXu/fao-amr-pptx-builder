@@ -13,6 +13,7 @@ from zipfile import BadZipFile, ZipFile
 from lxml import etree as ET
 
 from presentation_search.assembly import _Draft, _Source
+from presentation_search.demo_permissions import CONTROLLED_DEMO, load_demo_register
 from presentation_search.reuse_eligibility import has_rights_notice, assess_reuse, native_page_rights_flags
 
 
@@ -100,7 +101,8 @@ def _page_indices(index_path, catalog):
     return records
 
 
-def build(catalog_path, verified_path, fetch_report, index_path, originals=None, locators=None, approvals=None, notes=None, reviews=None):
+def build(catalog_path, verified_path, fetch_report, index_path, originals=None, locators=None, approvals=None, notes=None, reviews=None, demo_permissions=None):
+    demo_register = load_demo_register(demo_permissions)
     rows = read_rows(catalog_path)
     catalog = {r["id"]:r for r in rows}
     if len(catalog) != len(rows):
@@ -168,11 +170,20 @@ def build(catalog_path, verified_path, fetch_report, index_path, originals=None,
                 record = {**(record or {"source_id":sid,"page_number":n,"source_sha256":row["sha256"],"kind":"pptx"}),
                           "rights_flags":sorted(set((record or {}).get("rights_flags",[])) | set(flags[n]))}
             ok, error = outcomes.get(n,(None,None))
-            status = assess_reuse(row,byte_verified=checked, original_page=n, page_count=count, native_supported=ok,
-                                  approval=approvals_by_page.get(key),page_record=record)
-            result = {k:status[k] for k in ("nativeReuse","rightsStatus","rightsBasis","technicalStatus","reasonCodes")}
+            parameters = dict(byte_verified=checked, original_page=n, page_count=count, native_supported=ok,
+                              approval=approvals_by_page.get(key), page_record=record)
+            status = assess_reuse(row, **parameters)
+            demo = assess_reuse(row, **parameters, intended_use=CONTROLLED_DEMO, demo_register=demo_register)
+            result = {k:status[k] for k in ("nativeReuse","rightsStatus","rightsBasis","technicalStatus","reasonCodes","reviewStatus")}
             result.update(page=n, packedLocator=packed.get(key), machineIndexed=key in indices,
-                          editorialNote=key in editorial, documentedHumanReview=key in human)
+                          editorialNote=key in editorial, documentedHumanReview=key in human,
+                          planningCandidate=checked and key in indices, demoEligible=demo["nativeReuse"],
+                          demoReviewStatus=demo["reviewStatus"], demoReasonCodes=demo["reasonCodes"])
+            if n in flags and key in indices:
+                result["rightsFlags"] = record["rights_flags"]
+            totals["planningCandidatePages"] += result["planningCandidate"]
+            totals["demoEligiblePages"] += demo["nativeReuse"]
+            totals["demoRightsPermittedPages"] += demo["permitted"]
             if error: result["technicalDetail"] = error
             if status["approvalReference"]:
                 result["approvalReference"] = status["approvalReference"]
@@ -212,10 +223,10 @@ def build(catalog_path, verified_path, fetch_report, index_path, originals=None,
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    for key in ("catalog","verified","fetch-report","index","out","originals","locators","approvals","notes","reviews"):
+    for key in ("catalog","verified","fetch-report","index","out","originals","locators","approvals","notes","reviews","demo-permissions"):
         cli.add_argument("--"+key,required=key in {"catalog","verified","fetch-report","index","out"}, type=Path)
     args = cli.parse_args()
-    report = build(args.catalog,args.verified,args.fetch_report,args.index,args.originals,args.locators,args.approvals,args.notes,args.reviews)
+    report = build(args.catalog,args.verified,args.fetch_report,args.index,args.originals,args.locators,args.approvals,args.notes,args.reviews,args.demo_permissions)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w",dir=args.out.parent,delete=False,encoding="utf-8") as tmp:
         destination = Path(tmp.name)

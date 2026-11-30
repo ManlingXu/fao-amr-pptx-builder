@@ -4,7 +4,9 @@
 
 Draft #13 compares the consolidated candidate directly with the public demonstration branch. The candidate includes the handover from #10, evidence engine from #11 and native Teams assembly from #12. The public website runs the earlier Node-only application at `1342671da793`. No release, service change or paid model call formed part of verification. [Consolidated diff](https://github.com/ManlingXu/fao-amr-pptx-builder/pull/13) · [Public demonstration](https://amr-studio-demo.onrender.com/)
 
-## What is in the candidate
+The measurements below describe the earlier 467-slide export baseline. The controlled demonstration update records the current selection pool, native compatibility, authorization and acceptance results. [Current controlled release](CONTROLLED_DEMONSTRATION.md)
+
+## Leadership rehearsal baseline
 
 | Verified capability | Result |
 |---|---|

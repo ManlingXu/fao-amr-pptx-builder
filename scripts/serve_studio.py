@@ -101,6 +101,9 @@ class StudioHost:
         self.workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
         ledger_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.budget = Budget(ledger_dir / "budget.sqlite3")
+        if os.getenv("PPT_STUDIO_USE_CONTEXT","public") == "fao-internal-noncommercial-demo":
+            if not os.getenv("PPT_STUDIO_USER_PASSWORD") or os.getenv("PPT_STUDIO_PUBLIC_GUESTS") == "1":
+                raise ValueError("Controlled demonstration use requires a guest password and private sessions.")
         self.passwords = {}
         self.local_auto = not tunnel and not os.environ.get("PPT_STUDIO_USER_PASSWORD")
         for role, key in (("user", "PPT_STUDIO_USER_PASSWORD"), ("developer", "PPT_STUDIO_ADMIN_PASSWORD")):
@@ -505,6 +508,11 @@ def create_app(host: StudioHost, *, render_teams=False):
             path = s.files.get((version, name))
             if s.retired or path is None or not path.is_file():
                 raise HTTPException(404, "File unavailable in this session.")
+            if host.evidence_config:
+                try:
+                    s.service.evidence.check_current()
+                except ValueError as exc:
+                    raise HTTPException(409, "The release or its permissions changed. Create a new draft.") from exc
             stream = path.open("rb")
             length = path.stat().st_size
         def chunks():

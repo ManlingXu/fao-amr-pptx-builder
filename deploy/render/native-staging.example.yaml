@@ -15,5 +15,7 @@ services:
     envVars:
       - key: PPT_STUDIO_USER_PASSWORD
         sync: false
+      - key: PPT_STUDIO_USE_CONTEXT
+        value: fao-internal-noncommercial-demo
       - key: PPT_STUDIO_CACHE_MIB
         value: "384"

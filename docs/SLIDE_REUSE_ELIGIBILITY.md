@@ -27,6 +27,35 @@ The 184 entries contain 115 blank licence fields, 17 explicit CC BY 4.0 grants, 
 
 The original 2022 and 2024 VMD files carry the publisher's own short copyright statement on their content layouts. The 2020 and 2021 files also place that credit in independent text boxes between scientific drawings. Flattening all text into a single string made unrelated text boxes look like a combined credit. The classifier now recognizes a complete sole-licensor statement within its own original text body. A joint claim in that body, another owner or restrictive wording still triggers a hold. This correction was checked against all 95 original pages across those four editions. Native suitability varied by page, and the original source notice remains intact. [Decision code](../presentation_search/reuse_eligibility.py), [Regression fixtures](../tests/test_reuse_eligibility.py)
 
+## Controlled FAO demonstration register
+
+The public policy is the default. In a controlled FAO noncommercial demonstration, an operator can supply records for material covered by a holder's or institution's specific permission, including an edition with an empty catalogue licence. Configure the password-protected host with `PPT_STUDIO_USE_CONTEXT=fao-internal-noncommercial-demo` and set `PPT_STUDIO_DEMO_PERMISSIONS` to the server-controlled JSON path. Its authority comes from the traceable permission named in each record. The reviewer must establish that it covers the named audience, the original 1-based pages including their embedded assets, and the intended preview, editable download and template changes. Record the applicable conditions in language suitable for the exported credit. [Evaluator](../presentation_search/reuse_eligibility.py), [Register loader](../presentation_search/demo_permissions.py)
+
+This fictitious example illustrates the register format. The identifier and digest describe no catalogue edition.
+
+```json
+{
+  "version": 1,
+  "decisions": [{
+    "source_id": "fictional-demonstration-training-deck",
+    "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "pages": [2, 4],
+    "scope": "whole-slide",
+    "intended_use": "fao-internal-noncommercial-demo",
+    "decision": "allow",
+    "authority": "Example rights holder",
+    "reviewer": "Example corpus reviewer",
+    "reviewed_on": "2026-01-15",
+    "reference": "Example archive, permission letter 2026-01-15, paragraph 2",
+    "conditions": "Credit Example rights holder. Limit presentation and editable copies to authorized internal FAO demonstration participants."
+  }]
+}
+```
+
+An operator can cite a publisher page, a signed permission or a controlled institutional record. Supply `source_notice` to bind an unclassified bespoke statement to its exact reviewed wording. A blank licence or ordinary ownership/contact statement can be reviewed using the reference alone. An optional `evidence_file` alongside the register and its `evidence_sha256` allow offline verification of a retained copy. `expires_on` is an optional inclusive end date. A `deny` record takes priority within its scope and validity period. Overlapping records for one page fail to load. After changing a record, reload the server's policy. [Register implementation](../presentation_search/demo_permissions.py)
+
+The decision exposes the intended use, review status, credit and permission reference. An explicit prohibition, narrower outstanding teaching/institution/asset condition, separately credited component or incomplete page screen keeps the page out of export. Exact bytes, page bounds and native-copy checks still apply. The public release contains no private grants. The code can be checked offline with `python -m pytest tests/test_demo_permissions.py tests/test_reuse_eligibility.py tests/test_publisher_rights.py`. [Controlled-use source review](PUBLISHER_RIGHTS_REVIEW.md#controlled-fao-demonstration-review-on-1-december-2026)
+
 ## Priorities for increasing usable coverage
 
 1. **Seek exact grants for high-volume sources.** The original catalogue had 115 blank-licence records covering 2,836 expected page positions and 1,013 positions classified as purpose-limited. Applying verified publisher terms to ten editions changes the counts to 2,553 positions with missing terms and 1,252 with identified conditions on use. AENOR workshop presenters, RCGP TARGET and CwPAMS account for many held pages. Record the institution, audience, intended distribution, edition and covered pages when a holder grants permission. [Publisher review](PUBLISHER_RIGHTS_REVIEW.md)

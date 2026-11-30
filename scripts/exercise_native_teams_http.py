@@ -4,6 +4,7 @@ from collections import Counter
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
@@ -136,6 +137,10 @@ def run_case(args, key):
         return res.json()
     with httpx.Client(base_url=args.url, headers={"Origin":args.url}, trust_env=False, timeout=180) as client:
         session = client.get("/api/session").raise_for_status().json()
+        if not session["authenticated"]:
+            assert client.get("/api/history").status_code == 401
+            session = post("/api/login",role="user",password=os.environ["PPT_STUDIO_USER_PASSWORD"])
+            assert session["authenticated"] and session["role"] == "user"
         history = client.get("/api/history").raise_for_status().json()
         audience = {"ar":"مسؤولو الصحة العامة والبيطرية", "zh":"农业政策与监测团队", "en":"Animal health policy teams"}[language]
         audience={"leadership-four":"Senior policy decision makers","analysts-four":"Survey enumerators and research analysts"}.get(key,audience)
@@ -144,6 +149,9 @@ def run_case(args, key):
         save(root / "plan.json", plan)
         result = {"corpus":history["stats"], "model_available":session.get("modelAvailable"),
                   "requested_slides":count, "planned_slides":1 + len(ids(plan)),
+                  "ranking_strategy":plan["ranking_strategy"],
+                  "primary_plan":[[r["sourceId"],r["page"],r["reuseStatus"]] for r in plan["storyline"]],
+                  "editable_alternatives":sum(s["selection_type"]=="editable alternative" for s in plan["slides"]),
                   "pages":[[s["source_id"],s["page"]] for s in plan["slides"]], "exports":{}}
         save(root / "results.json", result)
         assert len(ids(plan)) >= 2 and not plan["model_used"]

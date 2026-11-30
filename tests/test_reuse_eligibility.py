@@ -102,6 +102,11 @@ def test_complete_inventory_includes_source_only_pages_historical_gaps_and_unkno
              "pages":[1],"reviewer":"Fixture rights reviewer","reference":"Fixture permit 9"}
     approvals = _json(tmp_path/"approvals.json",[grant,{**grant,"source_id":"sample","pages":[2]}])
     result = build(catalog,verified,fetched,index,tmp_path,pack,approvals)
+    assert result["totals"]["planningCandidatePages"] == 1
+    assert result["totals"]["technicallySupportedPages"] == 2
+    assert result["sources"]["sample"]["pages"][1]["planningCandidate"] is True
+    assert result["sources"]["sample"]["pages"][1]["rightsFlags"] == []
+    assert not result["sources"]["absent"]["pages"][0]["demoEligible"]
     assert result["totals"]["knownCataloguePages"] == 3
     assert result["totals"]["unknownPageCountDocuments"] == 1
     assert result["totals"]["nativeEligiblePages"] == 2

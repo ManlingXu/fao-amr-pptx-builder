@@ -1,4 +1,4 @@
-"""Plan native original slide reuse against a versioned, authorized evidence snapshot."""
+"""Plan a storyline from a versioned index of original pages."""
 from __future__ import annotations
 
 import re
@@ -180,7 +180,7 @@ def _location_order(row):
 
 
 def curate_slides(index, brief, *, limit=8, audience="", purpose="", source_ids=None, min_year=None,
-                  max_year=None, blocked_page_ids=None, sources=None):
+                  max_year=None, blocked_page_ids=None, sources=None, supports_page=None):
     """Select original PPTX pages. Source IDs and publication-year bounds are hard scope."""
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("Slide count must be between 1 and 50")
@@ -271,6 +271,8 @@ def curate_slides(index, brief, *, limit=8, audience="", purpose="", source_ids=
     candidates = []
     for pid in relevant:
         item = describe(pid)
+        if supports_page is not None and not supports_page(pid, relevant[pid]):
+            continue
         if item.role in _FRONT and item.role not in requested_roles:
             continue
         if not item.row["matched_objects"] and not item.terms & topic_tokens:

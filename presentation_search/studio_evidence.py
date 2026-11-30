@@ -15,7 +15,9 @@ from .brief_index import read_verified_manifest
 from .evidence_ingest import extract_pages, read_visual_asset
 from .evidence_metadata import publication_year, validate_source_uri
 from .evidence_disk import open_evidence_index
-from .reuse_eligibility import assess_reuse, assess_rights, native_page_rights_flags
+from datetime import date
+from .demo_permissions import CONTROLLED_DEMO, PUBLIC_USE, load_demo_register
+from .reuse_eligibility import assess_reuse, assess_rights, has_demo_publisher_grant, native_page_rights_flags
 from .assembly import _Source, _Draft
 
 
@@ -231,7 +233,20 @@ class StudioEvidence:
         coverage_path=os.getenv("PPT_STUDIO_REUSE_COVERAGE")
         if coverage_path:
             self.inputs+= (Path(coverage_path),)
+        semantic_model = os.getenv("PPT_STUDIO_SEMANTIC_MODEL")
+        if semantic_model:
+            self.inputs += (Path(semantic_model),)
+        self.intended_use = os.getenv("PPT_STUDIO_USE_CONTEXT", PUBLIC_USE)
+        if self.intended_use not in (PUBLIC_USE, CONTROLLED_DEMO):
+            raise ValueError("Unknown intended use for whole-slide reuse.")
+        register = os.getenv("PPT_STUDIO_DEMO_PERMISSIONS") if self.intended_use == CONTROLLED_DEMO else None
+        watched = {}
+        self.demo_register = load_demo_register(register, watched_files=watched)
+        self.inputs += tuple(watched)
+        self.timed_decisions = any(d.expires_on or d.reviewed_on > date.today() for d in self.demo_register.values())
         self.stamp = self._stamp()
+        if any(self.file_stamp(path.stat()) != self.file_stamp(stats) for path, stats in watched.items()):
+            raise ValueError("The permission register or its evidence changed during startup.")
         if catalogue.suffix.casefold() == ".csv":
             rows = [dict(row, source_id=row["id"], file=row["id"] + ".pptx", source_uri=row["source_page"])
                     for row in read_verified_manifest(catalogue)]
@@ -246,7 +261,7 @@ class StudioEvidence:
             if row.get("source_uri"):
                 validate_source_uri(row["source_uri"])
             self.sources[key] = {**row,"id":key,"source_page":row.get("source_uri") or row.get("source_page") or ""}
-        self.index = open_evidence_index(manifest)
+        self.index = open_evidence_index(manifest,semantic_model=semantic_model)
         self.pages = {}
         self.blocked_native=set()
         self.coverage={}
@@ -271,14 +286,23 @@ class StudioEvidence:
             base=assess_rights(rec,original_page=key[2],approval=rec.get("reuse_approval"))
             decision=self.release_decision(key[0],key[2])
             if ((decision is not None and not decision["nativeReuse"]) or
-                (decision is None and not base["permitted"] and "page-exceptions-unchecked" not in base["reasonCodes"])):
+                (decision is None and key not in self.demo_register and not base["permitted"]
+                 and not (self.intended_use == CONTROLLED_DEMO and has_demo_publisher_grant(rec))
+                 and "page-exceptions-unchecked" not in base["reasonCodes"])):
                 self.blocked_native.add(page["page_id"])
-        self.stats = {"decks": len({k[0] for k in self.pages}), "slides": len(self.pages), "failures": []}
+        self.stats = {"decks": len({k[0] for k in self.pages}), "slides": len(self.pages), "failures": [],
+                      "retrievalStrategy":getattr(self.index,"strategy","hybrid-lexical-concept"),
+                      "planningCandidates":len(self.pages), "intendedUse":self.intended_use}
+        if self.release_active:
+            self.stats["nativeEligible"] = len(self.pages) - len(self.blocked_native)
         self.check_current()
 
+    @staticmethod
+    def file_stamp(stats):
+        return stats.st_dev, stats.st_ino, stats.st_size, stats.st_mtime_ns, stats.st_ctime_ns
+
     def _stamp(self):
-        return tuple((s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
-                     for s in (path.stat() for path in self.inputs))
+        return tuple(self.file_stamp(path.stat()) for path in self.inputs) + ((date.today(),) if self.timed_decisions else ())
 
     def is_current(self):
         try:
@@ -300,7 +324,41 @@ class StudioEvidence:
         covered=self.coverage.get((source,n))
         return covered[1].get("reuseApproval") if covered else None
 
+    def current_rights(self, source, n, page):
+        return assess_rights(self.sources[source], original_page=n, page_record=page,
+                             approval=self.operator_approval(source,n), intended_use=self.intended_use,
+                             demo_register=self.demo_register)
+
     def release_decision(self, source, n):
+        baseline = self._public_release_decision(source, n)
+        if baseline is None or self.intended_use == PUBLIC_USE:
+            return baseline
+        matched = self.coverage.get((source,n))
+        if not matched:
+            return dict(baseline, intendedUse=self.intended_use, reviewStatus="review-required")
+        doc, entry = matched
+        meta = self.sources[source]
+        # Only a rights scan of the pinned original can clear page exceptions.
+        screen = None
+        if isinstance(entry.get("rightsFlags"),list) and doc.get("byteVerified") is True:
+            screen = dict(source_id=source, source_sha256=meta["sha256"], page_number=n,
+                          kind="pptx", rights_flags=entry["rightsFlags"])
+        decision = self.current_rights(source,n,screen)
+        technical = baseline["technicalStatus"]
+        supported = (doc.get("byteVerified") is True and type(doc.get("pageCount")) is int
+                     and 1 <= n <= doc["pageCount"] and technical == "native-copy-supported")
+        if entry["rightsStatus"] == "denied-whole-slide":
+            decision.update(permitted=False, reviewStatus="denied", reasonCodes=["documented-denial"])
+        elif (screen is None and baseline["nativeReuse"] and entry["rightsStatus"] in {"cc-by-4.0","ogl-v3"}
+              and set(decision["reasonCodes"]) == {"page-exceptions-unchecked"}):
+            # Compatibility with the previously shipped public, page-screened release.
+            decision = dict(baseline, intendedUse=self.intended_use, reviewStatus="permitted")
+        if not supported and technical not in decision["reasonCodes"]:
+            decision["reasonCodes"] = [*decision["reasonCodes"], technical]
+        return dict(decision, nativeReuse=decision["permitted"] and supported,
+                    searchable=True, technicalStatus=technical)
+
+    def _public_release_decision(self, source, n):
         """One edition/page decision for curation, explicit pins, preview and export."""
         if not self.release_active:
             return None
@@ -331,7 +389,8 @@ class StudioEvidence:
             if status=="approved-whole-slide":
                 allowed=False
                 result["reasonCodes"]=["missing-scoped-operator-approval"]
-        result.update(nativeReuse=allowed and supported,permitted=allowed,searchable=True,technicalStatus=technical)
+        result.update(nativeReuse=allowed and supported,permitted=allowed,searchable=True,technicalStatus=technical,
+                      reviewStatus="permitted" if allowed else "denied" if status=="denied-whole-slide" else "review-required")
         if not supported and technical not in result["reasonCodes"]:
             result["reasonCodes"]=[*result["reasonCodes"],technical]
         return result
@@ -353,31 +412,41 @@ class StudioEvidence:
                 raise ValueError("The pinned original file is unavailable.") from None
             return self.original_cache.open(source_id, self.sources[source_id]["sha256"])
 
+    def page_citation(self, page, query=""):
+        """Locator metadata only. Opening a citation never grants copy permission."""
+        sid, ordinal = page["source_id"], page["page_number"]
+        meta = self.sources[sid]
+        decision = self.release_decision(sid, ordinal)
+        if decision:
+            status = ("eligible for reuse" if decision["nativeReuse"] else
+                      ", ".join(decision["reasonCodes"]) or decision["rightsStatus"])
+        else:
+            decision = self.current_rights(sid, ordinal, None)
+            status = "rights review required" if page["page_id"] in self.blocked_native else "reuse verification required"
+        title = page["title"]
+        if _PLACEHOLDER.fullmatch(title.strip()):
+            title, _ = _heading(self.index.get_page(page["page_id"]), query)
+        return {"sourceTitle":meta.get("title") or sid, "sourceUrl":meta.get("source_uri") or meta.get("source_page"),
+                "page":ordinal, "pageTitle":title, "sourceId":sid, "sourceSha256":page["source_sha256"],
+                "evidenceId":page["page_id"], "reuseStatus":status, "rightsStatus":decision["rightsStatus"],
+                "technicalStatus":decision.get("technicalStatus", "unverified"),
+                "reviewStatus":decision.get("reviewStatus"), "intendedUse":decision.get("intendedUse"),
+                "reasonCodes":list(decision.get("reasonCodes", []))}
+
     def discover(self, query, min_year=None):
         self.check_current()
         scope = self.edition_scope(query)
         allowed = {pid for (sid, _, _), pid in self.pages.items() if sid in scope} if scope else None
         hits = self.index.search(_expanded(query), limit=5, min_year=min_year, eligible_page_ids=allowed)
-        citations = []
-        for page in hits["results"]:
-            sid, ordinal = page["source_id"], page["page_number"]
-            meta = self.sources[sid]
-            coverage = self.coverage.get((sid, ordinal))
-            if coverage:
-                decision = coverage[1]
-                status = "eligible for reuse" if decision["nativeReuse"] else ", ".join(decision["reasonCodes"])
-            elif page["page_id"] in self.blocked_native:
-                status = "rights review required"
-            else:
-                status = "reuse verification required"
-            citations.append({"sourceTitle":meta["title"], "sourceUrl":meta.get("source_uri"), "page":ordinal,
-                              "pageTitle":page["title"], "sourceId":sid, "sourceSha256":page["source_sha256"],
-                              "evidenceId":page["page_id"], "reuseStatus":status})
-        return citations
+        return [self.page_citation(page, query) for page in hits["results"]]
 
     def edition_scope(self, query):
         query = query.translate(_AR_DIGITS)
         scope = {k for k in self.sources if re.search(r"(?<![\w-])"+re.escape(k)+r"(?![\w-])", query, re.I)}
+        # Preserve even an unknown explicitly named ID. An empty lookup must
+        # report the missing edition instead of widening to a global search.
+        scope.update(s.casefold() for s in re.findall(
+            r"\b(?:source[_ ]id|edition[_ ]id)\s*[:=]\s*([a-z0-9][a-z0-9._-]{0,119})", query, re.I))
         years = {next(v for v in match.groups() if v) for match in _REPORT_YEAR.finditer(query)}
         if years:
             scope.update("vmd-uk-varss-" + year for year in years)
@@ -400,19 +469,17 @@ class StudioEvidence:
                             continue
                         approval=self.operator_approval(source,n)
                         row["rights_flags"]=native_page_rights_flags(probe,n,flags_memo,catalog_row=meta)
-                        rights=assess_rights(meta,original_page=n,approval=approval,page_record=row)
-                        support=None
-                        if rights["permitted"]:
-                            try:
-                                single=_Source(archive)
-                                selected=single.select(n)
-                                with ZipFile(BytesIO(),"w",compression=ZIP_DEFLATED) as output:
-                                    _Draft(output,native_reuse=True).finish([(single,selected)],[single])
-                                support=True
-                            except (ValueError,KeyError,TypeError):
-                                support=False
+                        try:
+                            single=_Source(archive)
+                            selected=single.select(n)
+                            with ZipFile(BytesIO(),"w",compression=ZIP_DEFLATED) as output:
+                                _Draft(output,native_reuse=True).finish([(single,selected)],[single])
+                            support=True
+                        except (ValueError,KeyError,TypeError):
+                            support=False
                         row["reuse_eligibility"]=assess_reuse(meta,byte_verified=True,original_page=n,
-                            page_count=len(probe.slides),native_supported=support,approval=approval,page_record=row)
+                            page_count=len(probe.slides),native_supported=support,approval=approval,page_record=row,
+                            intended_use=self.intended_use,demo_register=self.demo_register)
         for row in rows:
             if row["page_id"] != self.pages.get((source, digest, row["page_number"])):
                 raise ValueError("The selected page identity differs from its original.")
@@ -444,7 +511,8 @@ class StudioEvidence:
                 "language": indexed.get("language") or rec.get("language") or "",
                 "format": page["kind"], "claims": claims, "visual": visual, "preferred": preferred, "query": query}
 
-    def selection(self, selected, query, *, strict=True, limit=None, min_year=None, reviewed=(), native=False):
+    def selection(self, selected, query, *, strict=True, limit=None, min_year=None, reviewed=(), native=False,
+                  copy_holds=None):
         if not isinstance(selected, list) or not 1 <= len(selected) <= (20 if strict else 50):
             raise ValueError("Select between one and twenty original pages.")
         groups, keys = defaultdict(list), []
@@ -478,6 +546,8 @@ class StudioEvidence:
         for ref, (source, digest, n) in zip(selected, keys):
             page = originals[(source, digest)].get(n)
             if not page:
+                if copy_holds is not None:
+                    copy_holds[self.pages[(source,digest,n)]] = ("original-file verification required", {})
                 continue
             previous = existing.get(page["page_id"])
             preferred = [m["object_id"] for m in ref.get("matched_objects", [])] if not strict else []
@@ -496,6 +566,9 @@ class StudioEvidence:
                     raise ValueError("Select a PPTX original for native reuse, or choose Reconstruction for PDF evidence.")
                 continue
             if native and not page["reuse_eligibility"]["nativeReuse"]:
+                if copy_holds is not None:
+                    decision = page["reuse_eligibility"]
+                    copy_holds[page["page_id"]] = (", ".join(decision.get("reasonCodes", [])) or "whole-slide review required", decision)
                 if strict:
                     raise ValueError("Whole-slide reuse unavailable for this page: "+
                                      ", ".join(page["reuse_eligibility"]["reasonCodes"]))
@@ -514,23 +587,64 @@ class StudioEvidence:
                 break
         return rows
 
-    def search(self, topic, count, blocked, scope, min_year, *, native=False, audience="", purpose=""):
+    def _curate(self, query, count, blocked, scope, min_year, audience, purpose):
+        from .slide_curation import curate_slides
+        def supports(pid, hit):
+            preferred = [m["object_id"] for m in hit["matched_objects"]]
+            return _supports_request(query, _claims(self.index.get_page(pid), preferred, query))
+        constrained = _PERCENT.search(query) or any(p.search(query) for p in _OUTCOMES)
+        return curate_slides(self.index, query, limit=count, source_ids=scope or None, min_year=min_year,
+                             audience=audience, purpose=purpose, blocked_page_ids=blocked, sources=self.sources,
+                             supports_page=supports if constrained else None)["slides"]
+
+    def storyline(self, topic, count, blocked, scope, min_year, *, audience="", purpose=""):
+        query = _expanded(topic)
+        hits = self._curate(query, count, blocked, scope or self.edition_scope(query), min_year, audience, purpose)
+        return [{**self.page_citation(hit, query), "role":hit["role"], "selectionReason":hit["selection_reason"],
+                 "dependencies":hit["dependency_page_ids"],
+                 "objectIds":[m["object_id"] for m in hit["matched_objects"]]} for hit in hits]
+
+    def search(self, topic, count, blocked, scope, min_year, *, native=False, audience="", purpose="",
+               storyline=None, alternatives=True):
         query = _expanded(topic)
         scope = scope or self.edition_scope(query)
         if native:
-            from .slide_curation import curate_slides
+            if storyline is None:
+                storyline = self.storyline(topic, count, blocked, scope, min_year, audience=audience, purpose=purpose)
+            if not storyline:
+                return []
             unavailable=set(blocked)|self.blocked_native
             selected=[]
+            holds = {}
+            # Verify the full-library plan first. Use a separate, explicitly labelled
+            # copyable alternative only for automatic briefs with a remaining slot.
+            priority = [{"source_id":c["sourceId"], "source_sha256":c["sourceSha256"], "page_number":c["page"],
+                         "page_id":c["evidenceId"], "role":c["role"], "selection_reason":c["selectionReason"],
+                         "matched_objects":[{"object_id":oid} for oid in c["objectIds"]],
+                         "dependency_page_ids":c["dependencies"]} for c in storyline if c["evidenceId"] not in unavailable]
             while len(selected)<count:
-                curated=curate_slides(self.index,query,limit=count-len(selected),source_ids=scope or None,min_year=min_year,
-                                      audience=audience,purpose=purpose,blocked_page_ids=unavailable,sources=self.sources)
-                hits=[h for h in curated["slides"] if h["page_id"] not in unavailable]
+                if priority:
+                    hits, priority = priority, []
+                elif alternatives:
+                    hits=self._curate(query,count-len(selected),unavailable,scope,min_year,audience,purpose)
+                else:
+                    break
                 if not hits:
                     break
                 unavailable.update(h["page_id"] for h in hits)
-                batch=self.selection(hits,query,strict=False,min_year=min_year,native=True)
-                available={r["slide_id"] for r in [*selected,*batch]}|set(blocked)
-                selected.extend(r for r in batch if set(r.get("dependency_page_ids",()))<=available)
+                batch=self.selection(hits,query,strict=False,min_year=min_year,native=True,copy_holds=holds)
+                available={r["slide_id"] for r in selected}
+                for row in batch:
+                    if set(row.get("dependency_page_ids",())) <= available:
+                        selected.append(row)
+                        available.add(row["slide_id"])
+                        if len(selected) == count:
+                            break
+            for candidate in storyline:
+                if candidate["evidenceId"] in holds:
+                    candidate["reuseStatus"], decision = holds[candidate["evidenceId"]]
+                    candidate.update({k:decision[k] for k in ("reasonCodes","technicalStatus","rightsStatus","reviewStatus","intendedUse")
+                                      if k in decision})
             return selected
         results = []
         for source in sorted(scope) if scope else [None]:

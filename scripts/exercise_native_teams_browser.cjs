@@ -14,7 +14,8 @@ if(process.env.STUDIO_BENCH_AUDIENCE) testCase.audience=process.env.STUDIO_BENCH
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)) throw Error('Use a loopback candidate');
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
-const ctx=await chromium.launchPersistentContext(path.join(out,'edge-profile'),{executablePath:process.env.CHROMIUM_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,viewport:{width:1440,height:960},deviceScaleFactor:1,acceptDownloads:true,args:['--disable-background-networking','--disable-sync','--no-first-run']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,args:['--disable-background-networking','--disable-sync','--no-first-run']});
+const ctx=await browser.newContext({viewport:{width:1440,height:960},deviceScaleFactor:1,acceptDownloads:true});
 const page=ctx.pages()[0],r={responses:[],errors:[],external:[]};page.setDefaultTimeout(45000);
 page.on('pageerror',e=>r.errors.push(String(e)));
 page.on('response',x=>{const p=new URL(x.url()).pathname;if(p.startsWith('/api/'))r.responses.push([x.request().method(),p,x.status()])});
@@ -24,7 +25,22 @@ const state=async()=>await (await page.request.get(origin+'/api/history')).json(
 const save=()=>fs.writeFileSync(path.join(out,'browser.json'),JSON.stringify(r,null,2));
 try{
  await page.goto(origin+'/',{waitUntil:'networkidle'});r.browser=ctx.browser().version();
+ if(process.env.PPT_STUDIO_USER_PASSWORD){
+   const gate=await page.request.get(origin+'/api/history');
+   if(gate.status()!==401)throw Error('Unsigned visitor reached session history');
+   await page.getByLabel('Access password').fill(process.env.PPT_STUDIO_USER_PASSWORD);
+   await page.getByRole('button',{name:'Sign in',exact:true}).click();
+   await page.getByLabel('Access password').waitFor({state:'hidden'});
+   if((await (await page.request.get(origin+'/api/session')).json()).role!=='user') throw Error('Participant login failed');
+   r.participantGate=true;
+ }
  r.start=await state();await snap('01-chat');
+ await page.locator('#message').fill('Find original slides about veterinary antibiotic sales');
+ const search=page.waitForResponse(x=>new URL(x.url()).pathname==='/api/chat' && x.ok());
+ await page.locator('#send').click();
+ const discovered=await (await search).json();
+ if(!discovered.citations?.length||discovered.slides.length)throw Error('Discovery did not return standalone page citations');
+ r.discovered=discovered.citations.map(c=>[c.sourceId,c.sourceSha256,c.page,c.reuseStatus]);
  if(lang!=='en'||testCase.audience){
    await page.getByRole('button',{name:'Deck settings',exact:true}).last().click();
    await page.getByLabel('Number of slides').fill(String(testCase.count));
@@ -35,6 +51,7 @@ try{
  const prompt=process.env.STUDIO_BRIEF || testCase.topic;
  await page.locator('#message').fill(prompt);await page.locator('#send').click();
  await page.getByRole('button',{name:'Preview full PowerPoint',exact:true}).last().waitFor();r.plan=await state();
+ await page.getByRole('heading',{name:'Planned source pages'}).waitFor();
  await snap('02-native-plan');save();
  await page.getByRole('button',{name:'Preview full PowerPoint',exact:true}).last().click();
  await page.locator('dialog.deck-review').waitFor();
@@ -62,10 +79,22 @@ try{
  await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});r.restyled=await state();
  await snap('07-nsa-preview');save();
  const nextWait=page.waitForEvent('download');await page.locator('a.review-download').click();await (await nextWait).saveAs(path.join(out,'NSA.pptx'));
+ if(process.env.STUDIO_CUSTOM_TEMPLATE){
+   await page.getByRole('button',{name:'Change template',exact:true}).click();
+   await page.locator('.review-drawer select').selectOption('custom');
+   await page.locator('.review-drawer input[type=file]').setInputFiles(process.env.STUDIO_CUSTOM_TEMPLATE);
+   const customExport=page.waitForResponse(x=>new URL(x.url()).pathname==='/api/export' && x.ok(),{timeout:180000});
+   await page.getByRole('button',{name:'Apply & preview',exact:true}).click();await customExport;
+   await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});
+   if((await state()).versions.at(-1)?.template!=='custom')throw Error('Custom design was not applied');
+   const customDownload=page.waitForEvent('download');
+   await page.locator('a.review-download').click();await (await customDownload).saveAs(path.join(out,'custom.pptx'));
+   await snap('08-custom-preview');r.customPreview=true;
+ }
  await page.getByRole('button',{name:'Close full preview'}).click();
  await page.getByRole('button',{name:'Shared files',exact:true}).last().click();await snap('08-files');
  if (r.errors.length || r.external.length || r.rendered.length!==testCase.count || r.rendered.some(x=>x.w!==1280||x.h!==720)) throw Error('Review browser.json for preview dimensions or browser errors');
  r.ok=true;
 }catch(e){r.ok=false;r.problem=String(e);r.visible=(await page.locator('body').innerText()).slice(-1800);await snap('browser-unfinished');process.exitCode=1}
-finally{save();console.log(JSON.stringify({ok:r.ok,error:r.problem,rendered:r.rendered?.length,slides:r.plan?.slides?.length}));await ctx.close()}
+finally{save();console.log(JSON.stringify({ok:r.ok,error:r.problem,rendered:r.rendered?.length,slides:r.plan?.slides?.length}));await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

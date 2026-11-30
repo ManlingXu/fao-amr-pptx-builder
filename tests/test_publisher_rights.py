@@ -94,3 +94,10 @@ def test_local_source_displays_edition_wide_cc_by_on_selected_closing_layouts():
             assert "Creative Commons Attribution 4.0 International Licence" in text
             hints = discover(path,row)
             assert any(h["part"] == target and h["pages"] == [len(source.slides)] for h in hints)
+
+
+def test_plain_language_material_permission_is_a_review_candidate():
+    from scripts.find_publisher_licence_notices import TERMS
+    for text in ("Reproduction is authorised, provided source is acknowledged.",
+                 "This illustration may be copied.", "Das Material kann frei genutzt werden."):
+        assert TERMS.search(text)

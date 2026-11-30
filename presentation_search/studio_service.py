@@ -37,6 +37,8 @@ class StudioSession:
     reply: str = ""
     model_used: bool = False
     evidence_scope: set = field(default_factory=set)
+    storyline: list = field(default_factory=list)
+    pinned: bool = False
 
 
 @lru_cache(maxsize=2)
@@ -217,7 +219,10 @@ class StudioService:
         warnings = list(state.warnings)
         actual_count=len(state.selected)+(self._cover_count(state) if state.selected else 0)
         if actual_count < state.settings["count"] and state.topic:
-            warnings.append(f"{actual_count} of {state.settings['count']} requested slides have evidence.")
+            if self._native(state):
+                warnings.append(f"{actual_count} of {state.settings['count']} requested slides are ready for editable export.")
+            else:
+                warnings.append(f"{actual_count} of {state.settings['count']} requested slides have evidence.")
         if BUDGET.search(state.topic) and not _budget_covered(state.topic, state.selected):
             warnings.append("未找到可核验的预算金额。" if _is_zh(state.topic) else
                             "No evidence for the requested budget amount in the selected excerpts.")
@@ -235,25 +240,66 @@ class StudioService:
                 warnings.append("Compiled original slides and visual labels retain the source language.")
         stats = {k: index.stats[k] for k in ("decks", "slides")}
         stats["failed_decks"] = len(index.stats["failures"])
+        storyline = []
+        if self._native(state):
+            output = {s["id"]:s for s in slides}
+            positions = {c["evidenceId"]:i for i,c in enumerate(state.storyline,1)}
+            for candidate in state.storyline:
+                slide = output.get(candidate["evidenceId"])
+                public = {k:v for k,v in candidate.items() if k not in ("objectIds","dependencies")}
+                public["planPosition"] = positions[candidate["evidenceId"]]
+                public["outputPosition"] = slide["output_position"] if slide else None
+                if slide:
+                    public["reuseStatus"] = "verified for this deck"
+                elif public["reuseStatus"] == "eligible for reuse":
+                    public["reuseStatus"] = "requires verification of original and slide dependencies"
+                storyline.append(public)
+            for slide in slides:
+                slide["plan_position"] = positions.get(slide["id"])
+                slide["selection_type"] = "planned page" if slide["plan_position"] else "editable alternative"
         return {"reply": state.reply, "topic": state.topic, "settings": dict(state.settings), "slides": slides,
                 "versions": [{k: v for k, v in version.items() if k != "signature"} for version in state.versions],
                 "stats": stats, "model_used": state.model_used, "warnings": list(dict.fromkeys(warnings)),
                 **({"evidence_mode": True} if self.evidence else {}),
-                **({"native_reuse":True, "cover":({"title":state.topic,"audience":state.settings["audience"],
+                **({"native_reuse":True, "storyline":storyline,
+                    "ranking_strategy":getattr(self.evidence.index, "strategy", "lexical-and-controlled-vocabulary"),
+                    "cover":({"title":state.topic,"audience":state.settings["audience"],
                        "output_position":1} if self._cover_count(state) and state.selected else None)}
                     if self._native(state) else {})}
 
-    def _search(self, state, topic, count, blocked=(), *, scope=None):
+    def _research_topic(self, topic):
         research_topic = topic
         if BUDGET.search(topic):
             clauses = re.split(r"[,，;；]|\band\b|以及|并且|同时", topic, flags=re.I)
             remaining = [c.strip() for c in clauses if c.strip() and not BUDGET.search(c)]
             if remaining:
                 research_topic = " ".join(remaining)
+        return research_topic
+
+    def _plan(self, state, topic, count, blocked=(), *, scope=None):
+        return self.evidence.storyline(self._research_topic(topic), count, blocked,
+                                       state.evidence_scope if scope is None else scope, state.settings["min_year"],
+                                       audience=state.settings["audience"], purpose=state.settings["purpose"])
+
+    def _pinned_storyline(self, state):
+        if not self._native(state):
+            return []
+        result = []
+        for row in state.selected:
+            page = {"source_id":row["deck_id"], "source_sha256":row["source_hash"], "page_number":row["slide_number"],
+                    "page_id":row["slide_id"], "title":row["title"]}
+            result.append({**self.evidence.page_citation(page), "role":row.get("role","content"),
+                           "selectionReason":"Explicitly selected original page.", "objectIds":row["preferred"],
+                           "dependencies":row.get("dependency_page_ids",[])})
+        return result
+
+    def _search(self, state, topic, count, blocked=(), *, scope=None, storyline=None, alternatives=True):
+        research_topic = self._research_topic(topic)
         if self.evidence:
             picks = self.evidence.search(research_topic, count, blocked,
                                          state.evidence_scope if scope is None else scope, state.settings["min_year"],
-                                         native=self._native(state),audience=state.settings["audience"],purpose=state.settings["purpose"])
+                                         native=self._native(state),audience=state.settings["audience"],
+                                         purpose=state.settings["purpose"],storyline=storyline,alternatives=alternatives)
             if BUDGET.search(topic) and research_topic == topic:
                 picks = [r for r in picks if _budget_covered(topic, [r])]
             return picks
@@ -276,28 +322,81 @@ class StudioService:
             selected.append(row)
         return order_story(selected)
 
+    def _edit_plan(self, state, action, pos, dst, match, zh):
+        candidate = state.storyline[pos]
+        if action == "why":
+            return (f"{candidate['sourceTitle']} · {candidate['page']}\n{candidate['selectionReason']}\n"
+                    f"{candidate['reuseStatus']}", False)
+        if action == "move":
+            state.storyline.insert(dst, state.storyline.pop(pos))
+        else:
+            excluded = state.excluded | {c["evidenceId"] for c in state.storyline}
+            new = []
+            if action == "replace":
+                query = match[2].strip()
+                if not conversation.Features.of(query).places:
+                    places = conversation.Features.of(state.topic).places
+                    query = " ".join([*(conversation.COUNTRIES[c].split("|")[0] for c in sorted(places)), query])
+                scope = self.evidence.edition_scope(query) or state.evidence_scope
+                new = self._plan(state, query, 1, excluded, scope=scope)
+                if not new:
+                    return ("未找到与要求相符的原始页。" if zh else "No original page matched the requested replacement.", False)
+                state.storyline[pos] = new[0]
+                if scope != state.evidence_scope:
+                    state.evidence_scope = {c["sourceId"] for c in state.storyline}
+            else:
+                state.storyline.pop(pos)
+                state.settings["count"] = max(1, state.settings["count"] - 1)
+            state.excluded.add(candidate["evidenceId"])
+            state.selected = [r for r in state.selected if r["slide_id"] != candidate["evidenceId"]]
+            if new and new[0]["evidenceId"] not in {r["slide_id"] for r in state.selected}:
+                picked = self._search(state, query, 1, excluded, scope=scope, storyline=new, alternatives=False)
+                if picked:
+                    state.selected.insert(min(pos, len(state.selected)), picked[0])
+            state.selected = state.selected[:state.settings["count"] - self._cover_count(state)]
+        # Preserve the order of editable alternatives while applying the planned order to primary pages.
+        order = {c["evidenceId"]:i for i,c in enumerate(state.storyline)}
+        indices = [i for i,r in enumerate(state.selected) if r["slide_id"] in order]
+        rows = sorted((state.selected[i] for i in indices), key=lambda r:order[r["slide_id"]])
+        for i,row in zip(indices, rows):
+            state.selected[i] = row
+        return ("已更新提纲。" if zh else "Updated the planned source pages.", True)
+
     def _edit(self, state, text, zh):
         length = conversation._LENGTH_CHANGE.fullmatch(text) or conversation._COUNT.fullmatch(text)
         if length:
             count = conversation._number(length[1])
             state.settings = _settings(state.settings, {"count": count})
             content_count=count-self._cover_count(state)
+            if self._native(state):
+                keep_plan = state.storyline[:content_count]
+                if content_count > len(keep_plan):
+                    blocked = state.excluded | {c["evidenceId"] for c in keep_plan}
+                    keep_plan.extend(self._plan(state, state.topic, content_count-len(keep_plan), blocked))
+                state.storyline = keep_plan
             keep = state.selected[:content_count]
             if content_count > len(keep):
                 blocked = state.excluded | {r["slide_id"] for r in keep}
-                keep.extend(self._search(state, state.topic, content_count - len(keep), blocked))
+                keep.extend(self._search(state, state.topic, content_count - len(keep), blocked, storyline=state.storyline))
             state.selected = keep
             return (f"目标已调整为 {count} 页。" if zh else f"Changed the target to {count} slides."), True
 
+        plan_edit = bool(state.storyline and (not state.selected or re.search(r"\bplanned page\b|提纲第", text, re.I)))
+        if plan_edit:
+            text = re.sub(r"\bplanned page\b", "page", text, flags=re.I).replace("提纲第","第")
         for action, pattern in (("why", conversation._EXPLAIN), ("move", conversation._MOVE),
                                 ("delete", conversation._DELETE), ("replace", conversation._REPLACE)):
             match = pattern.fullmatch(text)
             if not match:
                 continue
-            pos = conversation._number(match[1]) - 1 - self._cover_count(state)
-            dst = conversation._number(match[2]) - 1 - self._cover_count(state) if action == "move" else pos
-            if min(pos, dst) < 0 or max(pos, dst) >= len(state.selected):
+            offset = 1 if plan_edit else 1 + self._cover_count(state)
+            pos = conversation._number(match[1]) - offset
+            dst = conversation._number(match[2]) - offset if action == "move" else pos
+            ordered = state.storyline if plan_edit else state.selected
+            if min(pos, dst) < 0 or max(pos, dst) >= len(ordered):
                 return ("请输入当前提纲中的页码。" if zh else "Use a slide number from the current outline."), False
+            if plan_edit:
+                return self._edit_plan(state, action, pos, dst, match, zh)
             row = state.selected[pos]
             output_number=conversation._number(match[1])
             if action == "why":
@@ -305,23 +404,34 @@ class StudioService:
                 return (f"{slide['source']} · {slide['page']}\n{slide['evidence']}\n{row['reason']}", False)
             if action == "move":
                 state.selected.insert(dst, state.selected.pop(pos))
+                if state.storyline:
+                    order = {r["slide_id"]:i for i,r in enumerate(state.selected)}
+                    indices = [i for i,c in enumerate(state.storyline) if c["evidenceId"] in order]
+                    candidates = sorted((state.storyline[i] for i in indices), key=lambda c:order[c["evidenceId"]])
+                    for i,c in zip(indices,candidates):
+                        state.storyline[i] = c
                 destination=conversation._number(match[2])
                 return (f"已将第 {output_number} 页移至第 {destination} 页。" if zh else f"Moved slide {output_number} to {destination}."), False
             if action == "delete":
                 state.excluded.add(state.selected.pop(pos)["slide_id"])
-                state.settings["count"] = max(1, len(state.selected)+self._cover_count(state))
+                state.storyline = [c for c in state.storyline if c["evidenceId"] != row["slide_id"]]
+                state.settings["count"] = max(1, max(len(state.storyline), len(state.selected))+self._cover_count(state))
                 return (f"已移除第 {output_number} 页。" if zh else f"Removed slide {output_number}."), False
             query = match[2].strip()
             if not conversation.Features.of(query).places:
                 places = conversation.Features.of(state.topic).places
                 query = " ".join([*(conversation.COUNTRIES[c].split("|")[0] for c in sorted(places)), query])
             replacement_scope = self.evidence.edition_scope(query) if self.evidence else None
-            picks = self._search(state, query, 1, state.excluded | {r["slide_id"] for r in state.selected},
-                                 scope=replacement_scope or None)
+            blocked = state.excluded | {r["slide_id"] for r in state.selected}
+            plan = self._plan(state, query, 1, blocked, scope=replacement_scope or None) if self._native(state) else None
+            picks = self._search(state, query, 1, blocked, scope=replacement_scope or None, storyline=plan)
             if not picks:
                 return ("未找到可替换的证据。" if zh else "No eligible source slide matched that replacement."), False
             state.excluded.add(row["slide_id"])
             state.selected[pos] = picks[0]
+            old_plan_position = next((i for i,c in enumerate(state.storyline) if c["evidenceId"] == row["slide_id"]),None)
+            if plan and old_plan_position is not None and plan[0]["evidenceId"] not in {c["evidenceId"] for c in state.storyline}:
+                state.storyline[old_plan_position] = plan[0]
             if replacement_scope:
                 state.evidence_scope = {r["deck_id"] for r in state.selected}
             return (f"已替换第 {output_number} 页。" if zh else f"Replaced slide {output_number}."), True
@@ -342,11 +452,20 @@ class StudioService:
         state.topic = topic
         if self.evidence:
             state.evidence_scope = self.evidence.edition_scope(topic)
-        state.selected = self._search(state, topic, state.settings["count"]-self._cover_count(state))
+        count = state.settings["count"]-self._cover_count(state)
+        state.pinned = False
+        state.storyline = self._plan(state, topic, count) if self._native(state) else []
+        state.selected = self._search(state, topic, count, storyline=state.storyline)
         state.adaptations = {}
         state.excluded = set()
         self._adapt(state, reserve)
         n = len(state.selected)
+        if state.storyline:
+            if not n:
+                return (f"提纲找到 {len(state.storyline)} 个原始页。请查看每页的使用条件，当前没有可导出的页面。" if zh else
+                        f"Planned {len(state.storyline)} original pages. Review their reuse status below. No page is ready for editable export.")
+            return (f"提纲列出 {len(state.storyline)} 个原始页。可编辑演示稿含 {n} 个经核实可用的原始页。" if zh else
+                    f"Planned {len(state.storyline)} original pages. The editable deck includes {n} verified source pages.")
         if not n:
             return ("未检索到可核验的证据。可以放宽年份或更换主题。" if zh else
                     "No verified slide matched. Broaden the topic or the publication-year filter.")
@@ -355,6 +474,9 @@ class StudioService:
 
     def _generate(self, state, template_path, zh):
         if not state.selected:
+            if state.storyline:
+                return ("提纲中的页面尚未通过整页复用核验。" if zh else
+                        "The planned pages require clearance or original-file verification before editable export.")
             return "请先准备有来源的大纲。" if zh else "Prepare an outline with at least one source slide first."
         slides = self._slides(state)
         material = [state.topic, state.settings, slides, [r["source_hash"] for r in state.selected]]
@@ -400,6 +522,8 @@ class StudioService:
             candidate.selected = self.evidence.selection(selection, topic, min_year=candidate.settings["min_year"],
                                                          reviewed=state.selected if same_format else (),native=self._native(candidate))
             candidate.evidence_scope = {r["deck_id"] for r in candidate.selected}
+            candidate.pinned = True
+            candidate.storyline = self._pinned_storyline(candidate)
             candidate.excluded, candidate.adaptations, candidate.warnings = set(), {}, []
             candidate.topic, candidate.model_used = topic, False
             count=len(candidate.selected)
@@ -432,13 +556,22 @@ class StudioService:
                   for r in state.selected]
             candidate.selected=self.evidence.selection(refs,candidate.topic,min_year=candidate.settings["min_year"],
                                                        native=self._native(candidate))
+            candidate.storyline = self._pinned_storyline(candidate)
             if "count" not in changed:
                 total=len(refs)+int(self._native(candidate) and (len(refs)>1 or state.settings["count"]>=2))
                 candidate.settings=_settings(candidate.settings,{"count":total})
-        if state.topic and not changing_topic and changed & {"min_year", "count"}:
-            if "min_year" in changed:
-                candidate.selected = self._search(candidate, candidate.topic, candidate.settings["count"]-self._cover_count(candidate), candidate.excluded)
-            else:
+        if state.topic and not changing_topic and changed & {"min_year", "count", "audience", "purpose"}:
+            if "min_year" in changed and candidate.pinned:
+                refs = [{"source_id":r["deck_id"], "source_sha256":r["source_hash"], "page_number":r["slide_number"]}
+                        for r in candidate.selected]
+                if refs:
+                    self.evidence.selection(refs,candidate.topic,min_year=candidate.settings["min_year"],
+                                            reviewed=candidate.selected,native=self._native(candidate))
+            if not candidate.pinned and ("min_year" in changed or self._native(candidate) and changed & {"audience","purpose"}):
+                count = candidate.settings["count"] - self._cover_count(candidate)
+                candidate.storyline = self._plan(candidate,candidate.topic,count,candidate.excluded) if self._native(candidate) else []
+                candidate.selected = self._search(candidate,candidate.topic,count,candidate.excluded,storyline=candidate.storyline)
+            elif "count" in changed:
                 self._edit(candidate, f"change length to {candidate.settings['count']} slides", zh)
         if state.topic and not changing_topic:
             if changed & {"model", "language", "audience"}:
@@ -460,8 +593,11 @@ class StudioService:
             topic = conversation._TOPIC_CHANGE.fullmatch(text)[1].strip()
             reply = self._new_outline(candidate, topic, reserve_model, zh)
         elif conversation._OVERVIEW.fullmatch(text):
-            titles=[s["title"] for s in self._slides(candidate)]
-            if titles and self._cover_count(candidate):
+            if candidate.storyline:
+                titles = [f"{c['pageTitle']} · {c['sourceTitle']} · {c['page']}" for c in candidate.storyline]
+            else:
+                titles=[s["title"] for s in self._slides(candidate)]
+            if titles and not candidate.storyline and self._cover_count(candidate):
                 titles.insert(0,candidate.topic)
             reply = "\n".join(f"{i}. {title}" for i,title in enumerate(titles,1))
             reply = reply or ("当前提纲为空。" if zh else "The outline is empty.")

@@ -17,6 +17,10 @@ TERMS = re.compile(
     r"dedicated to the public domain|vrij te gebruiken|fri att använda|frei nachnutzbar|"
     r"(?:this|the) (?:presentation|material|work|resource).{0,45}(?:licen[cs]|may be (?:reproduced|copied|adapted))|"
     r"(?:reuse|re-use|redistribution).{0,20}(?:permitted|authori[sz]ed)|licence ouverte|"
+    r"reproduction (?:is )?(?:permitted|allowed|authori[sz]ed)|"
+    r"(?:may|can|free to|permission to) (?:be )?(?:copy|copied|adapt(?:ed)?|reproduc(?:e|ed)|re[ -]?use(?:d)?)\b|"
+    r"reproduction autoris[ée]|(?:användas|återanvändas) fritt|fritt att (?:använda|återanvända)|"
+    r"kann frei (?:verwendet|genutzt) werden|"
     r"(?:ces|cette|esta|estas) (?:diapositiv|pr[ée]sentation).{0,65}(?:licen[cs]|r[ée]utilis)|"
     r"(?:Folien|Materialien).{0,35}(?:frei verwenden|übernommen werden)|"
     r"(?:presentationen|bilderna).{0,35}(?:fritt anv.ndas|f.r anv.ndas fritt)",

@@ -8,12 +8,15 @@
     "verifiedDocuments": 179,
     "unknownPageCountDocuments": 0,
     "knownCataloguePages": 4708,
-    "nativeEligiblePages": 467,
-    "technicallySupportedPages": 4111,
+    "planningCandidatePages": 4621,
+    "demoEligiblePages": 473,
+    "demoRightsPermittedPages": 544,
+    "nativeEligiblePages": 473,
+    "technicallySupportedPages": 4373,
     "rightsPermittedPages": 544,
-    "nativeEligibleWithoutEditorialNote": 423,
-    "rightsPermittedButTechnicallyUnavailable": 77,
-    "technicallySupportedButRightsHeld": 3644,
+    "nativeEligibleWithoutEditorialNote": 429,
+    "rightsPermittedButTechnicallyUnavailable": 71,
+    "technicallySupportedButRightsHeld": 3900,
     "documentedHumanRightsDecisions": 0,
     "normalizedOutsideHistoricalPack": 11,
     "editorialNotePages": 65,
@@ -23,7 +26,7 @@
   },
   "pageExclusionReasons": {
     "missing-terms": 2553,
-    "native-copy-unsupported": 510,
+    "native-copy-unsupported": 248,
     "commission-corporate-logo": 16,
     "page-rights-notice": 1,
     "purpose-limited": 1252,
@@ -40,8 +43,8 @@
     "individual-terms": 164
   },
   "technicalPageCounts": {
-    "native-copy-supported": 4111,
-    "native-copy-unsupported": 510,
+    "native-copy-supported": 4373,
+    "native-copy-unsupported": 248,
     "original-bytes-unverified": 87
   },
   "rightsPageCounts": {
@@ -61,12 +64,13 @@
     "editorialNotes": "858c4e352ff4d4b9fbb1af6e2072ea7c56331448413721ab656a171d0434de50"
   },
   "eligibleSourceEditions": 27,
-  "technicalCompatibleEditions": 176,
+  "demoEligibleSourceEditions": 27,
+  "technicalCompatibleEditions": 178,
   "verifiedOriginalBytes": 1151990150,
   "releaseFiles": {
     "coverage.json": {
-      "sha256": "177c4400abbcf30783bdbc0810dcc0af3fb1b707bcc2102aaec83fc8fc6ee97d",
-      "bytes": 1483800
+      "sha256": "9149955c5b5d4639f132210f9d915fff22d3148b9564330844bbec3094f1dafa",
+      "bytes": 2303242
     },
     "verified.csv": {
       "sha256": "c2e100a2081b43a63e073d0fde88cacbf551412bfdfa5d554f5e95a7e5fa86d4",
@@ -158,16 +162,13 @@
   },
   "priorPerformanceMeasurementRevision": "9157558ab32cc2ebb5bdd283a7bc2d5dc3c8f49e",
   "technicalExclusions": {
-    "External links, connections and attachments in chart workbooks are unsupported.": 110,
-    "Unsupported selected-slide dependency: oleObject.": 176,
-    "Linked media, external data and non-web hyperlink targets are unsupported.": 128,
-    "Unsupported selected-slide dependency: model3d.": 18,
+    "Unsupported selected-slide dependency: oleObject.": 181,
+    "Linked media, external data and non-web hyperlink targets are unsupported.": 17,
+    "External links, connections and attachments in chart workbooks are unsupported.": 29,
     "External data and embedded objects in chart workbooks are unsupported.": 9,
     "Unsupported selected-slide dependency: vmlDrawing.": 4,
     "Office relationship resolves outside the package or to a missing part.": 1,
     "Unsupported selected-slide dependency: comments.": 5,
-    "Unsupported owner, source or content type for hdphoto.": 4,
-    "Unsupported chart drawing, macro or linked text.": 6,
-    "Macro-enabled or active Office content is unsupported.": 49
+    "Only embedded XLSX chart workbooks are supported as attached packages.": 2
   }
 }

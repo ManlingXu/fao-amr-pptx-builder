@@ -1,5 +1,36 @@
 # Native drawing support and rendering checks
 
+## Controlled demonstration compatibility review, 1 December 2026
+
+The previous release had 510 single-page copy failures. A new compatibility pass recovered 262 pages in 64 pinned editions. Each recovered page was exported on its own and compared against the original ZIP graph. All 262 comparisons passed, matching 3,551 reachable parts across the exports. The selected pages retained 92 native charts with 92 complete embedded workbooks, eight editable tables and 902 original speaker-note text runs. All 262 preserved their original navigation references. Desktop rendering and scientific review of this 262-page set remain separate checks.
+
+| First failure in the 510-page baseline | Recovered pages | What the export preserves |
+|---|---:|---|
+| Linked image | 111 | An email content ID paired with the original embedded image on every referencing picture. |
+| Chart workbook relationship | 81 | The original XLSX bytes, including supported chart sheets, drawing images, chart annotations, theme overrides and worksheet print setup. Four pages contain pivot tables and cached records whose source cells are in named worksheets inside the same workbook. |
+| Macro-enabled content elsewhere in the source | 47 | The selected page has no reachable macro-enabled workbook. Output MIME declarations and files come solely from its selected graph. The two pages that need the macro workbook remain excluded. |
+| Embedded 3D model | 18 | Local binary glTF geometry and offline textures, with their original placement, camera settings and fallback graphics. |
+| HD Photo on a layout | 4 | The inherited JPEG XR edit layer and regular embedded picture. |
+| Chart drawing extension | 1 | Original editable chart drawing and decorative metadata. Five other pages with previously unsupported chart shapes also need external chart workbooks. |
+
+Of the 181 remaining OLE first failures, 174 are chart data relationships that resolve outside the source presentation. These comprise 127 file URIs, 36 scheme-less paths and 11 HTTPS references. None of the 174 chart owners has another embedded workbook. A chart cache exists in 171 cases. Seven other first failures involve an embedded bitmap OLE object (three pages), a think-cell object, an Acrobat object, a legacy Excel chart or a zero-byte unreferenced container. The last of these pages also depends on a separate legacy Excel OLE object.
+
+To repeat the 262-page export comparison, supply the preceding release’s keyed crosswalk CSV and the directory of digest-matched originals. The audit compares source MIME types, relationship IDs, destinations and part bytes including master/layout inheritance. It allows only the standard remapping of master layout IDs and exclusion of relationships to unselected pages or layouts. The output lists any omitted navigation links for each selected page. Workbook payloads are compared as original binary packages. The regression fixtures also exercise linked-only images, foreign 3D resources and external pivot data sources.
+
+```sh
+python -m scripts.verify_native_recovery --originals originals --baseline copy-crosswalk-pages.csv --out copy-comparison.json --expected-recovered 262
+NATIVE_TEST_ORIGINALS=originals python -m pytest -q tests/test_publisher_native_formats.py
+```
+
+| Verification file | SHA-256 |
+|---|---|
+| Previous 510-failure crosswalk CSV | `a9623653bc619592146802e2c8896379f812cfd8fd47e603999bf8edd17c21a8` |
+| 262-page graph comparison JSON | `11bb04fde8a6133d8cb70aa9e95bb85464583572902b293f41860f8563145221` |
+
+The print-data check follows the public header and private data lengths recorded in the source. The 3D validation accepts a version-2 binary container with one embedded buffer and the supported static material extension. [Microsoft DEVMODEW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-devmodew) · [Khronos glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
+
+## Earlier release
+
 The original release identified 596 of 4,621 verified pages that the copier could not reproduce. These counts describe the first failing dependency. A page can contain several independent blockers.
 
 | First failure in the original release | Pages | Handling |

@@ -1,6 +1,6 @@
 # AMR PowerPoint Builder
 
-The Teams Mode candidate helps presenters select and assemble complete, editable slides from public antimicrobial resistance presentations. Its search index covers 4,621 verified original slides across 179 presentations. A future FAO Teams and Copilot Studio pilot requires organizational approval and tenant access. [Candidate readiness and review](docs/LEADERSHIP_READINESS.md)
+The Teams Mode candidate helps presenters select and assemble complete, editable slides from public antimicrobial resistance presentations. Its search index covers 4,621 verified original slides across 179 presentations. A future FAO Teams and Copilot Studio pilot requires organizational approval and tenant access. [Controlled Teams release candidate and verified counts](docs/CONTROLLED_DEMONSTRATION.md) · [Earlier leadership rehearsal](docs/LEADERSHIP_READINESS.md)
 
 **[Open the Render demo](https://amr-studio-demo.onrender.com/)** · [Browse the public Evidence Library](https://amr-studio-demo.onrender.com/library/) · [Project context and verified inventory](docs/PROJECT_CONTEXT.md) · [Instructions for contributors and agents](AGENTS.md)
 

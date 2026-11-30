@@ -1,6 +1,6 @@
 # Deployment and operator handover
 
-For the native candidate, use the [separate staging proposal and rollback procedure](LEADERSHIP_READINESS.md#pre-release-and-rollback). The deployment branch still runs the original Node service described below.
+The [controlled demonstration runbook](CONTROLLED_DEMONSTRATION.md#operating-the-review-candidate) covers the audience setting, private permission records and offline model. For the native candidate, use the [separate staging proposal and rollback procedure](LEADERSHIP_READINESS.md#pre-release-and-rollback). The deployment branch still runs the original Node service described below.
 
 The leadership demonstration is hosted at [amr-studio-demo.onrender.com](https://amr-studio-demo.onrender.com/). The [Blueprint](../render.yaml) and the Render service record identify `render-leadership-demo` as the deployment branch. On 30 November 2026, Render reported commit [1342671da793](https://github.com/ManlingXu/fao-amr-pptx-builder/commit/1342671da793a5d87496c1f45bb8286d12722c41) live. Recheck the live commit and database expiry for each release.
 

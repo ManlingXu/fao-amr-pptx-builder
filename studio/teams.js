@@ -277,13 +277,41 @@
       thread.append(item.row);
       if (turn.role !== 'user' && !turn.problem) lastBody=item.body;
     }
-    if ((current.slides?.length || current.versions?.length || current.warnings?.length) && !lastBody) {
+    if ((current.storyline?.length || current.slides?.length || current.versions?.length || current.warnings?.length) && !lastBody) {
       const item=bubble('assistant',current.reply || 'Your current draft'); thread.append(item.row); lastBody=item.body;
+    }
+    if (lastBody && current.storyline?.length) {
+      const card=el('section',null,'result-card');
+      card.append(el('h3','Planned source pages'));
+      const list=el('ol',null,'slide-list');
+      for(const page of current.storyline){
+        const item=el('li'), details=el('details');
+        details.append(el('summary',page.pageTitle+' · '+(page.outputPosition?'Editable slide '+page.outputPosition:'Source review')));
+        const source=page.sourceTitle+' · original page '+page.page;
+        const link=safeLink(page.sourceUrl);
+        if(link){
+          const anchor=el('a',source);anchor.href=link;anchor.target='_blank';anchor.rel='noopener noreferrer';
+          details.append(anchor);
+        }else details.append(el('p',source));
+        detailText(details,'Why selected',page.selectionReason);
+        detailText(details,'Whole-slide reuse',page.reuseStatus);
+        if(page.technicalStatus) detailText(details,'Native copy',page.technicalStatus);
+        if(page.rightsStatus) detailText(details,'Rights',page.rightsStatus);
+        if(page.reviewStatus) detailText(details,'Review',page.reviewStatus);
+        if(page.intendedUse) detailText(details,'Intended use',page.intendedUse);
+        detailText(details,'Source ID',page.sourceId);
+        detailText(details,'Edition (SHA-256)',page.sourceSha256);
+        item.append(details);list.append(item);
+      }
+      card.append(list,el('small','Use “explain planned page 1” or “move planned page 2 to planned page 1” to review this plan.','hint'));
+      lastBody.append(card);
     }
     if (lastBody && current.slides?.length) {
       const card=el('div',null,'result-card'), actions=el('div',null,'result-actions'), slides=current.slides;
       const outline=current.cover?[current.cover,...slides]:slides;
-      card.append(el('h3','Presentation outline'),el('div',[outline.length+' slides',settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
+      card.append(el('h3',current.storyline?.length?'Editable PowerPoint outline':'Presentation outline'),el('div',[outline.length+' slides',settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
+      const alternatives=slides.filter(s=>s.selection_type==='editable alternative');
+      if(alternatives.length) card.append(el('p','Editable alternatives for planned pages awaiting review: '+alternatives.map(s=>'slide '+s.output_position+' · '+s.title).join(', ')));
       const ol=el('ol',null,'slide-list'); outline.slice(0,3).forEach(s=>ol.append(el('li',s.title))); card.append(ol);
       if(slides.length>3) card.append(el('small','+'+(slides.length-3)+' more in preview','hint'));
       const make=button('Generate PowerPoint',()=>requestTurn(true),'inline-btn primary','slide'); make.dataset.busy='true'; make.disabled=busy;

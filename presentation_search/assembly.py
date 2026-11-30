@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import posixpath
 import re
@@ -31,7 +32,9 @@ MAX_PART = 128 * 1024**2
 MAX_TOTAL = 512 * 1024**2
 CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 INK = "{http://www.w3.org/2003/InkML}"
-DRAWING_EXTENSIONS = {"chartUserShapes", "customXml", "hdphoto", "tags"}
+SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+XLSM = "application/vnd.ms-excel.sheet.macroenabled.12"
+DRAWING_EXTENSIONS = {"chartUserShapes", "customXml", "hdphoto", "tags", "model3d"}
 
 # Other selected-slide dependencies fail explicitly. A catch-all copy could import
 # embedded decks, comments, custom XML, or active content into a shared draft.
@@ -64,13 +67,17 @@ def _validate_drawing_extension(source, owner, owner_type, rid, kind, target, ex
         "customXml": (R+"/customXml", SLIDE, "application/inkml+xml"),
         "hdphoto": ("http://schemas.microsoft.com/office/2007/relationships/hdphoto", SLIDE, "image/vnd.ms-photo"),
         "tags": (R+"/tags", SLIDE, "application/vnd.openxmlformats-officedocument.presentationml.tags+xml"),
+        "model3d": ("http://schemas.microsoft.com/office/2017/06/relationships/model3d", SLIDE, "model/gltf.binary"),
     }
-    if external or (kind,owner_type,source.mime(target)) != expected[name]:
+    # Office uses the same HD Photo edit layer on inherited layout pictures.
+    expected_owner = SLIDE if name == "hdphoto" and owner_type.endswith(".slideLayout+xml") else owner_type
+    if external or (kind,expected_owner,source.mime(target)) != expected[name]:
         raise ValueError(f"Unsupported owner, source or content type for {name}.")
     element,attribute={
         "chartUserShapes":(CHART+"userShapes",RID),"customXml":(P+"contentPart",RID),
         "hdphoto":("{http://schemas.microsoft.com/office/drawing/2010/main}imgLayer","{"+R+"}embed"),
         "tags":(P+"tags",RID),
+        "model3d":("{http://schemas.microsoft.com/office/drawing/2017/model3d}model3d","{"+R+"}embed"),
     }[name]
     if owner is None or not any(e.get(attribute)==rid for e in owner.iter(element)):
         raise ValueError(f"Missing original {name} drawing reference.")
@@ -78,6 +85,9 @@ def _validate_drawing_extension(source, owner, owner_type, rid, kind, target, ex
     if nested and (name!="chartUserShapes" or any(k!=R+"/image" or ext for k,_,ext in nested.values())):
         raise ValueError(f"Unsupported nested {name} dependency.")
     data = source.zip.read(target)
+    if name == "model3d":
+        _validate_static_model(data)
+        return
     if name=="hdphoto":
         if len(data)<20 or not data.startswith(b"II\xbc\x01"):
             raise ValueError("Invalid embedded HD Photo image.")
@@ -116,12 +126,62 @@ def _validate_drawing_extension(source, owner, owner_type, rid, kind, target, ex
                 for e in root.iter()):
             raise ValueError("Unsupported InkML elements, attributes or nonlocal references.")
     else:
-        namespaces={CHART[1:-1],A[1:-1],"http://schemas.openxmlformats.org/drawingml/2006/chartDrawing",
-                    "http://schemas.microsoft.com/office/drawing/2014/main"}
-        if root.tag!=CHART+"userShapes" or any(
-                not isinstance(e.tag,str) or ET.QName(e).namespace not in namespaces
-                or e.get("macro") or e.get("textlink") or e.get("action") for e in root.iter()):
-            raise ValueError("Unsupported chart drawing, macro or linked text.")
+        _validate_chart_shapes(root)
+
+
+def _validate_chart_shapes(root):
+    namespaces = {CHART[1:-1], A[1:-1], "http://schemas.openxmlformats.org/drawingml/2006/chartDrawing",
+                  "http://schemas.microsoft.com/office/drawing/2014/main"}
+    hidden = {"{http://schemas.microsoft.com/office/drawing/2010/main}" + tag for tag in ("hiddenFill", "hiddenLine")}
+    decorative = "{http://schemas.microsoft.com/office/drawing/2017/decorative}decorative"
+    if root.tag != CHART+"userShapes" or any(
+            not isinstance(e.tag, str) or (ET.QName(e).namespace not in namespaces and e.tag not in hidden
+                and not (e.tag == decorative and not len(e) and set(e.attrib) == {"val"}
+                         and e.get("val") in {"0","1","true","false"}))
+            or e.get("macro") or e.get("textlink") or e.get("action") for e in root.iter()):
+        raise ValueError("Unsupported chart drawing, macro or linked text.")
+
+
+def _validate_static_model(data):
+    """Keep the original single-buffer GLB. No external resources or custom extensions."""
+    if len(data) < 28:
+        raise ValueError("Invalid binary 3D model.")
+    magic, version, length, size, kind = struct.unpack_from("<4sIII4s", data)
+    end = 20 + size
+    if (magic != b"glTF" or version != 2 or length != len(data) or kind != b"JSON"
+            or size % 4 or size > 1_048_576 or end + 8 > length):
+        raise ValueError("Invalid binary 3D model header.")
+    binary_size, kind = struct.unpack_from("<I4s", data, end)
+    if kind != b"BIN\0" or binary_size % 4 or end + 8 + binary_size != length:
+        raise ValueError("Invalid binary 3D geometry chunk.")
+    model = json.loads(data[20:end].decode("utf-8"))
+    sections = {"asset","scene","scenes","nodes","meshes","materials","buffers","bufferViews","accessors",
+                "images","textures","samplers","extensionsUsed","extensionsRequired"}
+    extension = "KHR_materials_pbrSpecularGlossiness"
+    if (not isinstance(model, dict) or set(model) - sections or model["asset"]["version"] != "2.0"
+            or any(set(model.get(k, [])) - {extension} for k in ("extensionsUsed","extensionsRequired"))):
+        raise ValueError("Unsupported 3D model extension or scene type.")
+    pending = [model]
+    while pending:
+        obj = pending.pop()
+        if isinstance(obj, dict):
+            if "uri" in obj or "extras" in obj or set(obj.get("extensions", {})) - {extension}:
+                raise ValueError("3D model contains external resources or unsupported extensions.")
+            pending.extend(obj.values())
+        elif isinstance(obj, list):
+            pending.extend(obj)
+    buffers = model["buffers"]
+    if (len(buffers) != 1 or set(buffers[0]) != {"byteLength"}
+            or not 0 <= binary_size - buffers[0]["byteLength"] <= 3):
+        raise ValueError("The 3D model needs one embedded geometry buffer.")
+    views = model["bufferViews"]
+    for view in views:
+        offset, size = view.get("byteOffset", 0), view["byteLength"]
+        if view["buffer"] != 0 or offset < 0 or size <= 0 or offset + size > buffers[0]["byteLength"]:
+            raise ValueError("3D geometry points outside the embedded buffer.")
+    for image in model.get("images", []):
+        if image.get("mimeType") not in {"image/png", "image/jpeg"} or not 0 <= image["bufferView"] < len(views):
+            raise ValueError("A 3D texture does not reference an embedded picture.")
 
 
 def _rels_name(part):
@@ -129,7 +189,7 @@ def _rels_name(part):
     return posixpath.join(directory, "_rels", name + ".rels")
 
 
-def _check_zip(z):
+def _check_zip(z, *, selectable_presentation=False):
     entries, seen, total = z.infolist(), set(), 0
     if len(entries) > 20000:
         raise ValueError("Office ZIP contains too many entries.")
@@ -151,9 +211,15 @@ def _check_zip(z):
     types = _parse(z.read("[Content_Types].xml"))
     if types.tag != CT + "Types":
         raise ValueError("Invalid Office content type manifest.")
-    if any(any(word in e.get("ContentType", "").lower() for word in ("macroenabled", "vba", "activex"))
-           for e in types):
-        raise ValueError("Macro-enabled or active Office content is unsupported.")
+    for entry in types:
+        mime = entry.get("ContentType", "").lower()
+        if (selectable_presentation and mime == XLSM and entry.tag == CT+"Default"
+                and entry.get("Extension", "").lower() == "xlsm"):
+            # A different slide may own this attachment. copy() refuses it on
+            # every reachable path; output MIME declarations are built afresh.
+            continue
+        if any(word in mime for word in ("macroenabled", "vba", "activex")):
+            raise ValueError("Macro-enabled or active Office content is unsupported.")
     return types
 
 
@@ -213,15 +279,22 @@ def _validate_workbook(z):
         R+"/custom-properties": office+"custom-properties+xml",
         core: "application/vnd.openxmlformats-package.core-properties+xml",
     }
-    chart_types={
-        R+"/drawing":(sheet+"worksheet+xml",office+"drawing+xml",
+    nested_types={
+        R+"/pivotCacheDefinition":((XSHEET+".main+xml",sheet+"pivotTable+xml"),
+                                    sheet+"pivotCacheDefinition+xml",SHEET+"pivotCacheDefinition"),
+        R+"/pivotTable":((sheet+"worksheet+xml",),sheet+"pivotTable+xml",SHEET+"pivotTableDefinition"),
+        R+"/pivotCacheRecords":((sheet+"pivotCacheDefinition+xml",),sheet+"pivotCacheRecords+xml",SHEET+"pivotCacheRecords"),
+        R+"/chartsheet":((XSHEET+".main+xml",),sheet+"chartsheet+xml",SHEET+"chartsheet"),
+        R+"/drawing":((sheet+"worksheet+xml",sheet+"chartsheet+xml"),office+"drawing+xml",
                       "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}wsDr"),
-        R+"/chart":(office+"drawing+xml",office+"drawingml.chart+xml",CHART+"chartSpace"),
+        R+"/chart":((office+"drawing+xml",),office+"drawingml.chart+xml",CHART+"chartSpace"),
+        R+"/chartUserShapes":((office+"drawingml.chart+xml",),office+"drawingml.chartshapes+xml",CHART+"userShapes"),
+        R+"/themeOverride":((office+"drawingml.chart+xml",),office+"themeOverride+xml",A+"themeOverride"),
         "http://schemas.microsoft.com/office/2011/relationships/chartStyle":(
-            office+"drawingml.chart+xml","application/vnd.ms-office.chartstyle+xml",
+            (office+"drawingml.chart+xml",),"application/vnd.ms-office.chartstyle+xml",
             "{http://schemas.microsoft.com/office/drawing/2012/chartStyle}chartStyle"),
         "http://schemas.microsoft.com/office/2011/relationships/chartColorStyle":(
-            office+"drawingml.chart+xml","application/vnd.ms-office.chartcolorstyle+xml",
+            (office+"drawingml.chart+xml",),"application/vnd.ms-office.chartcolorstyle+xml",
             "{http://schemas.microsoft.com/office/drawing/2012/chartStyle}colorStyle"),
     }
     def content_type(path):
@@ -230,6 +303,7 @@ def _validate_workbook(z):
                  "connections", "queryTable", "webPublishObject"}
     pending = [""]
     processed = set()
+    local_worksheets = set()
     retained = {"[Content_Types].xml"}
     while pending:
         part = pending.pop()
@@ -247,6 +321,19 @@ def _validate_workbook(z):
         else:
             retained.add(part)
             node = _parse(z.read(part))
+            if part == "xl/workbook.xml":
+                local_worksheets = {tab.get("name") for tab in node.findall(SHEET+"sheets/"+SHEET+"sheet")
+                                    if rels.get(tab.get(RID), (None,))[0] == R+"/worksheet"}
+            if node.tag == SHEET+"pivotCacheDefinition":
+                sources = node.findall(SHEET+"cacheSource")
+                if len(sources) != 1 or sources[0].attrib != {"type":"worksheet"} or len(sources[0]) != 1:
+                    raise ValueError("Pivot data requires one source worksheet in the embedded workbook.")
+                reference = sources[0][0]
+                cell = r"\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}"
+                if (reference.tag != SHEET+"worksheetSource" or set(reference.attrib) != {"sheet","ref"}
+                        or reference.get("sheet") not in local_worksheets
+                        or not re.fullmatch(rf"{cell}(?::{cell})?", reference.get("ref", ""))):
+                    raise ValueError("Pivot data points outside a local worksheet range.")
             for el in node.iter():
                 if not isinstance(el.tag, str):
                     continue
@@ -255,7 +342,35 @@ def _validate_workbook(z):
                 for key, value in el.attrib.items():
                     if key.startswith("{"+R+"}") and value and value not in rels:
                         raise ValueError("An embedded worksheet part references a missing relationship.")
-        for kind, target, external in rels.values():
+        for rid, (kind, target, external) in rels.items():
+            if not external and kind == R+"/image":
+                from PIL import Image
+                if (content_type(part) not in {office+"drawing+xml",office+"drawingml.chartshapes+xml"}
+                        or content_type(target) not in {"image/png","image/jpeg"}
+                        or not any(e.get("{"+R+"}embed") == rid for e in node.iter(A+"blip"))
+                        or _read_rels(z,names,target)):
+                    raise ValueError("Unsupported worksheet drawing image.")
+                with z.open(target) as part_file, Image.open(part_file) as picture:
+                    if Image.MIME.get(picture.format) != content_type(target) or picture.width*picture.height > 16_000_000:
+                        raise ValueError("Unsupported worksheet picture format or dimensions.")
+                    picture.verify()
+                retained.add(target)
+                continue
+            if not external and kind == R+"/printerSettings":
+                if (content_type(part) not in {sheet+"worksheet+xml", sheet+"chartsheet+xml"}
+                        or content_type(target) != sheet+"printerSettings" or _read_rels(z,names,target)
+                        or not any(e.get(RID) == rid for e in node.iter(SHEET+"pageSetup"))):
+                    raise ValueError("Invalid worksheet printer settings relationship.")
+                data = z.read(target)
+                # DEVMODEW has a 220-byte public header followed immediately
+                # by the declared printer-specific data. Never load a driver.
+                if len(data) < 220:
+                    raise ValueError("Invalid worksheet print settings header.")
+                version, _, size, extra = struct.unpack_from("<HHHH",data,64)
+                if version != 0x401 or size != 220 or len(data) != size + extra:
+                    raise ValueError("Invalid worksheet print settings size.")
+                retained.add(target)
+                continue
             if not part and not external and kind=="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail":
                 from PIL import Image
                 if (not target.startswith("docProps/") or content_type(target) not in {"image/jpeg","image/png"}
@@ -267,11 +382,13 @@ def _validate_workbook(z):
                     preview.verify()
                 retained.add(target)
                 continue
-            if not external and kind in chart_types:
-                owner,mime,tag=chart_types[kind]
-                if (content_type(part)!=owner or content_type(target)!=mime or
-                        _parse(z.read(target)).tag!=tag):
+            if not external and kind in nested_types:
+                owners,mime,tag=nested_types[kind]
+                drawing = _parse(z.read(target))
+                if content_type(part) not in owners or content_type(target)!=mime or drawing.tag!=tag:
                     raise ValueError("Invalid nested chart or worksheet drawing in workbook.")
+                if kind == R+"/chartUserShapes":
+                    _validate_chart_shapes(drawing)
                 pending.append(target)
                 continue
             if external or kind not in allowed:
@@ -306,7 +423,7 @@ class _Source:
     def __init__(self, z):
         self.zip = z
         self.names = set(z.namelist())
-        types = _check_zip(z)
+        types = _check_zip(z, selectable_presentation=True)
         self.defaults = {n.get("Extension", "").lower(): n.get("ContentType") for n in types if n.tag == CT+"Default"}
         self.overrides = {unquote(n.get("PartName", "")).lstrip("/"): n.get("ContentType")
                           for n in types if n.tag == CT+"Override"}
@@ -428,6 +545,8 @@ class _Draft:
         if depth > 48:
             raise ValueError("Office part dependencies are too deeply nested.")
         mime = source.mime(part)
+        if mime.lower() == XLSM or part.lower().endswith(".xlsm"):
+            raise ValueError("Macro-enabled chart workbooks are unsupported.")
         if mime == SLIDE and part not in source.selected:
             raise ValueError("An unexpected dependency references an unselected slide.")
         if mime.endswith("notesMaster+xml"):
@@ -452,7 +571,8 @@ class _Draft:
         if node is not None:
             source.collect_styles(node)
         rels = _relations()
-        for rid, (kind, target, external) in source.rels(part).items():
+        original_rels = source.rels(part)
+        for rid, (kind, target, external) in original_rels.items():
             short = kind.rsplit("/", 1)[-1]
             # These two UK-VARSS editions contain this exact 1,536-byte empty
             # compound file: only a zero-size Root Entry, with no data streams.
@@ -468,7 +588,18 @@ class _Draft:
             elif short not in NATIVE and not empty_chart_link:
                 raise ValueError(f"Unsupported selected-slide dependency: {short}.")
             if external:
-                if short != "hyperlink" or urlsplit(target).scheme.lower() not in {"http", "https", "mailto"}:
+                supported = short == "hyperlink" and urlsplit(target).scheme.lower() in {"http", "https", "mailto"}
+                if kind == R+"/image" and re.fullmatch(r"cid:[\w.+-]+@[\w.-]+", target, re.ASCII | re.I):
+                    # Preserve the email content ID only when each use has a
+                    # separate original image physically present in this part.
+                    uses = [e for e in node.iter() if rid in e.attrib.values()] if node is not None else []
+                    def has_embedded_picture(e):
+                        embedded = original_rels.get(e.get("{"+R+"}embed"))
+                        return (e.tag == A+"blip" and e.get("{"+R+"}link") == rid and embedded
+                                and embedded[0] == R+"/image" and not embedded[2]
+                                and source.mime(embedded[1]).startswith("image/"))
+                    supported = uses and all(has_embedded_picture(e) for e in uses)
+                if not supported:
                     raise ValueError("Linked media, external data and non-web hyperlink targets are unsupported.")
                 _rel(rels, rid, kind, target, True)
                 continue

@@ -192,7 +192,10 @@ def _stamp(path):
 
 class DiskEvidenceIndex:
     """FTS5 candidates followed by the existing object-attributed page reranker."""
-    def __init__(self,path,stamp):
+    def __init__(self,path,stamp,model=None):
+        from .semantic_ranker import SemanticRanker
+        self.semantic = SemanticRanker(model,path) if model else None
+        self.strategy = "fts5-lsa-rerank-v1" if self.semantic else DISK_STRATEGY
         self.path, self.stamp = path, stamp
         with self._connect() as db:
             if db.execute("SELECT version FROM header").fetchone() != (1,):
@@ -244,8 +247,10 @@ class DiskEvidenceIndex:
         with self._connect() as db:
             rows = db.execute(sql, [*params,max(64,limit*2)])
             reranker = EvidenceIndex(json.loads(zlib.decompress(payload)) for payload, in rows)
-        result = reranker.search(query,limit=limit,object_kind=object_kind)
-        result["strategy"] = DISK_STRATEGY
+        result = reranker.search(query,limit=MAX_RESULTS if self.semantic else limit,object_kind=object_kind)
+        used = self.semantic and self.semantic.rerank(query,result["results"])
+        result["results"] = result["results"][:limit]
+        result["strategy"] = self.strategy if used else DISK_STRATEGY
         return result
 
     def search_decks(self,query,*,limit=10):
@@ -270,13 +275,16 @@ _load_lock = Lock()
 
 
 @lru_cache(maxsize=2)
-def _open(path,stamp):
+def _open(path,stamp,model,model_stamp):
     if path.suffix.casefold() in (".sqlite",".sqlite3",".db"):
-        return DiskEvidenceIndex(path,stamp)
+        return DiskEvidenceIndex(path,stamp,model)
     return EvidenceIndex.from_manifest(path)
 
 
-def open_evidence_index(path):
+def open_evidence_index(path, *, semantic_model=None):
     path = Path(path).resolve(strict=True)
+    model = Path(semantic_model).resolve(strict=True) if semantic_model else None
+    if model and path.suffix.casefold() not in (".sqlite",".sqlite3",".db"):
+        raise ValueError("A trained semantic model requires its matching SQLite release.")
     with _load_lock:
-        return _open(path,_stamp(path))
+        return _open(path,_stamp(path),model,_stamp(model) if model else None)

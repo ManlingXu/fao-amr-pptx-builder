@@ -1,0 +1,405 @@
+{
+  "scope": "All verified planning candidates",
+  "planning_pages": 4621,
+  "label_sha256": "e63a0931509583a1ded4c16f3c32b340993c062ff4f2daae40517503981f7441",
+  "results": {
+    "lexical": {
+      "groups": 21,
+      "possible": 25,
+      "fully_covered": 6,
+      "relevant_pages": 22,
+      "selected_pages": 37,
+      "median_ms": 191.7,
+      "cases": [
+        {
+          "id": "survey-decision",
+          "pages": [
+            "survey:3",
+            "survey:4",
+            "survey:7",
+            "survey:17"
+          ],
+          "covered_groups": [
+            "rationale",
+            "limitations or recommendations"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 191.7
+        },
+        {
+          "id": "survey-method",
+          "pages": [
+            "survey:7",
+            "survey:8",
+            "survey:9",
+            "survey:12"
+          ],
+          "covered_groups": [
+            "questionnaire design",
+            "pilot field testing",
+            "validation"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 4,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 160.2
+        },
+        {
+          "id": "education-decision",
+          "pages": [
+            "education:2",
+            "education:3",
+            "education:9"
+          ],
+          "covered_groups": [
+            "purpose",
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 115.2
+        },
+        {
+          "id": "education-method",
+          "pages": [
+            "education:3",
+            "education:6",
+            "education:7"
+          ],
+          "covered_groups": [
+            "design",
+            "follow-up survey",
+            "analysis"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 3,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 115.5
+        },
+        {
+          "id": "tool-tradeoffs",
+          "pages": [
+            "survey:7",
+            "survey:15",
+            "survey:16"
+          ],
+          "covered_groups": [
+            "benefits",
+            "limitations"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 125.7
+        },
+        {
+          "id": "uganda-programme",
+          "pages": [
+            "investments:1",
+            "investments:2",
+            "investments:4",
+            "investments:5"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 125.7
+        },
+        {
+          "id": "latest-sales",
+          "pages": [
+            "uk25:3"
+          ],
+          "covered_groups": [
+            "latest official sales"
+          ],
+          "num_groups": 1,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 203.6
+        },
+        {
+          "id": "absent",
+          "pages": [
+            "royal-college-of-g-clinical-scenario-6-cellulitis-v2-1db7d:4",
+            "royal-college-of-g-clinical-scenario-6-cellulitis-v2-1db7d:5",
+            "royal-college-of-g-skin-infections-incorporating-nice-antimicro-20069:38",
+            "royal-college-of-g-clinical-scenario-8-acute-rhinosinusitis-v5--63f29:3"
+          ],
+          "covered_groups": [],
+          "num_groups": 0,
+          "relevant_pages": 0,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 202.5
+        },
+        {
+          "id": "open-uganda",
+          "pages": [
+            "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd:16",
+            "cgiar-antimicrobial-resistance-in-the-animal-sector-6639fc3b:6",
+            "investments:4",
+            "investments:5"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 465.0
+        },
+        {
+          "id": "open-survey",
+          "pages": [
+            "cgiar-antimicrobial-resistance-and-antimicrobial-use-initia-f8b9bbe5:8",
+            "survey:7",
+            "survey:9",
+            "survey:12"
+          ],
+          "covered_groups": [
+            "questionnaire design",
+            "pilot field testing",
+            "validation"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 3,
+          "source_editions": 2,
+          "max_single_source_share": 0.75,
+          "ms": 605.1
+        },
+        {
+          "id": "open-extension",
+          "pages": [
+            "amr-ecoantibio-action-and-experience-of-containment-of-amr-in-ve-0b6c41be:10",
+            "amr-herd-health-care-management-and-use-of-antimicrobials-in-two-45cf10e7:1",
+            "education:9"
+          ],
+          "covered_groups": [
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 1,
+          "source_editions": 3,
+          "max_single_source_share": 0.333,
+          "ms": 491.7
+        }
+      ]
+    },
+    "semantic": {
+      "groups": 21,
+      "possible": 25,
+      "fully_covered": 6,
+      "relevant_pages": 23,
+      "selected_pages": 37,
+      "median_ms": 267.7,
+      "cases": [
+        {
+          "id": "survey-decision",
+          "pages": [
+            "survey:3",
+            "survey:4",
+            "survey:7",
+            "survey:17"
+          ],
+          "covered_groups": [
+            "rationale",
+            "limitations or recommendations"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 185.4
+        },
+        {
+          "id": "survey-method",
+          "pages": [
+            "survey:7",
+            "survey:8",
+            "survey:9",
+            "survey:12"
+          ],
+          "covered_groups": [
+            "questionnaire design",
+            "pilot field testing",
+            "validation"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 4,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 267.7
+        },
+        {
+          "id": "education-decision",
+          "pages": [
+            "education:2",
+            "education:3",
+            "education:9"
+          ],
+          "covered_groups": [
+            "purpose",
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 237.8
+        },
+        {
+          "id": "education-method",
+          "pages": [
+            "education:3",
+            "education:6",
+            "education:7"
+          ],
+          "covered_groups": [
+            "design",
+            "follow-up survey",
+            "analysis"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 3,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 230.2
+        },
+        {
+          "id": "tool-tradeoffs",
+          "pages": [
+            "survey:7",
+            "survey:15",
+            "survey:16"
+          ],
+          "covered_groups": [
+            "benefits",
+            "limitations"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 314.3
+        },
+        {
+          "id": "uganda-programme",
+          "pages": [
+            "investments:1",
+            "investments:2",
+            "investments:4",
+            "investments:5"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 203.6
+        },
+        {
+          "id": "latest-sales",
+          "pages": [
+            "uk25:3"
+          ],
+          "covered_groups": [
+            "latest official sales"
+          ],
+          "num_groups": 1,
+          "relevant_pages": 1,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 294.7
+        },
+        {
+          "id": "absent",
+          "pages": [
+            "royal-college-of-g-clinical-scenario-6-cellulitis-v2-1db7d:4",
+            "royal-college-of-g-clinical-scenario-6-cellulitis-v2-1db7d:5",
+            "royal-college-of-g-skin-infections-incorporating-nice-antimicro-20069:38",
+            "royal-college-of-g-clinical-scenario-8-acute-rhinosinusitis-v5--63f29:3"
+          ],
+          "covered_groups": [],
+          "num_groups": 0,
+          "relevant_pages": 0,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 254.4
+        },
+        {
+          "id": "open-uganda",
+          "pages": [
+            "cgiar-antimicrobial-resistance-wicked-challenge-for-livesto-107bc5bd:16",
+            "cgiar-antimicrobial-resistance-in-the-animal-sector-6639fc3b:6",
+            "investments:4",
+            "investments:5"
+          ],
+          "covered_groups": [
+            "planned outcomes",
+            "beneficiaries"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 2,
+          "source_editions": 3,
+          "max_single_source_share": 0.5,
+          "ms": 727.7
+        },
+        {
+          "id": "open-survey",
+          "pages": [
+            "survey:7",
+            "survey:8",
+            "survey:9",
+            "survey:12"
+          ],
+          "covered_groups": [
+            "questionnaire design",
+            "pilot field testing",
+            "validation"
+          ],
+          "num_groups": 3,
+          "relevant_pages": 4,
+          "source_editions": 1,
+          "max_single_source_share": 1.0,
+          "ms": 1150.3
+        },
+        {
+          "id": "open-extension",
+          "pages": [
+            "amr-ecoantibio-action-and-experience-of-containment-of-amr-in-ve-0b6c41be:10",
+            "amr-herd-health-care-management-and-use-of-antimicrobials-in-two-45cf10e7:1",
+            "education:9"
+          ],
+          "covered_groups": [
+            "outcomes or implications"
+          ],
+          "num_groups": 2,
+          "relevant_pages": 1,
+          "source_editions": 3,
+          "max_single_source_share": 0.333,
+          "ms": 750.5
+        }
+      ]
+    }
+  }
+}

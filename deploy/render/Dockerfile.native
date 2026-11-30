@@ -19,18 +19,21 @@ ENV MALLOC_ARENA_MAX=2 OMP_NUM_THREADS=1 SAL_USE_VCLPLUGIN=svp PATH=/opt/engine/
     PPT_STUDIO_PUBLIC_CATALOGUE=/app/examples/public_corpus/amr/catalog.csv \
     PPT_STUDIO_ORIGINAL_CACHE=/tmp/teams-cache PPT_STUDIO_ORIGINALS_DIR=/tmp/teams-originals \
     PPT_STUDIO_EVIDENCE_MANIFEST=/release/search.sqlite PPT_STUDIO_EVIDENCE_CATALOGUE=/release/verified.csv \
-    PPT_STUDIO_REUSE_COVERAGE=/release/coverage.json PPT_STUDIO_PREVIEW_RENDERER=libreoffice \
+    PPT_STUDIO_SEMANTIC_MODEL=/app/native-semantic.json PPT_STUDIO_REUSE_COVERAGE=/release/coverage.json PPT_STUDIO_PREVIEW_RENDERER=libreoffice \
     PPT_STUDIO_NSA_TEMPLATE=/app/deploy/render/vendor/studio/dist/templates/nsa.pptx
 ARG REVIEW_ORIGIN
 ARG LOOPBACK_REHEARSAL=0
 RUN if [ "$LOOPBACK_REHEARSAL" = 1 ]; then \
       case "$REVIEW_ORIGIN" in http://127.0.0.1:*) true;; *) echo "Fixture images require a loopback origin" >&2; exit 1;; esac; \
     else /opt/engine/bin/python -m scripts.verify_native_release /release; fi
+RUN /opt/engine/bin/pip install --no-cache-dir --target /tmp/ranker-deps "numpy>=1.26,<3" \
+    && PYTHONPATH=/tmp/ranker-deps OPENBLAS_NUM_THREADS=1 /opt/engine/bin/python -m scripts.train_semantic_ranker /release/search.sqlite /app/native-semantic.json \
+    && chmod 0444 /app/native-semantic.json && rm -rf /tmp/ranker-deps
 WORKDIR /app/deploy/render
 RUN test -n "$REVIEW_ORIGIN" && npm ci && PUBLIC_ORIGIN="$REVIEW_ORIGIN" node build.mjs \
     && printf '%s\n' "$REVIEW_ORIGIN" > /app/teams-origin
 WORKDIR /app
 RUN mkdir -p /app/.local/studio && chown -R node:node /app/.local
 USER node
-RUN test -s /release/search.sqlite && test -r /release/verified.csv && test -r /release/coverage.json
+RUN test -s /release/search.sqlite && test -r /release/verified.csv && test -r /release/coverage.json && test -r /app/native-semantic.json
 CMD ["bash", "/app/deploy/render/start-native.sh"]

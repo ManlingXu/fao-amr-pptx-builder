@@ -1,5 +1,8 @@
 # Architecture
 
+For the signed-in Teams release, the full index feeds the storyline planner and a page-specific permission check governs native preview and export. The same Python engine serves the Node front door and future authenticated tools. [Controlled Teams release](CONTROLLED_DEMONSTRATION.md)
+
+
 The optional native Teams runtime streams the existing web assets from Node, proxies the Teams contract to FastAPI on loopback and uses frozen SQLite evidence, publisher rights decisions, editable assembly and on-demand rasterization. [Candidate topology](LEADERSHIP_READINESS.md) · [Copilot and data-source boundaries](TEAMS_KNOWLEDGE_ARCHITECTURE.md)
 
 Identify the shipping entry point before following a request. The target branch contains three ways to build a presentation.

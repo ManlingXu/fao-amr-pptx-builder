@@ -15,9 +15,16 @@ def _fingerprint(slide):
     bounds = {}
     def drawing_parts(part):
         types={"chartUserShapes":"editable_chart_drawing", "hdphoto":"hd_photo",
-               "tags":"slide_tags","customXml":"ink"}
+               "tags":"slide_tags","customXml":"ink","model3d":"embedded_3d_model"}
         for rel in part.rels.values():
             kind=rel.reltype.rsplit("/",1)[-1]
+            if rel.is_external and kind == "image" and rel.target_ref.lower().startswith("cid:"):
+                image_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+                rel_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+                for blip in ET.fromstring(part.blob).iter(image_ns+"blip"):
+                    if blip.get(rel_ns+"link") == rel.rId:
+                        image = part.rels[blip.attrib[rel_ns+"embed"]].target_part
+                        features["embedded_email_picture",rel.target_ref,hashlib.sha256(image.blob).hexdigest()] += 1
             if rel.is_external or kind not in types:
                 continue
             child=rel.target_part
@@ -25,6 +32,8 @@ def _fingerprint(slide):
                 continue
             features[types[kind],hashlib.sha256(child.blob).hexdigest()]+=1
     drawing_parts(slide.part)
+    drawing_parts(slide.slide_layout.part)
+    drawing_parts(slide.slide_layout.slide_master.part)
     # python-pptx's shapes collection does not expose Office AlternateContent.
     # Measure both the modern ink object and the older-client fallback picture.
     ns = {"p":"http://schemas.openxmlformats.org/presentationml/2006/main",

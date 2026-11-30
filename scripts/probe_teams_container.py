@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import secrets
 import subprocess
 import time
 import unicodedata
@@ -22,12 +23,14 @@ def docker(*args):
 def measure(image, originals):
     name = "amr-readiness-" + uuid4().hex[:10]
     result = {}
+    reviewer_password = secrets.token_urlsafe(32)
     def launch(warm_originals=True):
         start = time.monotonic()
         mounts = ["--mount", f"type=bind,source={originals.resolve()},target=/tmp/teams-originals,readonly"] if warm_originals else []
         docker("run", "-d", "--name", name, "--cpus=0.1", "--memory=512000000",
                "--memory-swap=512000000", "-p", "127.0.0.1:10000:10000",
-               *mounts, image)
+               "-e", "PPT_STUDIO_USE_CONTEXT=fao-internal-noncommercial-demo",
+               "-e", "PPT_STUDIO_USER_PASSWORD="+reviewer_password, *mounts, image)
         while time.monotonic() - start < 150:
             try:
                 if httpx.get(ORIGIN + "/healthz", timeout=5, trust_env=False).status_code == 200:
@@ -51,6 +54,12 @@ def measure(image, originals):
     def turn(client, route, **body):
         return client.post("/api/" + route, json=body)
 
+    def sign_in(client):
+        assert not client.get("/api/session").raise_for_status().json()["authenticated"]
+        assert client.get("/api/history").status_code == 401
+        result["anonymous_history_http_status"] = 401
+        return turn(client,"login",role="user",password=reviewer_password).raise_for_status().json()
+
     try:
         result["cold_ready_seconds"] = launch()
         with httpx.Client(base_url=ORIGIN, trust_env=False, timeout=30) as browser:
@@ -65,7 +74,7 @@ def measure(image, originals):
         kwargs = dict(base_url=ORIGIN, headers={"Origin":ORIGIN}, timeout=180, trust_env=False)
         with httpx.Client(**kwargs) as preview, httpx.Client(**kwargs) as export:
             for index, client in enumerate((preview, export)):
-                session = client.get("/api/session").raise_for_status().json()
+                session = sign_in(client)
                 assert session["authenticated"]
                 history = client.get("/api/history").raise_for_status().json()
                 result["index"] = history["stats"]
@@ -98,7 +107,7 @@ def measure(image, originals):
             from scripts.exercise_native_teams_http import CASES
             topic, language, count = CASES["arabic-ten"]
             with httpx.Client(**kwargs) as visitor:
-                visitor.get("/api/session").raise_for_status()
+                sign_in(visitor)
                 plan = timed("arabic_ten_plan", lambda:turn(visitor,"chat",message=topic,
                     settings={"count":count,"language":language,"mode":"compilation","model":"offline"})).raise_for_status().json()
                 assert len(plan["slides"]) + 1 == count
@@ -110,7 +119,7 @@ def measure(image, originals):
                 assert visitor.get(export_data["versions"][-1]["files"]["pptx"]).raise_for_status().content.startswith(b"PK")
                 turn(visitor,"logout").raise_for_status()
         with httpx.Client(**kwargs) as active:
-            active.get("/api/session").raise_for_status()
+            sign_in(active)
             active.get("/api/history").raise_for_status()
             active_cookie = active.cookies.get("ppt_studio_session")
         result["peak_bytes"] = int(cgroup("memory.peak"))
@@ -125,7 +134,7 @@ def measure(image, originals):
         assert old_history.status_code == 401
         result["prior_active_session_http_status"] = old_history.status_code
         with httpx.Client(**kwargs) as visitor:
-            visitor.get("/api/session").raise_for_status()
+            sign_in(visitor)
             result["cache_before_plan_kib"] = int(docker("exec",name,"du","-sk","/tmp/teams-cache").split()[0])
             timed("empty_cache_plan",lambda:turn(visitor,"chat",message=BRIEF,
                   settings={"count":5,"mode":"compilation","model":"offline"})).raise_for_status()
@@ -138,7 +147,7 @@ def measure(image, originals):
         # Check visual reading order in LibreOffice's actual cover PDF. RTL flags
         # in a PPTX alone cannot detect a renderer that reverses whole words.
         with httpx.Client(**kwargs) as visitor:
-            visitor.get("/api/session").raise_for_status()
+            sign_in(visitor)
             brief = "حوكمة استخدام المضادات UK-VARSS 2022"
             mix = turn(visitor, "chat", message=brief, settings={"count":2,"language":"ar","mode":"compilation","model":"offline"})
             mix.raise_for_status()

@@ -12,7 +12,7 @@ from pptx import Presentation
 from .assembly import A, P, R, PRES, _Source, _dims, _parse, _xml, assemble_slides
 from .providers.base import read_bounded
 from .evidence_ingest import extract_pages
-from .reuse_eligibility import assess_rights, native_page_rights_flags
+from .reuse_eligibility import native_page_rights_flags
 
 DEFAULT_SIZE = (12192000, 6858000)
 NOTE_SIZE = (6858000, 9144000)
@@ -147,8 +147,8 @@ def inventory(path, number):
         def dependencies(owner):
             for rel, target, external in src.rels(owner).values():
                 kind = rel.rsplit("/",1)[-1]
-                if kind == "hyperlink" and external:
-                    items[("hyperlink",target)] += 1
+                if external:
+                    items[(kind, target)] += 1
                 elif kind == "notesSlide":
                     note = _parse(archive.read(target))
                     for shape in note.iter(P+"sp"):
@@ -250,7 +250,7 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
         page=originals[source][n]
         with ZipFile(snapshots[source]) as archive:
             page["rights_flags"]=native_page_rights_flags(_Source(archive),n,catalog_row=meta)
-        rights=assess_rights(meta,original_page=n,approval=evidence.operator_approval(source,n),page_record=page)
+        rights=evidence.current_rights(source,n,page)
         if (not rights["permitted"] or (release is not None and not release["nativeReuse"])
                 or not row.get("reuse_eligibility",{}).get("nativeReuse")):
             raise ValueError("Whole-slide reuse could not be verified for this original page.")
@@ -279,7 +279,7 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
         credit=" · ".join(dict.fromkeys(v for v in rights["attribution"].values() if v))
         for value in (record["presenterNote"],record["deckTitle"]+" · Original page "+str(record["original_page"]),
                       record["sourcePage"],record["source_sha256"],record["page_id"],credit,rights["sourceNotice"],
-                      rights["rightsNotice"],rights["licenseUrl"],
+                      rights["rightsNotice"],rights["licenseUrl"],rights.get("approvalReference"),
                       "Reassembled for this presentation with canvas fitting and source notes. Template decisions are recorded in the QA report."):
             if value:
                 p=frame.add_paragraph()
