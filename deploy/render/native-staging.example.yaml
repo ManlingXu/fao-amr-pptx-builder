@@ -8,9 +8,9 @@ services:
     runtime: image
     image:
       url: registry.example.invalid/amr/teams@sha256:REPLACE_WITH_APPROVED_DIGEST
-    registryCredential:
-      fromRegistryCreds:
-        name: approved-staging-image-pull
+      creds:
+        fromRegistryCreds:
+          name: approved-staging-image-pull
     healthCheckPath: /healthz
     envVars:
       - key: PPT_STUDIO_USER_PASSWORD

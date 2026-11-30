@@ -1,5 +1,8 @@
 """Single-process, size-bounded cache for hash-pinned public PowerPoints."""
 from contextlib import contextmanager
+from http.client import IncompleteRead
+from time import monotonic
+from urllib.error import URLError
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -18,6 +21,7 @@ class OriginalCache:
         self.opener = opener
         self.lock = Lock()
         self.leases = {}
+        self.retry_after = {}
 
     @contextmanager
     def open(self, source_id, sha256):
@@ -29,11 +33,19 @@ class OriginalCache:
         with self.lock:
             path = self.directory / (sha256 + ".pptx")
             if not path.is_file() or digest(path) != sha256:
+                if self.retry_after.get(sha256, 0) > monotonic():
+                    raise ValueError("The pinned publisher edition is temporarily unavailable. Retry in a minute.")
                 with TemporaryDirectory(dir=self.directory) as folder:
                     work = Path(folder)
                     cache = work / "download"
                     cache.mkdir()
-                    download_deck(row, self.opener, cache, work)
+                    try:
+                        download_deck(row, self.opener, cache, work)
+                    except (URLError, ConnectionError, TimeoutError, IncompleteRead, ValueError):
+                        # A single edition may appear on many pages of the same search.
+                        self.retry_after[sha256] = monotonic() + 60
+                        raise
+                    self.retry_after.pop(sha256, None)
                     blob = cache / path.name
                     size = blob.stat().st_size
                     files = sorted((p for p in self.directory.glob("*.pptx") if p != path),

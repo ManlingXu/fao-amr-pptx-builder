@@ -1,0 +1,365 @@
+{
+  "date": "2026-12-01",
+  "render": {
+    "runtime": "node",
+    "plan": "Free",
+    "region": "Frankfurt",
+    "production_commit": "1342671da793a5d87496c1f45bb8286d12722c41",
+    "live_deploy": "dep-dc6ktgu1egvs73ff8p7g"
+  },
+  "verified_local": {
+    "editions": 179,
+    "pages": 4621,
+    "coverage_sha256": "177c4400abbcf30783bdbc0810dcc0af3fb1b707bcc2102aaec83fc8fc6ee97d"
+  },
+  "linux": {
+    "method": "Disposable Ubuntu Docker process tree, cpu.max=10000 100000, 512000000 bytes, zero swap. Recreated from verified obtainable publisher editions. First workloads used read-only original source mounts, then a fresh instance tested the empty publisher cache.",
+    "prior_single": {
+      "job": 142166306762,
+      "stats": {
+        "cached_render": {
+          "seconds": 0.01,
+          "status": 200
+        },
+        "cold_ready_seconds": 9.28,
+        "cold_render": {
+          "seconds": 35.25,
+          "status": 200
+        },
+        "cpu_max": "10000 100000",
+        "cpu_stat": "usage_usec 5511643\nuser_usec 4240105\nsystem_usec 1271538\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 550\nnr_throttled 550\nthrottled_usec 57052544\nnr_bursts 0\nburst_usec 0",
+        "editable_preview": {
+          "seconds": 4.19,
+          "status": 200
+        },
+        "index": {
+          "decks": 1,
+          "failed_decks": 0,
+          "slides": 19
+        },
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory_limit": 512000000,
+        "overlapping_export": {
+          "seconds": 4.5,
+          "status": 200
+        },
+        "peak_bytes": 269246464,
+        "plan_0": {
+          "seconds": 2.5,
+          "status": 200
+        },
+        "plan_1": {
+          "seconds": 1.6,
+          "status": 200
+        },
+        "recreate_ready_seconds": 7.78,
+        "stale_file_http_status": 401,
+        "workspace_after_logout_kib": 20,
+        "workspace_before_logout_kib": 3812
+      }
+    },
+    "prior_large": {
+      "job": 142166264522,
+      "stats": {
+        "cached_render": {
+          "seconds": 0.1,
+          "status": 200
+        },
+        "cold_ready_seconds": 10.08,
+        "cold_render": {
+          "seconds": 29.95,
+          "status": 200
+        },
+        "cpu_max": "10000 100000",
+        "cpu_stat": "usage_usec 5574263\nuser_usec 4362467\nsystem_usec 1211796\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 558\nnr_throttled 557\nthrottled_usec 59248135\nnr_bursts 0\nburst_usec 0",
+        "editable_preview": {
+          "seconds": 4.1,
+          "status": 200
+        },
+        "index": {
+          "decks": 177,
+          "failed_decks": 0,
+          "slides": 4589
+        },
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory_limit": 512000000,
+        "overlapping_export": {
+          "seconds": 34.4,
+          "status": 200
+        },
+        "peak_bytes": 261320704,
+        "plan_0": {
+          "seconds": 3.3,
+          "status": 200
+        },
+        "plan_1": {
+          "seconds": 1.8,
+          "status": 200
+        },
+        "recreate_ready_seconds": 8.48,
+        "stale_file_http_status": 401,
+        "workspace_after_logout_kib": 20,
+        "workspace_before_logout_kib": 3812
+      },
+      "missing": [
+        "ec-amr-teaching-materials",
+        "amr-can-we-sustain-improvement-in-our-uti-pathway-reflections-fr-98d77e11"
+      ]
+    },
+    "on_demand_single": {
+      "job": 142169718034,
+      "stats": {
+        "cached_render": {
+          "seconds": 0,
+          "status": 200
+        },
+        "cold_ready_seconds": 8.94,
+        "cold_render": {
+          "seconds": 21.7,
+          "status": 200
+        },
+        "cpu_max": "10000 100000",
+        "cpu_stat": "usage_usec 4696147\nuser_usec 3541149\nsystem_usec 1154998\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 469\nnr_throttled 469\nthrottled_usec 51384497\nnr_bursts 0\nburst_usec 0",
+        "editable_preview": {
+          "seconds": 4.1,
+          "status": 200
+        },
+        "empty_cache_export": {
+          "seconds": 4.4,
+          "status": 200
+        },
+        "index": {
+          "decks": 1,
+          "failed_decks": 0,
+          "slides": 19
+        },
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory_limit": 512000000,
+        "overlapping_export": {
+          "seconds": 26.1,
+          "status": 200
+        },
+        "peak_bytes": 306089984,
+        "plan_0": {
+          "seconds": 2.59,
+          "status": 200
+        },
+        "plan_1": {
+          "seconds": 1.6,
+          "status": 200
+        },
+        "prior_active_session_http_status": 401,
+        "publisher_cache_kib": 3788,
+        "recreate_ready_seconds": 7.31,
+        "refill_peak_bytes": 128659456,
+        "stale_file_http_status": 401,
+        "warm_cache_export": {
+          "seconds": 8.41,
+          "status": 200
+        },
+        "workspace_after_logout_kib": 20,
+        "workspace_before_logout_kib": 3768
+      }
+    },
+    "on_demand_large": {
+      "job": 142169651630,
+      "stats": {
+        "arabic_page_1": {
+          "seconds": 35.89,
+          "status": 200
+        },
+        "arabic_page_10": {
+          "seconds": 1.3,
+          "status": 200
+        },
+        "arabic_page_2": {
+          "seconds": 1.45,
+          "status": 200
+        },
+        "arabic_page_3": {
+          "seconds": 2.15,
+          "status": 200
+        },
+        "arabic_page_4": {
+          "seconds": 1.7,
+          "status": 200
+        },
+        "arabic_page_5": {
+          "seconds": 2.25,
+          "status": 200
+        },
+        "arabic_page_6": {
+          "seconds": 2.75,
+          "status": 200
+        },
+        "arabic_page_7": {
+          "seconds": 3.3,
+          "status": 200
+        },
+        "arabic_page_8": {
+          "seconds": 1.45,
+          "status": 200
+        },
+        "arabic_page_9": {
+          "seconds": 3.15,
+          "status": 200
+        },
+        "arabic_ten_nsa": {
+          "seconds": 24.01,
+          "status": 200
+        },
+        "arabic_ten_plan": {
+          "seconds": 8.3,
+          "status": 200
+        },
+        "arabic_ten_preview": {
+          "seconds": 13.5,
+          "status": 200
+        },
+        "cached_render": {
+          "seconds": 0,
+          "status": 200
+        },
+        "cold_ready_seconds": 10.95,
+        "cold_render": {
+          "seconds": 18.2,
+          "status": 200
+        },
+        "cpu_max": "10000 100000",
+        "cpu_stat": "usage_usec 14096491\nuser_usec 11847458\nsystem_usec 2249032\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 1416\nnr_throttled 1406\nthrottled_usec 137052485\nnr_bursts 0\nburst_usec 0",
+        "editable_preview": {
+          "seconds": 3.3,
+          "status": 200
+        },
+        "empty_cache_export": {
+          "seconds": 3.6,
+          "status": 200
+        },
+        "index": {
+          "decks": 178,
+          "failed_decks": 0,
+          "slides": 4600
+        },
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory_limit": 512000000,
+        "overlapping_export": {
+          "seconds": 21.7,
+          "status": 200
+        },
+        "peak_bytes": 401629184,
+        "plan_0": {
+          "seconds": 2.1,
+          "status": 200
+        },
+        "plan_1": {
+          "seconds": 1.4,
+          "status": 200
+        },
+        "prior_active_session_http_status": 401,
+        "publisher_cache_kib": 3788,
+        "recreate_ready_seconds": 6.46,
+        "refill_peak_bytes": 126283776,
+        "stale_file_http_status": 401,
+        "warm_cache_export": {
+          "seconds": 6.9,
+          "status": 200
+        },
+        "workspace_after_logout_kib": 20,
+        "workspace_before_logout_kib": 3768
+      },
+      "missing": [
+        "ec-amr-teaching-materials"
+      ]
+    }
+  },
+  "windows": {
+    "before": {
+      "platform": "Windows Job Object",
+      "cpu_target": 0.1,
+      "memory_limit_bytes": 512000000,
+      "logical_cpus": 4,
+      "cpu_rate_per_10000": 250,
+      "cold_ready_seconds": 33.58,
+      "index": {
+        "decks": 179,
+        "slides": 4621,
+        "failed_decks": 0
+      },
+      "plan_0": {
+        "seconds": 5.97,
+        "status": 200,
+        "bytes": 13827
+      },
+      "plan_1": {
+        "seconds": 4.8,
+        "status": 200,
+        "bytes": 13827
+      },
+      "editable_preview": {
+        "seconds": 11.88,
+        "status": 200,
+        "bytes": 1564368
+      },
+      "export": {
+        "seconds": 16.55,
+        "status": 503,
+        "bytes": 63
+      },
+      "png": {
+        "seconds": 24.33,
+        "status": 409,
+        "bytes": 89
+      },
+      "peak_tree_commit_bytes": 578641920
+    },
+    "after": {
+      "platform": "Windows Job Object",
+      "cpu_target": 0.1,
+      "memory_limit_bytes": 512000000,
+      "logical_cpus": 4,
+      "cpu_rate_per_10000": 250,
+      "cold_ready_seconds": 34.61,
+      "index": {
+        "decks": 179,
+        "slides": 4621,
+        "failed_decks": 0
+      },
+      "plan_0": {
+        "seconds": 7.17,
+        "status": 200,
+        "bytes": 13827
+      },
+      "plan_1": {
+        "seconds": 4.16,
+        "status": 200,
+        "bytes": 13827
+      },
+      "editable_preview": {
+        "seconds": 10.08,
+        "status": 200,
+        "bytes": 1564368
+      },
+      "export": {
+        "seconds": 45.11,
+        "status": 503,
+        "bytes": 63
+      },
+      "png": {
+        "seconds": 45.19,
+        "status": 409,
+        "bytes": 89
+      },
+      "peak_tree_commit_bytes": 519630848
+    },
+    "interpretation": "Windows job-object commit accounting and the workstation renderer differ from Linux cgroups and LibreOffice. The PNG request failed under this limit; unconstrained Edge product checks used this renderer successfully."
+  },
+  "cache_note": "For runs at 163288b, plan creation can populate the verified original cache. The originally named empty_cache_export and warm_cache_export are original and NSA exports after the plan. These two timings are not cold-versus-warm download measurements.",
+  "streamed_front_door": {
+    "head": "163288b",
+    "browser": "Edge",
+    "language": "zh",
+    "slides_rendered": 5,
+    "js_errors": 0,
+    "external_requests": 0
+  }
+}

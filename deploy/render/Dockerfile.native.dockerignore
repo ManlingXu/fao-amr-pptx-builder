@@ -5,6 +5,8 @@
 !scripts/
 !scripts/**
 !examples/
+!examples/corpus_release/
+!examples/corpus_release/receipt.json
 !examples/public_corpus/
 !examples/public_corpus/amr/
 !examples/public_corpus/amr/catalog.csv

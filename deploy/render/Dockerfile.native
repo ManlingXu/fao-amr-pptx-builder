@@ -9,6 +9,7 @@ COPY pyproject.toml ./
 COPY presentation_search ./presentation_search
 RUN python3 -m venv /opt/engine && /opt/engine/bin/pip install --no-cache-dir .
 COPY scripts ./scripts
+COPY examples/corpus_release/receipt.json ./examples/corpus_release/receipt.json
 COPY examples/public_corpus/amr/catalog.csv ./examples/public_corpus/amr/catalog.csv
 COPY deploy/render ./deploy/render
 COPY --from=corpus /search.sqlite /verified.csv /coverage.json /release/
@@ -21,6 +22,10 @@ ENV MALLOC_ARENA_MAX=2 OMP_NUM_THREADS=1 SAL_USE_VCLPLUGIN=svp PATH=/opt/engine/
     PPT_STUDIO_REUSE_COVERAGE=/release/coverage.json PPT_STUDIO_PREVIEW_RENDERER=libreoffice \
     PPT_STUDIO_NSA_TEMPLATE=/app/deploy/render/vendor/studio/dist/templates/nsa.pptx
 ARG REVIEW_ORIGIN
+ARG LOOPBACK_REHEARSAL=0
+RUN if [ "$LOOPBACK_REHEARSAL" = 1 ]; then \
+      case "$REVIEW_ORIGIN" in http://127.0.0.1:*) true;; *) echo "Fixture images require a loopback origin" >&2; exit 1;; esac; \
+    else /opt/engine/bin/python -m scripts.verify_native_release /release; fi
 WORKDIR /app/deploy/render
 RUN test -n "$REVIEW_ORIGIN" && npm ci && PUBLIC_ORIGIN="$REVIEW_ORIGIN" node build.mjs \
     && printf '%s\n' "$REVIEW_ORIGIN" > /app/teams-origin

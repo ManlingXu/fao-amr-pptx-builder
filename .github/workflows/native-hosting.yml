@@ -35,6 +35,6 @@ jobs:
           chmod 444 "$RUNNER_TEMP"/amr-probe/corpus/presentations/*.pptx
       - name: Build the release image locally
         run: |
-          docker buildx build --load --build-context corpus="$RUNNER_TEMP/amr-probe/release" --build-arg REVIEW_ORIGIN=http://127.0.0.1:10000 -f deploy/render/Dockerfile.native -t amr-hosting-probe .
+          docker buildx build --load --build-context corpus="$RUNNER_TEMP/amr-probe/release" --build-arg LOOPBACK_REHEARSAL=1 --build-arg REVIEW_ORIGIN=http://127.0.0.1:10000 -f deploy/render/Dockerfile.native -t amr-hosting-probe .
       - name: Measure the complete application within one cgroup
         run: python -m scripts.probe_teams_container amr-hosting-probe "$RUNNER_TEMP/amr-probe/corpus/presentations"

@@ -124,10 +124,13 @@ def measure(image, originals):
         result["prior_active_session_http_status"] = old_history.status_code
         with httpx.Client(**kwargs) as visitor:
             visitor.get("/api/session").raise_for_status()
-            visitor.post("/api/chat",json={"message":BRIEF,"settings":{"count":5,"mode":"compilation","model":"offline"}}).raise_for_status()
-            got = timed("empty_cache_export",lambda:turn(visitor,"export",template="original"))
+            result["cache_before_plan_kib"] = int(docker("exec",name,"du","-sk","/tmp/teams-cache").split()[0])
+            timed("empty_cache_plan",lambda:turn(visitor,"chat",message=BRIEF,
+                  settings={"count":5,"mode":"compilation","model":"offline"})).raise_for_status()
+            result["cache_after_plan_kib"] = int(docker("exec",name,"du","-sk","/tmp/teams-cache").split()[0])
+            got = timed("original_export_after_refill",lambda:turn(visitor,"export",template="original"))
             if got.status_code == 200:
-                timed("warm_cache_export",lambda:turn(visitor,"export",template="nsa")).raise_for_status()
+                timed("nsa_export_after_refill",lambda:turn(visitor,"export",template="nsa")).raise_for_status()
             result["publisher_cache_kib"] = int(docker("exec",name,"du","-sk","/tmp/teams-cache").split()[0])
             result["refill_peak_bytes"] = int(cgroup("memory.peak"))
         print("HOSTING_PROBE " + json.dumps(result, sort_keys=True), flush=True)

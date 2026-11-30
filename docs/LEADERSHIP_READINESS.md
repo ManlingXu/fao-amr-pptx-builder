@@ -22,6 +22,39 @@ The Node server serves Teams assets and the existing public library. A same-orig
 
 Render lists one Free Node service in Frankfurt, with manual deployments, no PR previews, `deploy/render` as its root, `npm ci` at build time and `npm start` at launch. Free web instances have 512 MB and 0.1 CPU, sleep after inactivity, and lose runtime storage on restart. A Free private service is unavailable. The staging proposal uses a separate **publicly addressable, password-gated** Free web service with an approved private image. It shares the workspace's free hours and bandwidth. Access restrictions, an exact staging origin, registry access and an operator must be agreed before provisioning. [Render compute limits](https://render.com/docs/compute-plans) · [Free service behavior](https://render.com/docs/free) · [Image deployment](https://render.com/docs/deploying-an-image) · [Proposed configuration](../deploy/render/native-staging.example.yaml)
 
+## What the Free-limit test established
+
+The Linux container delivered the five-slide report and ten-slide Arabic briefing under a hard 512,000,000-byte memory cap, zero swap and a 10% single-CPU quota. The Ubuntu runner retrieved 178 of 179 pinned editions, giving it 4,600 pages. It could not fetch the Commission teaching deck. The workstation release verified all 179 editions and 4,621 pages. The Arabic scientific slide selection can therefore differ between these two tests. The final product examples use all 179.
+
+| Measurement in the larger Linux rehearsal | Observed |
+|---|---:|
+| Cold readiness / readiness after recreation | 10.95 s / 6.46 s |
+| Five-slide report planning, two sessions | 2.10 s / 1.40 s |
+| First editable preview / first rendered page | 3.30 s / 18.20 s |
+| Independent overlapping editable export | 21.70 s, HTTP 200 |
+| Repeated rendered-page read | Below 0.01 s |
+| Ten-slide Arabic plan / editable preview / NSA export | 8.30 s / 13.50 s / 24.01 s |
+| Arabic first rendered page / each remaining page | 35.89 s / 1.30–3.30 s |
+| Peak memory for the entire container, including the renderer | 401,629,184 bytes (402 MB), zero OOM events |
+| Session workspace for two five-slide visitors before / after logout | 3,768 / 20 KiB |
+
+LibreOffice converts the complete presentation to a session-private PDF once. Poppler rasterizes each requested page and caches it. The previous all-pages approach took 29.95 s to return the first five-slide image on a 177-edition rehearsal. Concurrent scheduling and publisher availability varied between runs. Waiting for the first image remains visible to a leadership audience. An empty-cache restart successfully fetched the pinned UK-VARSS original again. Logout and restart checks rejected prior session credentials. Offline regressions cover publisher 403, temporary suppression of repeat failed requests, cache eviction, in-use files and recovery. No database or model key was supplied.
+
+The full-corpus Windows job-object rehearsal configured the same numeric CPU and memory targets. Planning and editable preview succeeded. The workstation rasterizer returned HTTP 409 under pressure and the concurrent export returned a retryable HTTP 503. Windows reported 519,630,848 bytes peak job commit. The Linux container uses LibreOffice and passed the workload above. The workstation result and the two different remote corpus counts are reasons to verify the **exact private image on approved Render staging**. Local Edge also exercised the streamed Node assets and rendered the Chinese five-slide deck with zero JavaScript errors. [Measured runs and reproduction data](../examples/corpus_release/hosting-measurements.json) · [Large Linux rehearsal](https://github.com/ManlingXu/fao-amr-pptx-builder/actions/runs/46509779009/job/142169651630) · [One-edition reproduction](https://github.com/ManlingXu/fao-amr-pptx-builder/actions/runs/46509798502/job/142169718034)
+
+## Exact image build for an approved origin
+
+Run these commands from the repository root. Create a three-file directory from the private release and use the exact origin agreed with the staging operator. Docker verifies the digests against the committed receipt during a normal build. CI explicitly opts into a separate loopback-only rehearsal for publicly re-fetched inputs. The named context avoids sending the source archive, private templates or workspaces to the image builder.
+
+```sh
+python -m scripts.verify_native_release "$RELEASE_DIR"
+docker buildx build --load -f deploy/render/Dockerfile.native \
+  --build-context "corpus=$RELEASE_DIR" --build-arg "REVIEW_ORIGIN=$STAGING_ORIGIN" \
+  -t amr-teams-review .
+```
+
+The staging example uses Render's prebuilt-image configuration and a credential scoped to the approved private registry. The Docker default starts a single Node/Python service. Sessions expire after four hours, logout reclaims session files, and the original cache evicts unleased editions. The configured cache allowance is a disk limit. A recreated Free instance starts with an empty cache. [Blueprint image and registry fields](https://render.com/docs/blueprint-spec#pulling-a-prebuilt-image)
+
 ## Pre-release and rollback
 
 1. An authorized operator verifies the candidate commit and all three file digests from the receipt, then builds a private image from the reviewed checkout. Use an isolated named context containing only `search.sqlite`, `verified.csv` and `coverage.json`. Set `REVIEW_ORIGIN` to the exact authorized staging URL. Record the resulting immutable image digest, base image digest and dependencies. Keep originals, templates uploaded by users, session files and secrets out of the build context.

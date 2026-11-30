@@ -36,7 +36,7 @@ def test_pinned_original_cache_checks_bytes_and_reuses_only_matching_editions(tm
     assert len(calls) == 1
 
 
-def test_publisher_failure_eviction_and_restart(tmp_path):
+def test_publisher_failure_eviction_and_restart(tmp_path, monkeypatch):
     from urllib.error import HTTPError
 
     originals = sorted((Path(__file__).parents[1] / "data/presentations").glob("*.pptx"))[:2]
@@ -50,6 +50,8 @@ def test_publisher_failure_eviction_and_restart(tmp_path):
         for i in data:
             writer.writerow([i, "Offline training", "https://example.org/page", "https://example.org/" + i, checksums[i]])
 
+    clock = [1000.0]
+    monkeypatch.setattr("presentation_search.original_cache.monotonic", lambda: clock[0])
     calls = []
     failures = {"1"}
     def fetch(request, *, timeout):
@@ -68,7 +70,12 @@ def test_publisher_failure_eviction_and_restart(tmp_path):
         with pytest.raises(HTTPError):
             with cache.open("1", checksums["1"]):
                 pytest.fail("unavailable publisher should decline the request")
+        with pytest.raises(ValueError, match="temporarily unavailable"):
+            with cache.open("1", checksums["1"]):
+                pytest.fail("the same publisher should not be retried immediately")
+        assert calls == ["0","1"]
         failures.clear()
+        clock[0] += 61
         with pytest.raises(ValueError, match="capacity"):
             with cache.open("1", checksums["1"]):
                 pytest.fail("leased file should remain available")

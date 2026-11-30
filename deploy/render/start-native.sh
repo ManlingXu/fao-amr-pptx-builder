@@ -13,6 +13,12 @@ python -m scripts.serve_studio --render-teams --port 8768 &
 engine=$!
 node deploy/render/server.mjs &
 web=$!
-trap 'kill "$engine" "$web" 2>/dev/null || true' EXIT
+stop_children() {
+  trap - EXIT
+  kill "$engine" "$web" 2>/dev/null || true
+  wait "$engine" 2>/dev/null || true
+  wait "$web" 2>/dev/null || true
+}
+trap stop_children EXIT
 trap 'exit 143' TERM INT
 wait -n "$engine" "$web"
