@@ -42,7 +42,12 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
   return http.createServer({headersTimeout:15_000, requestTimeout:90_000}, async (input, output) => {
     const fail = (code,message) => { output.writeHead(code,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}); output.end(message); };
     try {
-      if (input.url === '/healthz' && (input.method === 'GET' || input.method === 'HEAD')) { output.writeHead(200,{'cache-control':'no-store'}); output.end('ok'); return; }
+      if (input.url === '/healthz' && (input.method === 'GET' || input.method === 'HEAD')) {
+        if (nativeTeams && !await nativeTeams.ready()) return fail(503,'Evidence service warming or unavailable');
+        output.writeHead(200,{'cache-control':'no-store'});
+        output.end('ok');
+        return;
+      }
       if (input.headers.host?.toLowerCase() !== canonical.host.toLowerCase()) return fail(421,'Unknown host');
       if (!/^\/(?!\/)/.test(input.url) || input.url.includes('\\')) return fail(400,'Invalid request path');
       let u = new URL(input.url, canonical.origin);

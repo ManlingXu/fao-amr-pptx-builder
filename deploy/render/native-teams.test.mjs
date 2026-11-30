@@ -31,3 +31,15 @@ test('cross-site writes and live model routes cannot reach the engine', async ()
   assert.equal((await adapter(new Request(site+'/api/live/turn'))).status, 404);
   assert.equal(await adapter(new Request(site+'/api/shutdown', {method:'POST'})), null);
 });
+
+test('native readiness checks the local release without creating a user session', async () => {
+  for (const [status, ready] of [[204,true], [200,false], [503,false]]) {
+    const adapter=nativeTeamsAdapter(upstream,site,async url=>{
+      assert.equal(url.href, upstream+'/internal/ready');
+      return new Response(null,{status});
+    });
+    assert.equal(await adapter.ready(), ready);
+    assert.equal(await adapter(new Request(site+'/internal/ready')),null);
+  }
+  assert.equal(await nativeTeamsAdapter(upstream,site,async()=>{throw Error('offline');}).ready(),false);
+});

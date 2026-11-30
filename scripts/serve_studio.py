@@ -15,7 +15,7 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -117,6 +117,7 @@ class StudioHost:
         self.evidence_config = ({"evidence_manifest": evidence_manifest, "originals_dir": originals_dir,
                                  "evidence_catalogue": evidence_catalogue} if evidence_manifest else {})
         self.lock = threading.RLock()
+        self.native_worker = threading.BoundedSemaphore(1)
         self.sessions = {}
         self.events = deque(maxlen=80)
         self.timestamps = {}
@@ -125,6 +126,28 @@ class StudioHost:
         self.stats = {"decks": None, "slides": None}
         self.stop_token = secrets.token_urlsafe(36)
         self.shutdown = lambda: None
+
+    def evidence(self):
+        with self.lock:
+            if self.evidence_config and (self.shared_evidence is None or not self.shared_evidence.is_current()):
+                from presentation_search.studio_evidence import StudioEvidence
+                self.shared_evidence = StudioEvidence(
+                    self.evidence_config["evidence_manifest"],
+                    self.evidence_config["originals_dir"] or self.corpus / "presentations",
+                    self.evidence_config["evidence_catalogue"] or self.corpus / "verified.csv")
+            return self.shared_evidence
+
+    @contextmanager
+    def native_slot(self, needed):
+        if not needed:
+            yield
+            return
+        if not self.native_worker.acquire(timeout=15):
+            raise HTTPException(503, "Another presentation is processing. Retry shortly.", headers={"Retry-After": "5"})
+        try:
+            yield
+        finally:
+            self.native_worker.release()
 
     def enabled(self, role):
         return bool(not self.evidence_config and os.getenv("PPT_STUDIO_ENABLE_OPENAI") == "1" and os.getenv("OPENAI_API_KEY")
@@ -153,13 +176,7 @@ class StudioHost:
                 factory = self.service_factory
                 if factory is None:
                     from presentation_search.studio_service import StudioService
-                    if self.evidence_config and (self.shared_evidence is None or not self.shared_evidence.is_current()):
-                        from presentation_search.studio_evidence import StudioEvidence
-                        self.shared_evidence = StudioEvidence(
-                            self.evidence_config["evidence_manifest"],
-                            self.evidence_config["originals_dir"] or self.corpus / "presentations",
-                            self.evidence_config["evidence_catalogue"] or self.corpus / "verified.csv")
-                    service = StudioService(self.corpus, folder, evidence=self.shared_evidence)
+                    service = StudioService(self.corpus, folder, evidence=self.evidence())
                 else:
                     service = factory(self.corpus, folder, **self.evidence_config)
                 s = Session(role, folder, service, service.new_session())
@@ -290,6 +307,16 @@ def create_app(host: StudioHost, *, render_teams=False):
         from presentation_search.native_preview import renderer, rendered_page
         preview_command = renderer()
 
+        @app.get("/internal/ready", include_in_schema=False)
+        def ready():
+            try:
+                evidence = host.evidence()
+                if not evidence.pages:
+                    raise ValueError("Empty release")
+            except (OSError, ValueError, KeyError, sqlite3.Error):
+                raise HTTPException(503, "Evidence release unavailable.")
+            return Response(status_code=204)
+
         @app.get("/edition.js")
         def native_edition():
             return Response("window.BROWSER_EDITION=false;window.NATIVE_TEAMS=true;"
@@ -303,7 +330,7 @@ def create_app(host: StudioHost, *, render_teams=False):
         @app.get("/api/rendered/{version}/{page}.png")
         def preview_image(req: Request, version: str, page: int):
             session = host.lookup(req)
-            with session.lock:
+            with session.lock, host.native_slot(True):
                 source = session.files.get((version, "brief.pptx"))
                 if session.retired or source is None or not source.is_file():
                     raise HTTPException(404, "Presentation unavailable in this session.")
@@ -379,7 +406,7 @@ def create_app(host: StudioHost, *, render_teams=False):
         return signed(req, token, s)
 
     def present_turn(s, action, message, settings, selection=None):
-        with s.lock:
+        with s.lock, host.native_slot(render_teams and action != "history"):
             if s.retired:
                 raise HTTPException(401, "This session has ended.")
             if settings.get("model") == "openai" and not host.enabled(s.role):
@@ -431,7 +458,7 @@ def create_app(host: StudioHost, *, render_teams=False):
     @app.get("/api/preview/deck.pptx")
     def preview_deck(req: Request):
         s=host.lookup(req)
-        with s.lock:
+        with s.lock, host.native_slot(render_teams):
             if s.retired or not host.evidence_config:
                 raise HTTPException(404,"No native preview in this session.")
             try:

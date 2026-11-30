@@ -11,7 +11,7 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
       || local.username || local.password || local.pathname!=='/' || local.search || local.hash) {
     throw Error('The native Teams backend must be a loopback HTTP origin.');
   }
-  return async request=>{
+  const forward = async request=>{
     const url=new URL(request.url), method=request.method;
     const get=method==='GET'||method==='HEAD';
     if (!(get && (url.pathname==='/edition.js' || reads.test(url.pathname)) || method==='POST' && writes.test(url.pathname))) {
@@ -42,4 +42,11 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
       return new Response(response.body,{status:response.status,headers:out});
     }catch{return new Response('The native presentation service is unavailable.',{status:503});}
   };
+  forward.ready = async () => {
+    try {
+      const result = await fetchImpl(new URL('/internal/ready',local), {redirect:'error',signal:AbortSignal.timeout(3500)});
+      return result.status === 204;
+    } catch { return false; }
+  };
+  return forward;
 }

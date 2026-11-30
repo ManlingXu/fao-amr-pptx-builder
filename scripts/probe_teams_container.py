@@ -1,0 +1,111 @@
+"""Exercise an existing disposable local Docker image at Render Free's published limits."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import subprocess
+import time
+from uuid import uuid4
+
+import httpx
+
+ORIGIN = "http://127.0.0.1:10000"
+BRIEF = "UK-VARSS 2022 veterinary antibiotic sales and use in livestock"
+
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args], text=True).strip()
+
+
+def measure(image, originals):
+    name = "amr-readiness-" + uuid4().hex[:10]
+    result = {}
+    def launch():
+        start = time.monotonic()
+        docker("run", "-d", "--name", name, "--cpus=0.1", "--memory=512000000",
+               "--memory-swap=512000000", "-p", "127.0.0.1:10000:10000",
+               "--mount", f"type=bind,source={originals.resolve()},target=/tmp/teams-originals,readonly", image)
+        while time.monotonic() - start < 150:
+            try:
+                if httpx.get(ORIGIN + "/healthz", timeout=5, trust_env=False).status_code == 200:
+                    return round(time.monotonic() - start, 2)
+            except httpx.HTTPError:
+                pass
+            time.sleep(.5)
+        raise RuntimeError("The release failed to become ready")
+
+    def cgroup(file):
+        return docker("exec", name, "cat", "/sys/fs/cgroup/" + file)
+
+    def timed(label, call):
+        start = time.monotonic()
+        response = call()
+        result[label] = {"seconds":round(time.monotonic() - start, 2), "status":response.status_code}
+        return response
+
+    def turn(client, route, **body):
+        return client.post("/api/" + route, json=body)
+
+    try:
+        result["cold_ready_seconds"] = launch()
+        result["memory_limit"] = int(cgroup("memory.max"))
+        result["cpu_max"] = cgroup("cpu.max")
+        assert result["memory_limit"] <= 512000000 and cgroup("memory.swap.max") == "0"
+        quota, period = map(int, result["cpu_max"].split())
+        assert quota / period == .1
+        kwargs = dict(base_url=ORIGIN, headers={"Origin":ORIGIN}, timeout=180, trust_env=False)
+        with httpx.Client(**kwargs) as preview, httpx.Client(**kwargs) as export:
+            for index, client in enumerate((preview, export)):
+                session = client.get("/api/session").raise_for_status().json()
+                assert session["authenticated"]
+                history = client.get("/api/history").raise_for_status().json()
+                result["index"] = history["stats"]
+                plan = timed("plan_" + str(index), lambda:turn(client, "chat", message=BRIEF,
+                    settings={"count":5, "language":"en", "mode":"compilation", "model":"offline"})).raise_for_status().json()
+                assert len(plan["slides"]) == 4 and not plan["model_used"]
+            deck = timed("editable_preview", lambda:preview.get(plan["preview_pptx_url"])).raise_for_status()
+            assert deck.content.startswith(b"PK")
+            png_url = "/api/rendered/preview/1.png"
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                png = pool.submit(timed, "cold_render", lambda:preview.get(png_url))
+                ppt = pool.submit(timed, "overlapping_export", lambda:turn(export, "export", template="original"))
+                preview_result = png.result()
+                export_result = ppt.result()
+            if export_result.status_code == 503:
+                export_result = timed("export_retry", lambda:turn(export, "export", template="original"))
+            export_data = export_result.raise_for_status().json()["versions"][-1]
+            assert export.get(export_data["files"]["pptx"]).raise_for_status().content.startswith(b"PK")
+            if preview_result.status_code == 503:
+                preview_result = timed("render_retry", lambda:preview.get(png_url))
+            assert preview_result.raise_for_status().content.startswith(b"\x89PNG")
+            assert timed("cached_render", lambda:preview.get(png_url)).raise_for_status().content == preview_result.content
+            result["workspace_before_logout_kib"] = int(docker("exec", name, "du", "-sk", "/app/.local/studio").split()[0])
+            old_cookie = preview.cookies.get("ppt_studio_session")
+            for client in (preview, export):
+                turn(client, "logout").raise_for_status()
+            result["workspace_after_logout_kib"] = int(docker("exec", name, "du", "-sk", "/app/.local/studio").split()[0])
+            assert result["workspace_after_logout_kib"] < result["workspace_before_logout_kib"]
+        result["peak_bytes"] = int(cgroup("memory.peak"))
+        result["memory_events"] = cgroup("memory.events")
+        result["cpu_stat"] = cgroup("cpu.stat")
+        docker("rm", "-f", name)
+        result["recreate_ready_seconds"] = launch()
+        stale = httpx.get(ORIGIN+"/api/files/preview/brief.pptx",cookies={"ppt_studio_session":old_cookie},trust_env=False)
+        assert stale.status_code in (401,404)
+        result["stale_file_http_status"] = stale.status_code
+        print("HOSTING_PROBE " + json.dumps(result, sort_keys=True), flush=True)
+        return result
+    finally:
+        try:
+            print("PROBE_DIAGNOSTIC", json.dumps(result), flush=True)
+            print("MEMORY_EVENTS", cgroup("memory.events"), flush=True)
+        finally:
+            subprocess.run(["docker","rm","-f",name], check=False)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("image")
+    cli.add_argument("originals",type=Path)
+    args = cli.parse_args()
+    measure(args.image, args.originals)
