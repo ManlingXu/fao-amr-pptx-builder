@@ -52,7 +52,8 @@ class NativeEvaluation:
     def personal_status(self, session):
         with self.lock:
             if self.personal_session(session):
-                return {"remainingTurns": self.remaining_turns, "expiresAt": self.personal_expires}
+                usable = self.remaining_turns if self.provider.can_plan(**self.scope) else 0
+                return {"remainingTurns": usable, "expiresAt": self.personal_expires}
             return None
 
     def claimable(self):

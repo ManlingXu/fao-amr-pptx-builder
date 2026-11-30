@@ -104,6 +104,7 @@ def test_personal_handoff_ends_on_expiry_logout_or_state_loss(tmp_path, monkeypa
             trial.end_personal(owner)
         else:
             config[0].unlink()
+            assert trial.personal_status(owner)["remainingTurns"] == 0
     assert not trial.claimable() and not trial.active(owner)
     with pytest.raises(ValueError):
         trial.claim(owner)
