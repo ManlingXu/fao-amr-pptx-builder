@@ -12,6 +12,8 @@ test('a two-line title clears the summary and original sector table in stacked t
     summary:'2025 use (change from 2024):\n• Pigs and broilers\n• Salmon and gamebirds',
     citationUrl:'https://example.org/sources/vmd-uk-varss-2025/#slide-6'
   };
+  const catalog=JSON.parse(readFileSync(new URL('../dist/figures/catalog.json',import.meta.url),'utf8'));
+  row.publisherFigure=runtime.window.BriefLayout.figureFor(row,catalog);
   for(const [template,widthPt,heightPt] of [['nsa',960,540],['custom',720,540]]){
     const shapes=runtime.window.BriefLayout.compose(row,{width:widthPt*12700,height:heightPt*12700},{template,layout:'stacked'},0,5);
     const title=shapes.find(s=>s.name==='Presentation title');

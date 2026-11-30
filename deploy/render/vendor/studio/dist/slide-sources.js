@@ -32,7 +32,7 @@
       evidenceId:row.evidenceId, sourceId:row.sourceId, sourceTitle:row.sourceTitle || row.source,
       sourceUrl:row.sourceUrl || row.url, originalDownloadUrl:row.originalDownloadUrl,
       publisherUrl:row.publisherUrl, citationUrl:row.citationUrl || row.recordUrl,
-      archiveMember:row.archiveMember, sourceSha256:row.sourceSha256, page:Number(row.page ?? row.originalPage)
+      archiveMember:row.archiveMember, sourceSha256:row.sourceSha256, slideXmlSha256:row.slideXmlSha256, page:Number(row.page ?? row.originalPage)
     };
     if (!valid(primary)) return {primaryReference:recorded.shift() || null, supportingReferences:recorded};
     const matching = recorded.find(ref => samePage(primary, ref));

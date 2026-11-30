@@ -1,0 +1,348 @@
+{
+  "vmd-uk-varss-2022": {
+    "sourceSha256": "f14249d2bad163d07958591ab7f835a6876283fbd88f23db7da28c9b47b1c040",
+    "shortTitle": "UK-VARSS 2022",
+    "credit": "© VMD",
+    "attribution": "UK Veterinary Medicines Directorate. Contains public sector information licensed under the Open Government Licence v3.0.",
+    "licenseUrl": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "pages": {
+      "3": {
+        "kind": "chart",
+        "crop": [
+          0,
+          172,
+          720,
+          498
+        ],
+        "slideXmlSha256": "e010b8bb1b69e3d1120db25125004a15cba17a6cf7ece63393d0ac6e6c23068b",
+        "width": 1440,
+        "height": 652,
+        "sha256": "bf2012942b9ebee73e78d772be16c73bdc6a3cbd00f391448d4823228e397603"
+      },
+      "4": {
+        "kind": "chart",
+        "crop": [
+          32,
+          168,
+          659,
+          489
+        ],
+        "slideXmlSha256": "918683e12d081dd318011fd80cc8ecd147dbe9f925f00ae94239fce16835bfde",
+        "width": 1254,
+        "height": 642,
+        "sha256": "7f2eb4624298eadbf0ddc6dfe60ebae1e95cb6bd5c71edde8ed53d4b7aa6a427"
+      },
+      "5": {
+        "kind": "chart",
+        "crop": [
+          8,
+          195,
+          659,
+          499
+        ],
+        "slideXmlSha256": "5f23d1828ab11b62ee1be1f1d4cec9e41dfc354213d3fcdc5f935258c74650c1",
+        "width": 1302,
+        "height": 608,
+        "sha256": "d0f18c3ed9be6627b619cc3f2e97adca7048e6b6b688be1eb88d9bd8d58e189e"
+      },
+      "6": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          502
+        ],
+        "slideXmlSha256": "f6e079bbdaf56a1a4c956ebbfef24d5cf01cbe78cae475b0204ef87a55deac41",
+        "width": 1440,
+        "height": 862,
+        "sha256": "4e6385f5c6e5d94f09169467fbeadd890ff33ebb6edc2f791cf374235e9f5c55"
+      },
+      "7": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          502
+        ],
+        "slideXmlSha256": "573f5678faba2a477e7c8120d8a0efa72afcb46c9c56e53f40c6bd9159addbaa",
+        "width": 1440,
+        "height": 862,
+        "sha256": "907019bd5f73e8f903e72b0231cc65704799212e9b1181dad16331b46dd9455d"
+      },
+      "8": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          502
+        ],
+        "slideXmlSha256": "c4738b4e82423d84296f5dc58895161ffa57dad778019da78311be43c42b077e",
+        "width": 1440,
+        "height": 862,
+        "sha256": "c694b3427e2a6e80bb24c1912bc2ac77280a7b1d2a4e2209fe0a46da404f4cff"
+      }
+    }
+  },
+  "vmd-uk-varss-2023": {
+    "sourceSha256": "4658606fda80930a066ec6b9ee615c91b405e261a23cff58cb16e74bf0de4fa8",
+    "shortTitle": "UK-VARSS 2023",
+    "credit": "© VMD",
+    "attribution": "UK Veterinary Medicines Directorate. Contains public sector information licensed under the Open Government Licence v3.0.",
+    "licenseUrl": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "pages": {
+      "3": {
+        "kind": "chart",
+        "crop": [
+          0,
+          154,
+          710,
+          498
+        ],
+        "slideXmlSha256": "da490bc77cd6f1327b66c3eb9d835e6bde7d0c7568938d9ea724449ebd6bafab",
+        "width": 1420,
+        "height": 688,
+        "sha256": "abe69942120acada6d2174ae44c6e5d3a918f192e9083fa522a0c69291cbf114"
+      },
+      "4": {
+        "kind": "chart",
+        "crop": [
+          55,
+          180,
+          674,
+          496
+        ],
+        "slideXmlSha256": "74551aeb2b374c74473ea5ff658307bcc6e46927e63bc0c5e11d21486be5cebe",
+        "width": 1238,
+        "height": 632,
+        "sha256": "4dd737e2d49c870866b92c5110cdfb71ab2a78db7ac65eec55bda115f52e96f5"
+      },
+      "5": {
+        "kind": "chart",
+        "crop": [
+          8,
+          194,
+          659,
+          499
+        ],
+        "slideXmlSha256": "2ea357fabe5fd61cb3dcf5f601461f50c2bae9dbf40630af1940e1df9cecb5b8",
+        "width": 1302,
+        "height": 610,
+        "sha256": "e5dd5c11924b2f40e441da3a7be996f431a9911693110031b147bf2a9e378167"
+      },
+      "6": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          507
+        ],
+        "slideXmlSha256": "e95acd7ea22c009d7614fb8cc269c6a2491a806c493f3c5197c55e46d90956df",
+        "width": 1440,
+        "height": 872,
+        "sha256": "fd598924fbbae2451f6fce6f001e64f46cd7d7588cfc6184df383c373168bf0e"
+      },
+      "7": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          502
+        ],
+        "slideXmlSha256": "112295236916d0f09ea0704539af35913eb8ef4a5befb9380a0f062ed7714fbd",
+        "width": 1440,
+        "height": 862,
+        "sha256": "f532dec5b713aa65a80323e03ce38609b93dc55ae5e53ee76418eeda5ed5bb70"
+      },
+      "8": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          502
+        ],
+        "slideXmlSha256": "ae28dfac437f68d5d2023a1628c5c5fee150f3e2b871648c90fda8ca86f47466",
+        "width": 1440,
+        "height": 862,
+        "sha256": "8703fa530259568a03077b4036fb39e693e64c49b36d8a9883a7a60e9bb14b90"
+      }
+    }
+  },
+  "vmd-uk-varss-2024": {
+    "sourceSha256": "d8417173c7ce257a5d24710c69570f045bba650ddf4a0fe93f352bb3fc033090",
+    "shortTitle": "UK-VARSS 2024",
+    "credit": "© VMD",
+    "attribution": "UK Veterinary Medicines Directorate. Contains public sector information licensed under the Open Government Licence v3.0.",
+    "licenseUrl": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "pages": {
+      "4": {
+        "kind": "chart",
+        "crop": [
+          12,
+          152,
+          711,
+          498
+        ],
+        "slideXmlSha256": "5b6e7460a6e08a7da8d4af10a966eb43c13c266f720731089fc9cbf3db068ed1",
+        "width": 1398,
+        "height": 692,
+        "sha256": "ead2642feb0602ff6520c4495d3a10f7b6818031211c780753a65f8dc45bf0df"
+      },
+      "5": {
+        "kind": "chart",
+        "crop": [
+          66,
+          178,
+          670,
+          498
+        ],
+        "slideXmlSha256": "9e23fbdc769fd00d2eb7fb508ae23eaa6f2c4f8ea731ce15e7a6dcfca34de057",
+        "width": 1208,
+        "height": 640,
+        "sha256": "0219bd163e4ad352f04b205a0a80728b9fa18d602fb4f005c4fe29f2a5a38f1c"
+      },
+      "6": {
+        "kind": "chart",
+        "crop": [
+          8,
+          195,
+          659,
+          499
+        ],
+        "slideXmlSha256": "93f1433185a43193f91bb5e59c306e07f3091628224e75012ed0154cce8be4f2",
+        "width": 1302,
+        "height": 608,
+        "sha256": "e39c7de75bba2622e6a6fcabf92bfc8b50181f3c98a006435ed1acc01aba8b39"
+      },
+      "7": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          502
+        ],
+        "slideXmlSha256": "67a0036369e195b248917d63331e1e086ddc3b41182a606d07aed86b4fadf3d4",
+        "width": 1440,
+        "height": 862,
+        "sha256": "94fc6fb83cce104079ace994d1f0c8ec2b171c4fa4684001b4ba6f34ce7a277b"
+      },
+      "8": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          502
+        ],
+        "slideXmlSha256": "20d6124655f976f94d2ba4651336a7684bc48eb8d8b4a6ecc0feb93399745753",
+        "width": 1440,
+        "height": 862,
+        "sha256": "62567b7204f8834aa86962c69616b25fd9e811d50129edc8e559a751af4405e8"
+      },
+      "9": {
+        "kind": "table",
+        "crop": [
+          0,
+          71,
+          720,
+          502
+        ],
+        "slideXmlSha256": "75cf693e3adb56a6934a0ba401507cf78129e5d7b79d52d8ed4470d64ad3c29d",
+        "width": 1440,
+        "height": 862,
+        "sha256": "8c87f0a221a91a4afcda44298f985be6759da8124e05d820e1204fa77de2d940"
+      }
+    }
+  },
+  "vmd-uk-varss-2025": {
+    "sourceSha256": "57f85dc063c9ee71f850a1108ed19bcc691475ade9684983c881844abd56a6ea",
+    "shortTitle": "UK-VARSS 2025",
+    "credit": "© VMD",
+    "attribution": "UK Veterinary Medicines Directorate. Contains public sector information licensed under the Open Government Licence v3.0.",
+    "licenseUrl": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "pages": {
+      "3": {
+        "kind": "chart",
+        "slideXmlSha256": "d1811f6d5781b004ce0bc920b880b4c2e09b0b521b8042e15fd9dab78185a637",
+        "width": 1495,
+        "height": 823,
+        "sha256": "bd50eac150360433979cef2c88767f233af4320ad4dc81f45e5a11d7651c8f7e"
+      },
+      "4": {
+        "kind": "chart",
+        "slideXmlSha256": "4c039c0bf26dae8cf204086019a3839f554e1626a782c729cafb23dcc7f6cbe5",
+        "width": 1449,
+        "height": 754,
+        "sha256": "a76fda0f17e308581a056042c8138364bf3dcc7e7fb3d031e7d2543a82221b49"
+      },
+      "6": {
+        "kind": "table",
+        "slideXmlSha256": "3e6f725fa3e38e85b000cb6ca34ca7f71358da3fcfdc5d0d1c2c99593d20a692",
+        "width": 1654,
+        "height": 885,
+        "sha256": "6f15419fe490e110c7888e7eb49188c16b9079bf75c1ca0d4c1953ebd6febed0"
+      },
+      "12": {
+        "kind": "chart",
+        "slideXmlSha256": "f4b589e30315b35d72cf0aa6e3a478bc79dfe12fa6e25613c96ebb721afc5d51",
+        "width": 1541,
+        "height": 849,
+        "sha256": "20754babaa196dd69a35be38ef8e506329a212383c7483f59726e220fdb5d4d5"
+      }
+    }
+  },
+  "cgiar-antimicrobial-use-in-smallholder-livestock-systems-in-3b653332": {
+    "sourceSha256": "8e500c7f937a41413ed6b1270eb3d4685cca4f5f741ed27e9fb57476bb3349d3",
+    "shortTitle": "Smallholder livestock systems in Ethiopia",
+    "credit": "Alemu et al.",
+    "attribution": "Biruk Alemu, Kebede Amenu, Gezahagn Alemayehu, Hiwot Desta, Michel Dione, Ulf Magnusson and Barbara Wieland (2018). Antimicrobial use in smallholder livestock systems in Ethiopia. CC BY 4.0.",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "pages": {
+      "11": {
+        "kind": "chart",
+        "crop": [
+          12,
+          102,
+          712,
+          480
+        ],
+        "slideXmlSha256": "db726a1182a2f9020f4f278d0d54cd2e0655e61f52c02649b317d4205ccce260",
+        "width": 1400,
+        "height": 756,
+        "sha256": "656c7e80c8a4ee88b8e6e674e0d213743e9eb24fa961a78a4f550c6a971b14c0"
+      },
+      "17": {
+        "kind": "chart",
+        "crop": [
+          118,
+          94,
+          604,
+          514
+        ],
+        "slideXmlSha256": "1e9a3298ee94b7c7bf23e4bf3c9a4fccec04a875b812cc94397a28f044cc9f9e",
+        "width": 972,
+        "height": 840,
+        "sha256": "190443e50384d7b650f85e09e4af2fe1ac0f27cd0fcfd71b224c733410f3b14f"
+      },
+      "23": {
+        "kind": "chart",
+        "crop": [
+          0,
+          94,
+          720,
+          489
+        ],
+        "slideXmlSha256": "3223a7c286fe84e5449b7937054ba0c879f168154c4df17ff688ce7b980d8514",
+        "width": 1440,
+        "height": 790,
+        "sha256": "480a3cd795518cb7d111a8a3597ae2074a096e73d0dd064afed3869ed1067b5a"
+      }
+    }
+  }
+}

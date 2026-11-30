@@ -125,9 +125,12 @@ def slide_row(p):
         label = "Original page"
         description = p.get("title") if p.get("titleKind") != "locator" else "See this page in the original PPT."
     role = f'<small class="slide-role">{h(label)}</small>' if label else ""
+    figure = p.get("publisherFigure")
+    artwork = (f'<p><a href="{h(figure["path"])}">View original {h(figure["kind"])}</a>'
+               f' · {h(figure["credit"])} · <a href="{h(figure["licenseUrl"])}">Reuse terms</a></p>') if figure else ""
     return (f'<li class="reading-slide" id="slide-{page}">'
             f'<a class="page-number" href="#slide-{page}" aria-label="Original slide {page}">p. {page}</a>'
-            f'<div>{role}{heading}<p>{h(description)}</p>{translation}</div></li>')
+            f'<div>{role}{heading}<p>{h(description)}</p>{artwork}{translation}</div></li>')
 
 
 def source_page(s,pages):
@@ -157,7 +160,7 @@ def source_page(s,pages):
 
 
 def coverage_page(counts,verified,sources):
-    labels=[("Catalogue records","catalogSources"),("Verified presentations","verifiedSources"),("Verified original slides","verifiedSlides"),("Presentation overviews","presentationOverviews"),("Original pages with a reading note or slide description","describedPages"),("Original pages indexed for Live GPT","liveIndexedOriginalPages"),("Pages with substantive evidence at import","substantiveOriginalPages"),("Previously checked summaries","checkedEvidencePages"),("Excluded source records","excludedSources")]
+    labels=[("Catalogue records","catalogSources"),("Verified presentations","verifiedSources"),("Verified original slides","verifiedSlides"),("Presentation overviews","presentationOverviews"),("Original pages with a reading note or slide description","describedPages"),("Original pages indexed for Live GPT","liveIndexedOriginalPages"),("Pages with substantive evidence at import","substantiveOriginalPages"),("Original charts and tables available in PPT exports","reusablePublisherFigures"),("Presentations with reusable original artwork","publisherFigureSources"),("Previously checked summaries","checkedEvidencePages"),("Excluded source records","excludedSources")]
     rows="".join(f'<tr><th scope="row">{h(label)}</th><td>{number(counts.get(key))}</td></tr>' for label,key in labels)
     excluded=[s for s in sources if s.get("status")=="excluded"]
     ex='<ul>'+''.join(f'<li><a href="{source_path(s)}">{h(s["title"])}</a></li>' for s in excluded)+'</ul>' if excluded else '<p>No excluded source records.</p>'

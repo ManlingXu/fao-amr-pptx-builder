@@ -32,7 +32,7 @@ const s=simple('string'),i=simple('integer'),b=simple('boolean');
 const obj=properties=>({type:'object',properties});
 const array=items=>({type:'array',items});
 const pageSchema=obj({sourceId:s,page:i,title:s,titleKind:s,sourceTitle:s,publisher:s,issued:s,language:s,
-  url:s,sourceUrl:s,citationUrl:s,coverage:s,readingNote:obj({kind:s,text:s}),availableNoteLanguages:array(s),localizedNote:obj({language:s,title:s,summary:s,provenance:s}),tags:array(s),evidenceId:s,summary:s,titleZh:s,summaryZh:s,score:simple('number'),license:s,downloadUrl:s});
+  url:s,sourceUrl:s,citationUrl:s,coverage:s,publisherFigure:obj({kind:s,url:s,credit:s,attribution:s,licenseUrl:s}),readingNote:obj({kind:s,text:s}),availableNoteLanguages:array(s),localizedNote:obj({language:s,title:s,summary:s,provenance:s}),tags:array(s),evidenceId:s,summary:s,titleZh:s,summaryZh:s,score:simple('number'),license:s,downloadUrl:s});
 const sourceSchema=obj({id:s,title:s,overview:s,publisher:s,issued:s,language:s,country:s,sector:s,topic:s,url:s,downloadUrl:s,
   license:s,status:s,slideCount:i,availabilityNote:s,citationUrl:s,expectedSha256:s});
 const paging={total:i,offset:i,limit:i,nextOffset:{type:'integer','x-nullable':true,description:'Next offset or null after the last record.'}};
@@ -45,7 +45,7 @@ const resultSchemas={
     status:s,sourceUrl:s,citationUrl:s,interpretation:s}),
   assessEvidenceCoverage:obj({status:s,assessmentLevel:s,cannotAssertFactualEntailment:b,screenWarnings:array(s),mayUseCheckedNotes:b,question:s,reason:s,candidateCount:i,candidates:array(pageSchema),qualifiedEvidence:array(pageSchema),limits:s,
     requiredScopes:obj({countries:array(s),years:array(s),species:array(s),metrics:array(s),otherTopics:array(s),requiredConcepts:array(s),numericQuestion:b})}),
-  getCoverage:obj({catalogSources:i,verifiedSources:i,verifiedSlides:i,listedPages:i,presentationOverviews:i,describedPages:i,checkedEvidencePages:i,excludedSources:i,verifiedAt:s,interpretation:s})
+  getCoverage:obj({catalogSources:i,verifiedSources:i,verifiedSlides:i,listedPages:i,presentationOverviews:i,describedPages:i,liveIndexedOriginalPages:i,substantiveOriginalPages:i,reusablePublisherFigures:i,publisherFigureSources:i,checkedEvidencePages:i,excludedSources:i,verifiedAt:s,interpretation:s})
 };
 function openApi(origin,version,deck){
   const v2=version==='2', base=new URL(origin);const paths={};

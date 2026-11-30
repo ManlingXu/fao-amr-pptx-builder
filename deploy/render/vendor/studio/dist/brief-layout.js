@@ -2,14 +2,15 @@
    Artwork is indexed by publisher deck AND slide number to prevent a cross-source match. */
 (() => {
   'use strict';
-  const publicFigures = new Map([[3,[1495,823]], [4,[1449,754]], [6,[1654,885]], [12,[1541,849]]]);
-  const source = 'vmd-uk-varss-2025';
-  const report = {
-    2: [['Sales','Which antibiotics were sold for animals?'],['Use','How did use vary between sectors?'],['Resistance','What did surveillance find?']],
-    14: [['6,921','Isolates tested in England and Wales in 2025'],['Diagnostic samples','Results reflect animals submitted for testing.'],['Cats and dogs','New verified data came from the University of Liverpool.']]
-  };
+  function figureFor(primary, catalog) {
+    if (!primary || !Number.isInteger(primary.page) || !Object.hasOwn(catalog, primary.sourceId)) return null;
+    const deck = catalog[primary.sourceId], page = deck.pages[primary.page];
+    if (!page || (primary.sourceSha256 && primary.sourceSha256 !== deck.sourceSha256) ||
+        (primary.slideXmlSha256 && primary.slideXmlSha256 !== page.slideXmlSha256)) return null;
+    return {kind:page.kind, width:page.width, height:page.height, shortTitle:deck.shortTitle, credit:deck.credit,
+      attribution:deck.attribution, licenseUrl:deck.licenseUrl, src:'figures/'+primary.sourceId+'/'+primary.page+'.png'};
+  }
   const labels={en:'Original slide',zh:'原始页码',fr:'Diapositive originale',es:'Diapositiva original',ar:'الشريحة الأصلية'};
-  const isUK = row => row.sourceId===source;
   function compose(row, {width,height}, options, index, total) {
     const shapes=[], plain=options.template==='briefing', side=options.layout==='split';
     const language=(options.language||'en').split('-')[0];
@@ -28,7 +29,8 @@
       const fw=f*iw/widthPt,fh=f*ih/heightPt;
       shapes.push({type:'image',name,src,x:x+(w-fw)/2,y:y+(h-fh)/2,w:fw,h:fh});
     }
-    const sourceLabel=isUK(row)?'UK-VARSS 2025':row.sourceTitle;
+    const fig=row.publisherFigure;
+    const sourceLabel=fig?.shortTitle || row.shortSourceTitle || row.sourceTitle;
     if(plain){
       rect('Section rule',header,.065,.027,.006,accent);
       text('Source series',sourceLabel,header+.04,.044,.79,.055,12,true,accent);
@@ -37,21 +39,24 @@
     const titleSize=row.title.length>68?25:31;
     text('Presentation title',row.title,header,titleTop,.89,.135,titleSize,true);
     if(!row.summary)return shapes;
-    const fig=isUK(row)&&publicFigures.get(row.page), details=isUK(row)&&language==='en'&&report[row.page];
     if(fig){
-      const original='figures/'+source+'/'+row.page+'.png';
       if(side){
         rect('Summary rule',header,visualTop+.06,.040,.006,accent);
         text('Evidence',row.summary,header,visualTop+.10,.27,.47,row.summary.length>240?15:19);
-        fitPic('Publisher figure, slide '+row.page,original,...fig,.364,visualTop,.59,.86-visualTop);
+        fitPic('Publisher figure, slide '+row.page,fig.src,fig.width,fig.height,.364,visualTop,.59,.86-visualTop);
       }else{
         // PowerPoint can wrap a title that fits on one line in the HTML preview.
         // Reserve physical line height and a visible gap above the evidence text.
-        const titleLines=Math.max(2,Math.ceil(row.title.length/55),row.title.split(/\r?\n/).length);
+        const titleLines=Math.max(row.title.length>45?2:1,Math.ceil(row.title.length/55),row.title.split(/\r?\n/).length);
         const summaryTop=Math.max(visualTop-.045,titleTop+(titleLines*1.25*Math.round(titleSize*scale)+9*scale)/heightPt);
-        const figureTop=summaryTop+.15;
-        text('Evidence',row.summary,header,summaryTop,.90,.13,row.summary.length>265?13:16);
-        fitPic('Publisher figure, slide '+row.page,original,...fig,.055,figureTop,.89,.875-figureTop);
+        const summarySize=row.summary.length>265?13:16;
+        const fontPt=Math.max(7,Math.round(summarySize*scale));
+        const charsPerLine=Math.max(12,Math.floor(.90*widthPt/(.55*fontPt)));
+        const summaryLines=row.summary.split(/\r?\n/).reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/charsPerLine)),0);
+        const summaryHeight=Math.max(.055,Math.min(.23,(summaryLines*1.3*fontPt+6*scale)/heightPt));
+        const figureTop=summaryTop+summaryHeight+.018;
+        text('Evidence',row.summary,header,summaryTop,.90,summaryHeight,summarySize);
+        fitPic('Publisher figure, slide '+row.page,fig.src,fig.width,fig.height,.055,figureTop,.89,.875-figureTop);
       }
     }else if(row.comparison){
       const chart=row.comparison,top=side?visualTop+.02:visualTop+.195;
@@ -69,32 +74,14 @@
         rect('Comparison scale '+(i+1),x,y+step*.66,w,.016,light);
         if(p.value>0)rect('Comparison bar '+(i+1),x,y+step*.66,w*p.value/max,.016,accent);
       });
-    }else if(details){
-      text('Evidence',row.summary,header,visualTop,.87,.16,18);
-      const top=visualTop+.195;
-      if(side){
-        for(let k=0;k<details.length;k++){
-          const x=header+k*.302;
-          rect('Rule '+(k+1),x,top,.258,.005,accent);
-          text('Heading '+(k+1),details[k][0],x,top+.03,.265,.073,18,true);
-          text('Description '+(k+1),details[k][1],x,top+.139,.259,.175,15);
-        }
-      }else{
-        details.forEach(([title,body],k)=>{
-          const y=top+k*.12;
-          rect('Row '+(k+1),header,y,.89,.0025,light);
-          text('Heading '+(k+1),title,header,y+.015,.275,.094,16,true);
-          text('Description '+(k+1),body,header+.29,y+.015,.594,.095,16);
-        });
-      }
     }else{
       rect('Evidence rule',header,visualTop+.045,.061,.008,accent);
       text('Evidence',row.summary,header,visualTop+.115,side?.71:.87,.44,row.summary.length>300?17:22);
     }
     const label=labels[language]||labels.en;
     const shortSource=(sourceLabel||'').length>70?sourceLabel.slice(0,67)+'…':sourceLabel;
-    text('Original source',(isUK(row)?'© VMD  ·  ':'')+shortSource+'  ·  '+label+' '+row.page,header,.884,.89,.052,11,false,plain?'385865':'tx1',row.citationUrl||row.url);
+    text('Original source',(fig?.credit?fig.credit+'  ·  ':'')+shortSource+'  ·  '+label+' '+row.page,header,.884,.89,.052,11,false,plain?'385865':'tx1',row.citationUrl||row.url);
     return shapes;
   }
-  window.BriefLayout={compose};
+  window.BriefLayout={compose,figureFor};
 })();

@@ -75,6 +75,8 @@ function pageView(s,p,origin,translations={},locale='') {
   return {sourceId:s.id,page:p.page,title:p.title,sourceTitle:s.title,publisher:s.publisher,issued:s.issued||'',language:s.language||'',
     url:s.url,sourceUrl:s.url,citationUrl:publicLink+'#slide-'+p.page,
     titleKind:p.titleKind||'topic-label',coverage:p.evidenceId && p.summary?'checked_summary':p.readingNote?'source_summary':'page_metadata',tags:p.tags||[],
+    ...(p.publisherFigure ? {publisherFigure:{kind:p.publisherFigure.kind,url:origin+p.publisherFigure.path,
+      credit:p.publisherFigure.credit, attribution:p.publisherFigure.attribution, licenseUrl:p.publisherFigure.licenseUrl}} : {}),
     ...(p.readingNote ? {readingNote:p.readingNote} : {}),
     ...(p.evidenceId&&p.summary?{evidenceId:p.evidenceId,summary:p.summary,titleZh:p.titleZh||'',summaryZh:p.summaryZh||'',
       availableNoteLanguages:['en',...(p.summaryZh?['zh']:[]),...Object.keys(translations).filter(k=>!['en','zh'].includes(k))],

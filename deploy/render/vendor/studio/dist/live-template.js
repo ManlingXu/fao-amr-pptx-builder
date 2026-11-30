@@ -217,6 +217,16 @@
     const type=/^[A-F0-9]{6}$/i.test(color)?'srgbClr':'schemeClr';
     return '<a:solidFill><a:'+type+' val="'+xmlSafe(color)+'"/></a:solidFill>';
   }
+  let figureCatalog;
+  function loadFigureCatalog() {
+    if (!figureCatalog) {
+      figureCatalog = fetch(new URL('figures/catalog.json',scriptBase)).then(response => {
+        if (!response.ok) throw Error('The publisher figure catalogue could not be opened. Please retry.');
+        return response.json();
+      }).catch(error => { figureCatalog = null; throw error; });
+    }
+    return figureCatalog;
+  }
   const figureBytes=new Map();
   function loadFigure(path){
     if(!figureBytes.has(path)){
@@ -308,6 +318,7 @@
     const notesSize=first(s.doc,P,'notesSz')||parse('<p:notesSz xmlns:p="'+P+'" cx="6858000" cy="9144000"/>').documentElement;pres.documentElement.append(pres.importNode(notesSize,true));
     const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim();
     const lang=clean(options.language||options.locale||'en');
+    const figureIndex=window.BriefLayout?await loadFigureCatalog():{};
     const rows=selected.map((r,i)=>{
       const {primaryReference,supportingReferences}=window.SlideSources?.rolesFor(r)||{primaryReference:r,supportingReferences:[]};
       const primary=primaryReference||r;
@@ -315,7 +326,9 @@
         url:safeURL(primary.sourceUrl||primary.url||primary.publisherUrl||r.publisherUrl),
         page:Number(primary.page??primary.originalPage),sourceTitle:clean(primary.sourceTitle||primary.source||r.publisher||'Source'),
         recordUrl:safeURL(primary.citationUrl||primary.recordUrl),publisherUrl:safeURL(primary.publisherUrl),
-        archiveMember:clean(primary.archiveMember),notes:clean(r.notes),supportingReferences:[]};
+        archiveMember:clean(primary.archiveMember),notes:clean(r.notes),supportingReferences:[],
+        shortSourceTitle:figureIndex[primary.sourceId]?.shortTitle,
+        publisherFigure:r.comparison && supportingReferences.length ? null : window.BriefLayout?.figureFor(primary,figureIndex)};
       for(const ref of supportingReferences){
         const label=[words(lang)[5],clean(ref.sourceTitle||ref.source||ref.sourceId),words(lang)[2]+' '+ref.page].filter(Boolean).join(' · ');
         d.supportingReferences.push(label,safeURL(ref.citationUrl||ref.sourceUrl||ref.url));
@@ -346,7 +359,9 @@
       }
       }
       if(d.url&&!elements(sr,PK,'Relationship').some(r=>r.getAttribute('Target')===d.url))relAdd(sr,freshRel(sr),'hyperlink',d.url,true);
-      addNotes(zip,types,path,sr,n,[...new Set([d.title,d.notes,d.summary,d.page?words(lang)[4]+' · '+d.sourceTitle+' · '+words(lang)[2]+' '+d.page:'',d.url,d.archiveMember,d.publisherUrl,d.recordUrl,...(d.supportingReferences||[])].filter(Boolean))],noteMaster);
+      addNotes(zip,types,path,sr,n,[...new Set([d.title,d.notes,d.summary,d.page?words(lang)[4]+' · '+d.sourceTitle+' · '+words(lang)[2]+' '+d.page:'',d.url,d.archiveMember,d.publisherUrl,d.recordUrl,
+        d.publisherFigure && ('Figure cropped from original slide '+d.page+'. '+d.publisherFigure.attribution),
+        d.publisherFigure?.licenseUrl,...(d.supportingReferences||[])].filter(Boolean))],noteMaster);
       zip.file(path,encode(slide));zip.file(fileRel(path),encode(sr));contentPart(types,path,'slide');
       const rid=freshRel(pr);relAdd(pr,rid,'slide', '/'+path);appendID('sldIdLst','sldId',rid,String(255+n));
     }

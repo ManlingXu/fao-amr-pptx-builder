@@ -1,4 +1,5 @@
 import catalog from '../evidence/discovery.json' with {type:'json'};
+import publisherFigures from '../../dist/figures/catalog.json' with {type:'json'};
 import reviewed from '../evidence/notes.json' with {type:'json'};
 import {briefSubject,readBrief,wholeReport} from '../evidence/brief-request.mjs';
 
@@ -195,7 +196,10 @@ export function createOriginalLibrary(data, searchNotes={}) {
       const edition=editions[p.s];
       if(s.issued)selected.push({key:'issued.0',field:'catalogue publication date',text:'Published: '+s.issued});
       if(edition)selected.push({key:'edition.0',field:'catalogue edition',text:'Edition: '+edition.year+'. Latest edition of this title in this collection: '+editions[newest.get(edition.series)].year+'.'});
+      const figureDeck=publisherFigures[s.id];
+      const artwork=figureDeck?.sourceSha256===s.expectedSha256 && figureDeck?.pages[p.p];
       return {id:p.key,source:'S'+(p.s+1),document:s.title,country:s.country||'',page:p.p,material:selected,
+        ...(artwork && artwork.slideXmlSha256===p.hash ? {reusablePublisherFigure:artwork.kind} : {}),
         imageOnly:!substantive(p)&&p.flags.includes('hasImages')};
     });
   }

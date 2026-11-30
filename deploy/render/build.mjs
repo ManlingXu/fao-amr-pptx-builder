@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {privateOriginals} from './vendor/studio/scripts/private-originals.mjs';
 import { publicFiles } from './vendor/studio/scripts/public-files.mjs';
+import {attachPublisherFigures} from './scripts/publisher-figures.mjs';
 import {attachReadingNotes} from './scripts/reading-notes.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -89,6 +90,7 @@ async function buildLibrary(origin, stage) {
     if (!page || (page.evidenceId && page.evidenceId !== note.evidenceId)) throw Error('Invalid checked slide locator.');
     Object.assign(page,note);
   }
+  Object.assign(catalog.coverage,await attachPublisherFigures(path.join(studio,'dist/figures'),sources,originalEntries));
   catalog.translations = {...catalog.translations,...registry.translations};
   catalog.coverage.checkedEvidencePages = registry.pages.length;
   const searchNotes = await attachReadingNotes(path.join(library,'corpus/reading-notes'),catalog,sources,originalEntries);
