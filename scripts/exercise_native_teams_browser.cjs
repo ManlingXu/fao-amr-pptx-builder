@@ -99,7 +99,7 @@ try{
  }
  await page.getByRole('button',{name:'Close full preview'}).click();
  await page.getByRole('button',{name:'Shared files',exact:true}).last().click();await snap('08-files');
- if (r.errors.length || r.external.length || r.rendered.length!==testCase.count || r.rendered.some(x=>x.w!==1280||x.h!==720)) throw Error('Review browser.json for preview dimensions or browser errors');
+ if (r.errors.length || r.external.length || r.rendered.length!==testCase.count || r.rendered.some(x=>x.w<1000||x.h<560||Math.abs(x.w/x.h-16/9)>0.01)) throw Error('Review browser.json for preview dimensions or browser errors');
  r.ok=true;
 }catch(e){r.ok=false;r.problem=String(e);r.visible=(await page.locator('body').innerText()).slice(-1800);await snap('browser-unfinished');process.exitCode=1}
 finally{

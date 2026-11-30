@@ -26,6 +26,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install local test dependencies
         run: python -m pip install -e ".[test]"
+      - name: Prepare the checksum-pinned NSA template for export tests
+        run: node deploy/render/scripts/prepare-template.mjs
       - name: Run regression tests
         run: python -m pytest
       - name: Check the native Teams HTTP adapter
