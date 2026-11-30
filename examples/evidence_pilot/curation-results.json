@@ -1,0 +1,627 @@
+{
+  "summary": {
+    "raw_rank": {
+      "covered_groups": 9,
+      "target_groups": 13,
+      "answerable_briefs_with_all_groups": 3,
+      "answerable_briefs": 6,
+      "routine_pages": 2,
+      "source_order_inversions": 10,
+      "version_violations": 2,
+      "scope_violations": 0,
+      "planned_ms_median": 14.44
+    },
+    "curation": {
+      "covered_groups": 10,
+      "target_groups": 13,
+      "answerable_briefs_with_all_groups": 4,
+      "answerable_briefs": 6,
+      "routine_pages": 0,
+      "source_order_inversions": 0,
+      "version_violations": 0,
+      "scope_violations": 0,
+      "planned_ms_median": 199.396
+    }
+  },
+  "cases": [
+    {
+      "id": "multi-policy",
+      "out_of_pilot_alternatives": [],
+      "raw_rank": {
+        "slides": [
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            5
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            10
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            6
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            8
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            13
+          ]
+        ],
+        "count": 5,
+        "requested": 5,
+        "target_groups": 2,
+        "covered_target_groups": 1,
+        "routine_pages": [],
+        "publishers": [
+          "Commonwealth Pharmacists Association (CwPAMS partners)"
+        ],
+        "source_order_inversions": 2,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": false,
+        "meets_publisher_target": false,
+        "plan_ms": 27.592
+      },
+      "warnings": [],
+      "curation": {
+        "slides": [
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            5
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            6
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            17
+          ],
+          [
+            "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62",
+            5
+          ],
+          [
+            "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62",
+            17
+          ]
+        ],
+        "count": 5,
+        "requested": 5,
+        "target_groups": 2,
+        "covered_target_groups": 2,
+        "routine_pages": [],
+        "publishers": [
+          "Commonwealth Pharmacists Association (CwPAMS partners)",
+          "International Livestock Research Institute"
+        ],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 254.79
+      }
+    },
+    {
+      "id": "multi-farm",
+      "out_of_pilot_alternatives": [],
+      "raw_rank": {
+        "slides": [
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            5
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            6
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            10
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            13
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            8
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            17
+          ]
+        ],
+        "count": 6,
+        "requested": 6,
+        "target_groups": 3,
+        "covered_target_groups": 1,
+        "routine_pages": [],
+        "publishers": [
+          "Commonwealth Pharmacists Association (CwPAMS partners)"
+        ],
+        "source_order_inversions": 2,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": false,
+        "meets_publisher_target": false,
+        "plan_ms": 14.44
+      },
+      "warnings": [],
+      "curation": {
+        "slides": [
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            5
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            6
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            17
+          ],
+          [
+            "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62",
+            3
+          ],
+          [
+            "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62",
+            10
+          ],
+          [
+            "cgiar-efforts-to-reduce-antimicrobial-use-in-poultry-in-low-a84afe62",
+            12
+          ]
+        ],
+        "count": 6,
+        "requested": 6,
+        "target_groups": 3,
+        "covered_target_groups": 1,
+        "routine_pages": [],
+        "publishers": [
+          "Commonwealth Pharmacists Association (CwPAMS partners)",
+          "International Livestock Research Institute"
+        ],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": false,
+        "meets_publisher_target": true,
+        "plan_ms": 236.847
+      }
+    },
+    {
+      "id": "single-edition",
+      "out_of_pilot_alternatives": [
+        [
+          "vmd-uk-varss-2022",
+          5
+        ]
+      ],
+      "raw_rank": {
+        "slides": [
+          [
+            "vmd-uk-varss-2022",
+            6
+          ],
+          [
+            "vmd-uk-varss-2022",
+            8
+          ],
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            4
+          ]
+        ],
+        "count": 4,
+        "requested": 4,
+        "target_groups": 2,
+        "covered_target_groups": 2,
+        "routine_pages": [],
+        "publishers": [
+          "UK Veterinary Medicines Directorate"
+        ],
+        "source_order_inversions": 4,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 15.594
+      },
+      "warnings": [],
+      "curation": {
+        "slides": [
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            4
+          ],
+          [
+            "vmd-uk-varss-2022",
+            6
+          ],
+          [
+            "vmd-uk-varss-2022",
+            8
+          ]
+        ],
+        "count": 4,
+        "requested": 4,
+        "target_groups": 2,
+        "covered_target_groups": 2,
+        "routine_pages": [],
+        "publishers": [
+          "UK Veterinary Medicines Directorate"
+        ],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 199.396
+      }
+    },
+    {
+      "id": "latest-series",
+      "out_of_pilot_alternatives": [],
+      "raw_rank": {
+        "slides": [
+          [
+            "vmd-uk-varss-2025",
+            2
+          ],
+          [
+            "vmd-uk-varss-2024",
+            3
+          ],
+          [
+            "vmd-uk-varss-2024",
+            5
+          ],
+          [
+            "vmd-uk-varss-2025",
+            4
+          ]
+        ],
+        "count": 4,
+        "requested": 4,
+        "target_groups": 2,
+        "covered_target_groups": 1,
+        "routine_pages": [
+          [
+            "vmd-uk-varss-2025",
+            2
+          ]
+        ],
+        "publishers": [
+          "UK Veterinary Medicines Directorate"
+        ],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [
+          [
+            "vmd-uk-varss-2024",
+            3
+          ],
+          [
+            "vmd-uk-varss-2024",
+            5
+          ]
+        ],
+        "covers_all_targets": false,
+        "meets_publisher_target": true,
+        "plan_ms": 24.112
+      },
+      "warnings": [],
+      "curation": {
+        "slides": [
+          [
+            "vmd-uk-varss-2025",
+            4
+          ],
+          [
+            "vmd-uk-varss-2025",
+            5
+          ],
+          [
+            "vmd-uk-varss-2025",
+            6
+          ],
+          [
+            "vmd-uk-varss-2025",
+            8
+          ]
+        ],
+        "count": 4,
+        "requested": 4,
+        "target_groups": 2,
+        "covered_target_groups": 2,
+        "routine_pages": [],
+        "publishers": [
+          "UK Veterinary Medicines Directorate"
+        ],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 171.393
+      }
+    },
+    {
+      "id": "requested-history",
+      "out_of_pilot_alternatives": [
+        [
+          "vmd-uk-varss-2022",
+          5
+        ]
+      ],
+      "raw_rank": {
+        "slides": [
+          [
+            "vmd-uk-varss-2025",
+            2
+          ],
+          [
+            "vmd-uk-varss-2025",
+            6
+          ],
+          [
+            "vmd-uk-varss-2022",
+            6
+          ],
+          [
+            "vmd-uk-varss-2025",
+            8
+          ],
+          [
+            "vmd-uk-varss-2022",
+            8
+          ]
+        ],
+        "count": 5,
+        "requested": 5,
+        "target_groups": 2,
+        "covered_target_groups": 2,
+        "routine_pages": [
+          [
+            "vmd-uk-varss-2025",
+            2
+          ]
+        ],
+        "publishers": [
+          "UK Veterinary Medicines Directorate"
+        ],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 9.191
+      },
+      "warnings": [],
+      "curation": {
+        "slides": [
+          [
+            "vmd-uk-varss-2025",
+            6
+          ],
+          [
+            "vmd-uk-varss-2025",
+            8
+          ],
+          [
+            "vmd-uk-varss-2022",
+            3
+          ],
+          [
+            "vmd-uk-varss-2022",
+            6
+          ],
+          [
+            "vmd-uk-varss-2022",
+            8
+          ]
+        ],
+        "count": 5,
+        "requested": 5,
+        "target_groups": 2,
+        "covered_target_groups": 2,
+        "routine_pages": [],
+        "publishers": [
+          "UK Veterinary Medicines Directorate"
+        ],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 268.642
+      }
+    },
+    {
+      "id": "cn-policy",
+      "out_of_pilot_alternatives": [],
+      "raw_rank": {
+        "slides": [
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            10
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            5
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            8
+          ]
+        ],
+        "count": 3,
+        "requested": 3,
+        "target_groups": 2,
+        "covered_target_groups": 2,
+        "routine_pages": [],
+        "publishers": [
+          "Commonwealth Pharmacists Association (CwPAMS partners)"
+        ],
+        "source_order_inversions": 2,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 2.404
+      },
+      "warnings": [],
+      "curation": {
+        "slides": [
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            5
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            6
+          ],
+          [
+            "amr-antimicrobial-resistance-and-antimicrobial-stewardship-in-th-ed21ba02",
+            17
+          ]
+        ],
+        "count": 3,
+        "requested": 3,
+        "target_groups": 2,
+        "covered_target_groups": 1,
+        "routine_pages": [],
+        "publishers": [
+          "Commonwealth Pharmacists Association (CwPAMS partners)"
+        ],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": false,
+        "meets_publisher_target": true,
+        "plan_ms": 23.867
+      }
+    },
+    {
+      "id": "unknown-edition",
+      "out_of_pilot_alternatives": [],
+      "raw_rank": {
+        "slides": [],
+        "count": 0,
+        "requested": 4,
+        "target_groups": 0,
+        "covered_target_groups": 0,
+        "routine_pages": [],
+        "publishers": [],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 0.782
+      },
+      "warnings": [
+        "Selected 0 of 4 requested original slides."
+      ],
+      "curation": {
+        "slides": [],
+        "count": 0,
+        "requested": 4,
+        "target_groups": 0,
+        "covered_target_groups": 0,
+        "routine_pages": [],
+        "publishers": [],
+        "source_order_inversions": 0,
+        "scope_violations": [],
+        "version_violations": [],
+        "covers_all_targets": true,
+        "meets_publisher_target": true,
+        "plan_ms": 1.042
+      }
+    }
+  ],
+  "synthetic_structure": {
+    "required_predecessor": {
+      "expected": [
+        3,
+        4
+      ],
+      "raw_rank": {
+        "pages": [
+          4
+        ],
+        "pass": false
+      },
+      "curation": {
+        "pages": [
+          3,
+          4
+        ],
+        "pass": true
+      }
+    },
+    "missing_predecessor": {
+      "expected": [],
+      "raw_rank": {
+        "pages": [
+          4
+        ],
+        "pass": false
+      },
+      "curation": {
+        "pages": [],
+        "pass": true
+      }
+    },
+    "wrong_section": {
+      "expected": [],
+      "raw_rank": {
+        "pages": [
+          4
+        ],
+        "pass": false
+      },
+      "curation": {
+        "pages": [],
+        "pass": true
+      }
+    },
+    "repeated_finding": {
+      "expected": [
+        5
+      ],
+      "raw_rank": {
+        "pages": [
+          5,
+          6
+        ],
+        "pass": false
+      },
+      "curation": {
+        "pages": [
+          5
+        ],
+        "pass": true
+      }
+    }
+  },
+  "index_sha256": "41f64fc8ed1af5e2654c2fb9182f1a312e4cffc0ccd948cc1803ddcfcdac3ca4",
+  "cases_sha256_lf": "fd72fd56e259f53befbbb538ffa9ce9255199d392c523a463268105de636c88c",
+  "source_editions": 9,
+  "pages": 100
+}

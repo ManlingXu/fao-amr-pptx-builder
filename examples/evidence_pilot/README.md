@@ -4,6 +4,8 @@ This directory contains a reproducible, offline evaluation of the Teams presenta
 
 ## Corpus and selection
 
+The [offline retrieval comparison](../../docs/RETRIEVAL_EXPERIMENTS.md) adds a frozen 22-question holdout and measures TF-IDF, local latent semantic indexing, reciprocal rank fusion and bounded query splitting against the service ranker.
+
 The project's 28 November 2026 verification receipt records 184 catalogue entries, 183 verified PPTX files and 4,697 slides. One publisher download differed from its pinned checksum. For this pilot we reverified **nine original files containing 167 slides** and indexed **100** of those slides. The complete corpus has not been reverified in this run. [Catalogue](../public_corpus/amr/catalog.csv) · [Historical receipt](../../docs/studio/corpus-verification.json)
 
 The nine editions cover policy and surveillance material from Italy, Spain, Sweden, Zambia, Ethiopia, Uganda and three UK-VARSS reporting years. They include English, Spanish and Swedish sources. Public availability, language, topic and comparable editions guided document selection. One additional French candidate could not be verified over TLS and was excluded. Within the selected decks, distribute the 100 positions round-robin in sorted source-ID order up to each deck's length, then take evenly spaced original slide ordinals including both endpoints. The checked-in selection pins the resulting ordinals and file hashes. This purposive sample is suitable for checking several extraction and ranking behaviors. It cannot estimate accuracy for the full collection, Arabic sources, PDFs or unseen questions.

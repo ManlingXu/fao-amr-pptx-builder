@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+export PUBLIC_ORIGIN="$(cat /app/teams-origin)"
+export PPT_STUDIO_ENABLE_OPENAI=0
+unset OPENAI_API_KEY DATABASE_URL
+for input in "$PPT_STUDIO_EVIDENCE_MANIFEST" "$PPT_STUDIO_EVIDENCE_CATALOGUE" "$PPT_STUDIO_REUSE_COVERAGE"; do
+  test -s "$input" || { echo "Missing release input: $input" >&2; exit 1; }
+done
+mkdir -p "$PPT_STUDIO_ORIGINALS_DIR" "$PPT_STUDIO_ORIGINAL_CACHE"
+# This role has no routes at the public front door. Avoid printing a local launch password.
+export PPT_STUDIO_ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+python -m scripts.serve_studio --render-teams --port 8768 &
+engine=$!
+node deploy/render/server.mjs &
+web=$!
+trap 'kill "$engine" "$web" 2>/dev/null || true' EXIT
+trap 'exit 143' TERM INT
+wait -n "$engine" "$web"

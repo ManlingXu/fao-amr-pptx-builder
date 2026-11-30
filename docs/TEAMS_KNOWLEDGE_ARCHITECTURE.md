@@ -6,6 +6,8 @@ The public websites demonstrate the experience. Their browser sessions, signed d
 
 ## Decide where a question belongs
 
+For choices among native semantic search, whole-file reading, structured evidence tools and experimental rankers, see the [retrieval options and decision gates](TEAMS_RETRIEVAL_OPTIONS.md).
+
 The [100-slide pilot](../examples/evidence_pilot/README.md) exercises the evidence service independently of the conversational model. The public catalogue adapter reads the existing downloader's verified receipt. The local adapter accepts a bounded, explicitly selected PPTX/PDF manifest. Both produce the same input type for extraction and the same evidence records. A future Graph adapter must materialize an authorized version and supply its stable item identity, edition and permissions before entering this flow.
 
 ```mermaid

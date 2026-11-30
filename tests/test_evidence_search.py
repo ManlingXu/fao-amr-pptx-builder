@@ -5,6 +5,14 @@ import pytest
 from presentation_search.evidence_search import EvidenceIndex
 
 
+def test_spanish_function_words_do_not_retrieve_an_unrelated_slide():
+    record = page()
+    record["objects"] = [obj(record, 1, "text", "Una encuesta: cómo informar al consejo sobre ganadería.")]
+    index = EvidenceIndex([record])
+    assert index.search("¿Cómo calcular el desplazamiento al rojo de una galaxia distante?")["results"] == []
+    assert index.search("encuesta sobre ganadería")["results"][0]["page_id"] == record["page_id"]
+
+
 def page(number=1, source="sample", kind="pptx"):
     return {
         "page_id": f"ev1-{'a' * 64}:p{number}",

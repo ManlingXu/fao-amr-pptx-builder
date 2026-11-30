@@ -8,7 +8,7 @@ import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from uuid import uuid4
 
 from .models import SlideDocument
@@ -42,6 +42,7 @@ class DraftJobs:
         self.provider = provider
         self.pool = None
         self.slots = BoundedSemaphore(12)
+        self._status_io = Lock()
 
     def start(self):
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -68,7 +69,12 @@ class DraftJobs:
             json.dump(record, output, ensure_ascii=False)
             output.flush()
             os.fsync(output.fileno())
-        os.replace(output.name, folder / "status.json")
+        try:
+            # On Windows an open polling reader prevents atomic replacement.
+            with self._status_io:
+                os.replace(output.name, folder / "status.json")
+        finally:
+            Path(output.name).unlink(missing_ok=True)
 
     def submit(self, owner: str, title: str, slides: list[SlideDocument], template=None) -> dict:
         return self._submit(owner, title, slides, template)
@@ -190,7 +196,8 @@ class DraftJobs:
         if not re.fullmatch("[0-9a-f]{32}", job_id):
             raise KeyError(job_id)
         try:
-            record = json.loads((self.root / job_id / "status.json").read_text(encoding="utf-8"))
+            with self._status_io:
+                record = json.loads((self.root / job_id / "status.json").read_text(encoding="utf-8"))
         except FileNotFoundError:
             raise KeyError(job_id) from None
         if record.pop("owner") != owner:

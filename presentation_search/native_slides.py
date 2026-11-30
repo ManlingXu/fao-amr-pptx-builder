@@ -1,0 +1,230 @@
+"""Native source reassembly and original-to-output verification for Teams Studio."""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+from collections import Counter
+from copy import deepcopy
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from pptx import Presentation
+from pptx.util import Inches
+
+from .assembly import A, P, R, PRES, _Source, _dims, _parse, _xml, assemble_slides
+from .providers.base import read_bounded
+from .evidence_ingest import extract_pages
+from .reuse_eligibility import assess_rights
+
+DEFAULT_SIZE = (12192000, 6858000)
+NOTE_SIZE = (6858000, 9144000)
+
+
+def _scale_attributes(node, ratio, specification):
+    for tag, attributes in specification.items():
+        for element in node.iter(tag):
+            for key in attributes:
+                if element.get(key):
+                    element.set(key, str(round(int(element.get(key)) * ratio)))
+
+
+def fit_canvas(path, fitted, size):
+    """Fit each original master/layout/slide to a common canvas using a uniform scale."""
+    with ZipFile(path) as original:
+        src = _Source(original)
+        width, height = _dims(src.root.find(P+"sldSz"))
+        if (width,height) == size and _dims(src.root.find(P+"notesSz")) == NOTE_SIZE:
+            return path
+        scale = min(size[0]/width, size[1]/height)
+        dx, dy = (size[0]-width*scale)/2, (size[1]-height*scale)/2
+        with ZipFile(fitted,"w",compression=ZIP_DEFLATED) as target:
+            for name in original.namelist():
+                data = original.read(name)
+                if name == PRES:
+                    for tag, dims in (("sldSz",size),("notesSz",NOTE_SIZE)):
+                        elem = src.root.find(P+tag)
+                        elem.set("cx",str(dims[0]))
+                        elem.set("cy",str(dims[1]))
+                        elem.attrib.pop("type",None)
+                    data = _xml(src.root)
+                elif name.endswith(".xml") and any(name.startswith("ppt/"+d+"/") for d in ("slides","slideLayouts","slideMasters")):
+                    node = _parse(data)
+                    tree = node.find(P+"cSld/"+P+"spTree")
+                    if tree is None:
+                        target.writestr(name,data)
+                        continue
+                    for shape in tree:
+                        if shape.tag in {P+"nvGrpSpPr",P+"grpSpPr",P+"extLst"}:
+                            continue
+                        for xp in (P+"spPr/"+A+"xfrm", P+"grpSpPr/"+A+"xfrm", P+"xfrm"):
+                            xf = shape.find(xp)
+                            if xf is None:
+                                continue
+                            for tag, keys, shifts in (("off",("x","y"),(dx,dy)),("ext",("cx","cy"),(0,0))):
+                                part=xf.find(A+tag)
+                                if part is not None:
+                                    for key,shift in zip(keys,shifts):
+                                        part.set(key,str(round(int(part.attrib[key])*scale+shift)))
+                        if scale != 1 and shape.tag != P+"grpSp":
+                            _scale_attributes(shape,scale,{
+                                A+"rPr":("sz",), A+"defRPr":("sz",), A+"endParaRPr":("sz",), A+"ln":("w",),
+                                A+"bodyPr":("lIns","rIns","bIns","tIns"), A+"gridCol":("w",), A+"tr":("h",)})
+                    styles=node.find(P+"txStyles")
+                    if styles is not None and scale != 1:
+                        _scale_attributes(styles,scale,{A+"defRPr":("sz",)})
+                    data = _xml(node)
+                target.writestr(name,data)
+    return fitted
+
+
+def inventory(path, number):
+    """Fingerprint editable scientific payloads independently of output part names."""
+    with ZipFile(path) as archive:
+        src = _Source(archive)
+        part = src.select(number)
+        root = _parse(archive.read(part))
+        tree = root.find(P+"cSld/"+P+"spTree")
+        if tree is None:
+            raise ValueError("Native slide has no shape tree")
+        items = Counter()
+        for tag in ("pic","graphicFrame","grpSp","cxnSp"):
+            items[("shape",tag)] = len(list(tree.iter(P+tag)))
+        for shape in tree.iter(P+"sp"):
+            text = tuple(t.text for t in shape.iter(A+"t") if t.text)
+            if text:
+                items[("text_shape",text)] += 1
+        for table in tree.iter(A+"tbl"):
+            cells=tuple(tuple(tuple(t.text or "" for t in cell.iter(A+"t")) for cell in row.findall(A+"tc"))
+                        for row in table.findall(A+"tr"))
+            items[("table",cells)] += 1
+        for e in tree.iter(A+"srcRect"):
+            items[("crop",tuple(sorted(e.attrib.items())))] += 1
+        for color in tree.iter(A+"srgbClr"):
+            items[("direct_color",color.get("val"))] += 1
+        notes = []
+        visited = set()
+        def dependencies(owner):
+            for rel, target, external in src.rels(owner).values():
+                kind = rel.rsplit("/",1)[-1]
+                if kind == "hyperlink" and external:
+                    items[("hyperlink",target)] += 1
+                elif kind == "notesSlide":
+                    note = _parse(archive.read(target))
+                    for shape in note.iter(P+"sp"):
+                        ph=shape.find(P+"nvSpPr/"+P+"nvPr/"+P+"ph")
+                        if ph is None or ph.get("type")=="body":
+                            notes.extend(t.text for t in shape.iter(A+"t") if t.text)
+                elif not external and kind not in {"slide","slideLayout","slideMaster","notesMaster"} and target not in visited:
+                    visited.add(target)
+                    blob=archive.read(target)
+                    if target.endswith(".xml"):
+                        from lxml import etree
+                        blob=etree.tostring(_parse(blob),method="c14n",exclusive=True)
+                    items[(kind, hashlib.sha256(blob).hexdigest())] += 1
+                    dependencies(target)
+        dependencies(part)
+    return items, notes
+
+
+def verify_native(original, output, position):
+    expected, notes = original
+    actual, final_notes = inventory(output,position)
+    missing = expected - actual
+    if missing:
+        raise ValueError("Native slide payload changed: " + ", ".join(sorted({key[0] for key in missing})))
+    remaining = iter(final_notes)
+    if any(not any(value == excerpt for value in remaining) for excerpt in notes):
+        raise ValueError("Original speaker notes changed")
+    return {"verified":True,"original_text_shapes":sum(v for k,v in expected.items() if k[0]=="text_shape"),
+            "tables":sum(v for k,v in expected.items() if k[0]=="table"),
+            "charts":sum(v for k,v in expected.items() if k[0]=="chart"),
+            "images":sum(v for k,v in expected.items() if k[0]=="image"),
+            "embedded_workbooks":sum(v for k,v in expected.items() if k[0]=="package"),
+            "groups":expected[("shape","grpSp")],"original_notes_runs":len(notes)}
+
+
+def _cover(path, topic, audience, language, size):
+    deck=Presentation()
+    deck.slide_width, deck.slide_height=size
+    page=deck.slides.add_slide(deck.slide_layouts[0])
+    page.shapes.title.text=topic
+    page.placeholders[1].text=audience
+    for shape in (page.shapes.title,page.placeholders[1]):
+        for para in shape.text_frame.paragraphs:
+            if re.search(r"[\u0600-\u06ff]", para.text):
+                props=para._p.get_or_add_pPr()
+                props.set("rtl","1")
+                props.set("algn","r")
+    deck.save(path)
+
+
+def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFAULT_SIZE):
+    paths, snapshots, fingerprints, records, picks, originals = {}, {}, [], [], [], {}
+    has_cover = settings["count"] >= 2
+    if has_cover:
+        cover=work/"cover.pptx"
+        _cover(cover,topic,settings["audience"],settings["language"],size)
+        picks.append((fit_canvas(cover,work/"cover-fit.pptx",size),1))
+        records.append({"kind":"cover","outputSlide":1,"title":topic,"source_id":None,
+                        "assemblyMode":"generated cover","role":"cover"})
+    for row,card in zip(rows,cards,strict=True):
+        source=row["deck_id"]
+        if row["format"]!="pptx":
+            raise ValueError("Complete native slide reuse requires a PPTX original. Use explicit reconstruction for PDF excerpts.")
+        if source not in paths:
+            with evidence.open_source(source) as original:
+                data=read_bounded(original)
+            if hashlib.sha256(data).hexdigest()!=row["source_hash"]:
+                raise ValueError("Original source SHA-256 mismatch")
+            snapshot=work/(source+".pptx")
+            snapshot.write_bytes(data)
+            snapshots[source]=snapshot
+            paths[source]=fit_canvas(snapshot,work/(source+"-fit.pptx"),size)
+            original_pages=extract_pages(snapshot,source,expected_sha256=row["source_hash"],
+                                         page_numbers=[r["slide_number"] for r in rows if r["deck_id"]==source])
+            originals[source]={p["page_number"]:p for p in original_pages}
+        n=row["slide_number"]
+        actual=evidence._row(originals[source][n],row["preferred"],row["query"],native=True)
+        if any(actual[k]!=row[k] for k in ("slide_id","source_hash","claims","title","title_reference")):
+            raise ValueError("Original-page identity, title or selected source passages changed.")
+        meta=evidence.sources[source]
+        rights=assess_rights(meta,original_page=n,approval=meta.get("reuse_approval"),page_record=originals[source][n])
+        if not rights["permitted"] or not row.get("reuse_eligibility",{}).get("nativeReuse"):
+            raise ValueError("Whole-slide reuse could not be verified for this original page.")
+        fingerprints.append(inventory(snapshots[source],n))
+        picks.append((paths[source],n))
+        records.append({"kind":"source_slide","outputSlide":len(picks),"page_id":row["slide_id"],
+                        "source_id":source,"source_sha256":row["source_hash"],"original_page":n,
+                        "sourcePage":row["source_url"],"deckTitle":row["deck_title"],"slideNumber":n,
+                        "slideId":row["slide_id"],"sourceHash":row["source_hash"],"title":row["title"],
+                        "claims":row["claims"],"visual":None,"sourceLanguage":row["language"],"issued":row["issued"],
+                        "title_reference":row.get("title_reference"),"reuse_eligibility":row["reuse_eligibility"],
+                        "assemblyMode":"complete original slide","presenterNote":card["notes"],
+                        "role":row.get("role","content"),"selection_reason":row["reason"],
+                        "dependency_page_ids":row.get("dependency_page_ids",[])})
+    warnings=assemble_slides(picks,output,native_reuse=True)["warnings"]
+    # Add provenance to notes without modifying any publisher slide/chart XML.
+    deck=Presentation(output)
+    for pos,record in enumerate(records):
+        if record["kind"]=="cover":
+            continue
+        frame=deck.slides[pos].notes_slide.notes_text_frame
+        rights=record["reuse_eligibility"]
+        credit=" · ".join(dict.fromkeys(v for v in rights["attribution"].values() if v))
+        for value in (record["presenterNote"],record["deckTitle"]+" · Original page "+str(record["original_page"]),
+                      record["sourcePage"],record["source_sha256"],record["page_id"],credit,rights["sourceNotice"],
+                      rights["rightsNotice"],rights["licenseUrl"],
+                      "Reassembled for this presentation with canvas fitting and source notes. Template decisions are recorded in the QA report."):
+            if value:
+                p=frame.add_paragraph()
+                p.text=value
+                if value in (record["sourcePage"],rights["licenseUrl"]):
+                    p.runs[0].hyperlink.address=value
+        for claim in record["claims"]:
+            for ref in claim["references"]:
+                frame.add_paragraph().text=f"{ref['object_id']} · {ref['field']} [{ref['start']}:{ref['end']}] · {ref['excerpt']}"
+    deck.save(output)
+    for origin,record in zip(fingerprints,records[int(has_cover):],strict=True):
+        record["native_integrity"]=verify_native(origin,output,record["outputSlide"])
+    return records,warnings,fingerprints

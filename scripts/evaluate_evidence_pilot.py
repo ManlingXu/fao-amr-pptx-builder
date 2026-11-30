@@ -180,17 +180,18 @@ def chart_content(audit, shape, extracted):
             series_index += 1
             name = series.name
             audit.compare("chart_series_name", name, row.get("name"), sid)
-            if not name or not hasattr(plot, "categories") or plot.categories.depth != 1:
-                audit.record("chart_values", "skipped", sid, "Values require named one-level category series")
+            if not name or not hasattr(plot, "categories") or not plot.categories.depth:
+                audit.record("chart_values", "skipped", sid, "Values require a named category series")
                 continue
-            categories = [str(c.label) for c in plot.categories]
+            categories = plot.categories.flattened_labels
             values = series.values
             expected = [(i, categories[i], value) for i, value in enumerate(values)
                         if i < len(categories) and value is not None and categories[i]]
             points = row.get("points", [])
             try:
                 same = len(expected) == len(points) and all(
-                    i == point["index"] and label == point["category"] and
+                    i == point["index"] and " / ".join(label) == point["category"] and
+                    (len(label) == 1 or list(label) == point.get("category_path")) and
                     math.isclose(float(value), float(point["value"]), rel_tol=1e-13, abs_tol=0.0)
                     for (i, label, value), point in zip(expected, points))
             except (TypeError, ValueError, KeyError):
@@ -335,7 +336,7 @@ def main():
             "min_year denotes inclusive publication year; pages with unknown publication year are ineligible when filtered.",
             "Scores compare plain word overlap with the actual versioned EvidenceIndex strategy. No embeddings or paid models.",
             "The PPTX oracle compares selected slide parts, nonblank native text, notes bodies, tables, embedded pictures "
-            "and supported named one-level chart series. It does not render slides, OCR pictures or verify PDF content.",
+            "and supported named category chart series, including hierarchical labels. It does not render slides, OCR pictures or verify PDF content.",
             "Chart values use python-pptx numeric values and plot categories; no claims about chart axes or visual semantics.",
             "Checked counts mean compared values. Missing, extra and skipped entries are reported separately.",
         ],

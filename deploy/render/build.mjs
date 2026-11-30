@@ -52,6 +52,12 @@ async function buildStudio(origin, output, searchNotes) {
     type:'text/javascript; charset=utf-8', size:Buffer.byteLength(publicConfig), body:publicConfig,
     binary:false, etag:'"'+createHash('sha256').update(publicConfig).digest('hex').slice(0,24)+'"',
   };
+  if(process.env.PPT_NATIVE_TEAMS_UPSTREAM){
+    const module="import {staticResponse} from '../vendor/studio/scripts/static-response.mjs';\n"+
+      "const assets="+JSON.stringify(assets)+";\nexport default {fetch:request=>staticResponse(assets,request)};\n";
+    await writeFile(output,module);
+    return;
+  }
   await build({
     absWorkingDir:studio, entryPoints:['scripts/worker-entry.mjs'], outfile:output,
     format:'esm', platform:'browser', target:'es2022', bundle:true, minifySyntax:true,
