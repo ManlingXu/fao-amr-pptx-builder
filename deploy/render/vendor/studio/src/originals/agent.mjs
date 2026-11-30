@@ -60,6 +60,12 @@ function repeatedPositions(rows){
   });
   return repeated;
 }
+export function answerText(rows) {
+  return rows.map(({title,summary})=>{
+    if(rows.length===1 || !title || summary.toLocaleLowerCase().startsWith(title.toLocaleLowerCase()))return summary;
+    return title+' — '+summary;
+  }).join('\n\n');
+}
 const contentField=field=>!['slide title','search label','catalogue publication date','catalogue edition'].includes(field);
 function filename(topic){return (clean(topic,75).replace(/[^\p{L}\p{N} -]/gu,'').trim()||'AMR briefing')+'.pptx';}
 export async function originalTurn({body,env,fetcher,visitor}){
@@ -452,7 +458,7 @@ export async function originalTurn({body,env,fetcher,visitor}){
       if(result.length<count)state.reply+='\n\n'+t('I could verify '+result.length+' of the '+count+' requested matches.','要求的 '+count+' 个匹配结果中，已核实 '+result.length+' 个。');
     }else{
       const gap=reportedGap||checkReason;
-      state.reply=result.map(r=>r.summary).join('\n\n')+(gap?'\n\n'+gap:'');
+      state.reply=answerText(result)+(gap?'\n\n'+gap:'');
     }
     state.researchKeys=state.citations.map(r=>r.evidenceId).slice(0,32);
     return state;
