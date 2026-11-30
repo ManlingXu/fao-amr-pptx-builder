@@ -10,6 +10,7 @@ import io
 import os
 import posixpath
 import tempfile
+import unicodedata
 from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
@@ -364,6 +365,8 @@ def _preserve_reason(slide, layout, master):
            for parent in (layout, master) for shape in _tree(parent)):
         return "source master/layout artwork or attribution"
     for shape in _tree(slide):
+        if _role(shape) in {"ftr", "footer", "hdr", "header"} and any((n.text or "").strip() for n in shape.iter(A+"t")):
+            return "source header, footer or attribution"
         if shape.tag == P+"sp" and shape.find(P+"spPr/"+A+"prstGeom") is not None:
             return "source drawing geometry"
         if any(n.tag in {A+"schemeClr", A+"fillRef", A+"lnRef", A+"effectRef"} for n in shape.iter()):
@@ -398,17 +401,35 @@ def _write_role_title(shape, original, choice, text):
     ET.SubElement(body, A+"lstStyle")
     old_p = reference.find(A+"p")
     old_run = old_p.find(A+"r/"+A+"rPr") if old_p is not None else None
-    for line in text.split("\n"):
+    authored_paragraphs = source_body.findall(A+"p")
+    for i, line in enumerate(text.split("\n")):
         paragraph = ET.SubElement(body, A+"p")
         old_props = old_p.find(A+"pPr") if old_p is not None else None
+        attrs = {}
         if old_props is not None:
             attrs = {key:old_props.get(key) for key in ("algn", "rtl", "fontAlgn") if key in old_props.attrib}
+        authored = authored_paragraphs[min(i,len(authored_paragraphs)-1)] if authored_paragraphs else None
+        authored_props = authored.find(A+"pPr") if authored is not None else None
+        authored_run = authored.find(A+"r/"+A+"rPr") if authored is not None else None
+        rtl = authored_props.get("rtl") if authored_props is not None else None
+        if rtl is None:
+            first_strong = next((unicodedata.bidirectional(c) for c in line if unicodedata.bidirectional(c) in {"L","R","AL"}), "")
+            if first_strong in {"R","AL"}:
+                rtl = "1"
+        if rtl is not None:
+            attrs["rtl"] = rtl
+            if rtl in {"1","true"}:
+                attrs["algn"] = authored_props.get("algn","r") if authored_props is not None else "r"
+        if attrs:
             ET.SubElement(paragraph, A+"pPr", **attrs)
         run = ET.SubElement(paragraph, A+"r")
+        run_attrs = {key:old_run.get(key) for key in ("sz", "b", "i", "u", "kern", "spc", "baseline")
+                     if old_run is not None and key in old_run.attrib}
+        if authored_run is not None:
+            run_attrs.update({key:authored_run.get(key) for key in ("lang","altLang") if key in authored_run.attrib})
+        if old_run is not None or run_attrs:
+            props = ET.SubElement(run, A+"rPr", **run_attrs)
         if old_run is not None:
-            attrs = {key:old_run.get(key) for key in ("sz", "b", "i", "u", "kern", "spc", "baseline")
-                     if key in old_run.attrib}
-            props = ET.SubElement(run, A+"rPr", **attrs)
             for child in old_run:
                 if child.tag in {A+"latin", A+"ea", A+"cs"}:
                     ET.SubElement(props, child.tag, typeface=child.get("typeface", ""))

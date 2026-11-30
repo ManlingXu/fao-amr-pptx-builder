@@ -2,20 +2,17 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 from collections import Counter
-from copy import deepcopy
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from pptx import Presentation
-from pptx.util import Inches
 
 from .assembly import A, P, R, PRES, _Source, _dims, _parse, _xml, assemble_slides
 from .providers.base import read_bounded
 from .evidence_ingest import extract_pages
-from .reuse_eligibility import assess_rights
+from .reuse_eligibility import assess_rights, native_page_rights_flags
 
 DEFAULT_SIZE = (12192000, 6858000)
 NOTE_SIZE = (6858000, 9144000)
@@ -36,7 +33,7 @@ def fit_canvas(path, fitted, size):
         width, height = _dims(src.root.find(P+"sldSz"))
         if (width,height) == size and _dims(src.root.find(P+"notesSz")) == NOTE_SIZE:
             return path
-        scale = min(size[0]/width, size[1]/height)
+        scale = min(1.0,size[0]/width, size[1]/height)
         dx, dy = (size[0]-width*scale)/2, (size[1]-height*scale)/2
         with ZipFile(fitted,"w",compression=ZIP_DEFLATED) as target:
             for name in original.namelist():
@@ -161,6 +158,31 @@ def _cover(path, topic, audience, language, size):
 
 def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFAULT_SIZE):
     paths, snapshots, fingerprints, records, picks, originals = {}, {}, [], [], [], {}
+    requested_size=size
+    dimensions={}
+    for row in rows:
+        source=row["deck_id"]
+        if row["format"]!="pptx":
+            raise ValueError("Complete native slide reuse requires a PPTX original. Use explicit reconstruction for PDF excerpts.")
+        if source not in snapshots:
+            with evidence.open_source(source) as original:
+                data=read_bounded(original)
+            if hashlib.sha256(data).hexdigest()!=row["source_hash"]:
+                raise ValueError("Original source SHA-256 mismatch")
+            source_folder=work/f"source-{len(snapshots)+1}"
+            source_folder.mkdir()
+            snapshot=source_folder/"original.pptx"
+            snapshot.write_bytes(data)
+            snapshots[source]=snapshot
+            with ZipFile(snapshot) as archive:
+                dimensions[source]=_dims(_Source(archive).root.find(P+"sldSz"))
+            width,height=dimensions[source]
+            size=max(size[0],width),max(size[1],height)
+            original_pages=extract_pages(snapshot,source,expected_sha256=row["source_hash"],
+                                         page_numbers=[r["slide_number"] for r in rows if r["deck_id"]==source])
+            originals[source]={p["page_number"]:p for p in original_pages}
+    for source,path in snapshots.items():
+        paths[source]=fit_canvas(path,path.parent/"fit.pptx",size)
     has_cover = settings["count"] >= 2
     if has_cover:
         cover=work/"cover.pptx"
@@ -170,27 +192,16 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
                         "assemblyMode":"generated cover","role":"cover"})
     for row,card in zip(rows,cards,strict=True):
         source=row["deck_id"]
-        if row["format"]!="pptx":
-            raise ValueError("Complete native slide reuse requires a PPTX original. Use explicit reconstruction for PDF excerpts.")
-        if source not in paths:
-            with evidence.open_source(source) as original:
-                data=read_bounded(original)
-            if hashlib.sha256(data).hexdigest()!=row["source_hash"]:
-                raise ValueError("Original source SHA-256 mismatch")
-            snapshot=work/(source+".pptx")
-            snapshot.write_bytes(data)
-            snapshots[source]=snapshot
-            paths[source]=fit_canvas(snapshot,work/(source+"-fit.pptx"),size)
-            original_pages=extract_pages(snapshot,source,expected_sha256=row["source_hash"],
-                                         page_numbers=[r["slide_number"] for r in rows if r["deck_id"]==source])
-            originals[source]={p["page_number"]:p for p in original_pages}
         n=row["slide_number"]
         actual=evidence._row(originals[source][n],row["preferred"],row["query"],native=True)
         if any(actual[k]!=row[k] for k in ("slide_id","source_hash","claims","title","title_reference")):
             raise ValueError("Original-page identity, title or selected source passages changed.")
         meta=evidence.sources[source]
         release=evidence.release_decision(source,n)
-        rights=release or assess_rights(meta,original_page=n,approval=meta.get("reuse_approval"),page_record=originals[source][n])
+        page=originals[source][n]
+        with ZipFile(snapshots[source]) as archive:
+            page["rights_flags"]=native_page_rights_flags(_Source(archive),n,catalog_row=meta)
+        rights=assess_rights(meta,original_page=n,approval=evidence.operator_approval(source,n),page_record=page)
         if (not rights["permitted"] or (release is not None and not release["nativeReuse"])
                 or not row.get("reuse_eligibility",{}).get("nativeReuse")):
             raise ValueError("Whole-slide reuse could not be verified for this original page.")
@@ -204,8 +215,11 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
                         "title_reference":row.get("title_reference"),"reuse_eligibility":row["reuse_eligibility"],
                         "assemblyMode":"complete original slide","presenterNote":card["notes"],
                         "role":row.get("role","content"),"selection_reason":row["reason"],
+                        "canvas_fit":{"original_emu":list(dimensions[source]),"output_emu":list(size),"scale":1.0},
                         "dependency_page_ids":row.get("dependency_page_ids",[])})
     warnings=assemble_slides(picks,output,native_reuse=True)["warnings"]
+    if requested_size!=size:
+        warnings.append("The common canvas was enlarged to preserve original text, chart and group sizes and prevent paragraph reflow.")
     # Add provenance to notes without modifying any publisher slide/chart XML.
     deck=Presentation(output)
     for pos,record in enumerate(records):

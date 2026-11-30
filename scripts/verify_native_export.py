@@ -3,7 +3,6 @@ import argparse
 from collections import Counter
 import hashlib
 import json
-import math
 from pathlib import Path
 
 from pptx import Presentation
@@ -78,7 +77,7 @@ def compare(original_dir, output, records):
         missing=expected-actual
         sw,sh=document.slide_width,document.slide_height
         dw,dh=dest.slide_width,dest.slide_height
-        scale=min(dw/sw,dh/sh)
+        scale=min(1.,dw/sw,dh/sh)
         dx,dy=(dw-sw*scale)/2,(dh-sh*scale)/2
         deviations=[]
         for ident,(x,y,w,h) in original_bounds.items():
@@ -90,11 +89,14 @@ def compare(original_dir, output, records):
                  for kind in sorted({feature[0] for feature in expected})}
         note_ok=all(line in all_notes for line in notes.splitlines() if line.strip())
         refs_ok=row["page_id"] in all_notes and row["source_sha256"] in all_notes
+        maximum=max(deviations,default=0)
+        geometry_ok=len(deviations)==len(original_bounds) and maximum<=0.00001
         checks.append({"output":row["outputSlide"],"source":key,"original_page":row["original_page"],
                        "original_canvas":[sw,sh],"checked":checked,"missing_kinds":sorted({v[0] for v in missing}),
-                       "original_notes_present":note_ok,"edition_and_page_in_notes":refs_ok,
-                       "geometry_samples":len(deviations),"max_uniform_fit_deviation":round(max(deviations,default=0),6),
-                       "passed":not missing and note_ok and refs_ok})
+                       "original_notes_characters":len(notes.strip()),"original_notes_present":note_ok,
+                       "edition_and_page_in_notes":refs_ok,"geometry_samples":len(deviations),
+                       "max_uniform_fit_deviation":round(maximum,6),"geometry_verified":geometry_ok,
+                       "passed":not missing and note_ok and refs_ok and geometry_ok})
     return {"passed":all(c["passed"] for c in checks),"count":len(checks),"slides":checks}
 
 

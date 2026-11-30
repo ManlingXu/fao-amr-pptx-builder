@@ -299,16 +299,18 @@ class StudioService:
             if min(pos, dst) < 0 or max(pos, dst) >= len(state.selected):
                 return ("请输入当前提纲中的页码。" if zh else "Use a slide number from the current outline."), False
             row = state.selected[pos]
+            output_number=conversation._number(match[1])
             if action == "why":
                 slide = self._slides(state)[pos]
                 return (f"{slide['source']} · {slide['page']}\n{slide['evidence']}\n{row['reason']}", False)
             if action == "move":
                 state.selected.insert(dst, state.selected.pop(pos))
-                return (f"已将第 {pos+1} 页移至第 {dst+1} 页。" if zh else f"Moved slide {pos+1} to {dst+1}."), False
+                destination=conversation._number(match[2])
+                return (f"已将第 {output_number} 页移至第 {destination} 页。" if zh else f"Moved slide {output_number} to {destination}."), False
             if action == "delete":
                 state.excluded.add(state.selected.pop(pos)["slide_id"])
                 state.settings["count"] = max(1, len(state.selected)+self._cover_count(state))
-                return (f"已移除第 {pos+1} 页。" if zh else f"Removed slide {pos+1}."), False
+                return (f"已移除第 {output_number} 页。" if zh else f"Removed slide {output_number}."), False
             query = match[2].strip()
             if not conversation.Features.of(query).places:
                 places = conversation.Features.of(state.topic).places
@@ -322,7 +324,7 @@ class StudioService:
             state.selected[pos] = picks[0]
             if replacement_scope:
                 state.evidence_scope = {r["deck_id"] for r in state.selected}
-            return (f"已替换第 {pos+1} 页。" if zh else f"Replaced slide {pos+1}."), True
+            return (f"已替换第 {output_number} 页。" if zh else f"Replaced slide {output_number}."), True
         return None
 
     def _adapt(self, state, reserve, feedback="", all_pages=True):
@@ -394,8 +396,9 @@ class StudioService:
             if not self.evidence or action != "chat":
                 raise ValueError("Pinned page selection requires an original-page outline.")
             topic = message.strip() or state.topic or "Selected original pages"
+            same_format=self._native(state)==self._native(candidate)
             candidate.selected = self.evidence.selection(selection, topic, min_year=candidate.settings["min_year"],
-                                                         reviewed=state.selected,native=self._native(candidate))
+                                                         reviewed=state.selected if same_format else (),native=self._native(candidate))
             candidate.evidence_scope = {r["deck_id"] for r in candidate.selected}
             candidate.excluded, candidate.adaptations, candidate.warnings = set(), {}, []
             candidate.topic, candidate.model_used = topic, False
@@ -424,6 +427,14 @@ class StudioService:
         changed = {k for k, val in candidate.settings.items() if state.settings[k] != val}
         # A form change takes effect on export as well as on chat.
         changing_topic = action == "chat" and conversation._TOPIC_CHANGE.fullmatch(text)
+        if state.selected and self._native(state)!=self._native(candidate) and not changing_topic:
+            refs=[{"source_id":r["deck_id"],"source_sha256":r["source_hash"],"page_number":r["slide_number"]}
+                  for r in state.selected]
+            candidate.selected=self.evidence.selection(refs,candidate.topic,min_year=candidate.settings["min_year"],
+                                                       native=self._native(candidate))
+            if "count" not in changed:
+                total=len(refs)+int(self._native(candidate) and (len(refs)>1 or state.settings["count"]>=2))
+                candidate.settings=_settings(candidate.settings,{"count":total})
         if state.topic and not changing_topic and changed & {"min_year", "count"}:
             if "min_year" in changed:
                 candidate.selected = self._search(candidate, candidate.topic, candidate.settings["count"]-self._cover_count(candidate), candidate.excluded)
@@ -449,7 +460,10 @@ class StudioService:
             topic = conversation._TOPIC_CHANGE.fullmatch(text)[1].strip()
             reply = self._new_outline(candidate, topic, reserve_model, zh)
         elif conversation._OVERVIEW.fullmatch(text):
-            reply = "\n".join(f"{i}. {s['title']}" for i, s in enumerate(self._slides(candidate), 1))
+            titles=[s["title"] for s in self._slides(candidate)]
+            if titles and self._cover_count(candidate):
+                titles.insert(0,candidate.topic)
+            reply = "\n".join(f"{i}. {title}" for i,title in enumerate(titles,1))
             reply = reply or ("当前提纲为空。" if zh else "The outline is empty.")
         else:
             edit = self._edit(candidate, text, zh)

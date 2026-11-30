@@ -22,7 +22,7 @@ def has_rights_notice(text, catalog_row=None):
     if ogl:
         text = re.sub(r"©\s*(?:the\s+)?crown copyright(?:\s+\d{4})?\s*(?=$|[;|\n\r])", "", text, flags=re.I)
     if ogl and (
-            catalog_row.get("publisher","").strip().casefold() in {"uk veterinary medicines directorate", "veterinary medicines directorate"}):
+            (catalog_row.get("publisher") or "").strip().casefold() in {"uk veterinary medicines directorate", "veterinary medicines directorate"}):
         # This is the licensor's own footer in the inspected UK-VARSS layouts.
         # Require a complete credit; a joint copyright remains reviewable.
         text = re.sub(r"©\s*(?:copyright\s*)?(?:\d{4}\s+)?(?:VMD|(?:UK )?Veterinary Medicines Directorate)"
@@ -78,7 +78,7 @@ def _approval_matches(row, page, approval):
     pages = approval.get("pages")
     return bool(
         row.get("id") and row.get("id") == approval.get("source_id")
-        and re.fullmatch("[a-f0-9]{64}", row.get("sha256", ""))
+        and re.fullmatch("[a-f0-9]{64}", row.get("sha256") or "")
         and row["sha256"] == approval.get("source_sha256")
         and approval.get("scope") == "whole-slide"
         and approval.get("decision") in {"allow", "deny"}

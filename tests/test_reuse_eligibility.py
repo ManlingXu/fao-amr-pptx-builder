@@ -98,7 +98,10 @@ def test_complete_inventory_includes_source_only_pages_historical_gaps_and_unkno
     index = _json(tmp_path/"index.json",{"pages":[{**PAGE,"source_sha256":digest}]})
     pack = _json(tmp_path/"pack.json",{"sources":[{"id":"absent","expectedSha256":"f"*64}],
                       "pages":[{"sourceId":"absent","page":1,"titleKind":"locator"}]})
-    result = build(catalog,verified,fetched,index,tmp_path,pack)
+    grant = {"source_id":"absent","source_sha256":"f"*64,"scope":"whole-slide","decision":"allow",
+             "pages":[1],"reviewer":"Fixture rights reviewer","reference":"Fixture permit 9"}
+    approvals = _json(tmp_path/"approvals.json",[grant,{**grant,"source_id":"sample","pages":[2]}])
+    result = build(catalog,verified,fetched,index,tmp_path,pack,approvals)
     assert result["totals"]["knownCataloguePages"] == 3
     assert result["totals"]["unknownPageCountDocuments"] == 1
     assert result["totals"]["nativeEligiblePages"] == 2
@@ -106,4 +109,7 @@ def test_complete_inventory_includes_source_only_pages_historical_gaps_and_unkno
     assert result["sources"]["sample"]["pages"][0]["machineIndexed"] is False
     assert result["sources"]["sample"]["pages"][0]["nativeReuse"] is True
     assert result["sources"]["absent"]["fetchIssue"]["reason"] == "unavailable"
+    assert result["sources"]["absent"]["pages"][0]["reuseApproval"] == grant
+    assert result["sources"]["absent"]["pages"][0]["nativeReuse"] is False
+    assert "reuseApproval" not in result["sources"]["sample"]["pages"][1]
     assert result["sources"]["unknown"]["pageCount"] is None

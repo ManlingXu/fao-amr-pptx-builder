@@ -11,13 +11,14 @@ from urllib.parse import urlsplit
 import httpx
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
+from pptx.enum.shapes import MSO_SHAPE
 from pptx.util import Inches
 
 
 CASES = {
     "arabic-ten": ("حوكمة استخدام المضادات الحيوية في الماشية وتنسيق جمع البيانات والتوعية البيطرية في نهج الصحة الواحدة", "ar", 10),
     "animal-five": ("Improving antibiotic stewardship in animal health and livestock farming", "en", 5),
+    "chinese-five": ("英国 UK-VARSS 2022 畜牧业兽用抗菌药物销售和使用监测简报", "zh", 5),
 }
 
 
@@ -29,7 +30,8 @@ def shape_evidence(slide):
     items = Counter()
     def collect(shapes):
         for shape in shapes:
-            if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+            local_tag = shape._element.tag.rsplit("}", 1)[-1]
+            if local_tag == "grpSp":
                 items[("group",)] += 1
                 collect(shape.shapes)
             if shape.has_text_frame and shape.text.strip():
@@ -43,7 +45,7 @@ def shape_evidence(slide):
                 book = chart.part.chart_workbook.xlsx_part
                 if book:
                     items[("workbook", hashlib.sha256(book.blob).hexdigest())] += 1
-            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+            if local_tag == "pic":
                 items[("picture", hashlib.sha256(shape.image.blob).hexdigest(),
                        shape.crop_left, shape.crop_right, shape.crop_top, shape.crop_bottom)] += 1
     collect(slide.shapes)
@@ -70,6 +72,8 @@ def verify(folder, plan, originals):
     rtl = bool(deck.slides[0]._element.xpath('.//a:pPr[@rtl="1"]'))
     if plan["settings"]["language"] == "ar":
         assert rtl and re.search(r"[\u0600-\u06ff]", deck.slides[0].shapes.title.text)
+    if plan["settings"]["language"] == "zh":
+        assert re.search(r"[\u3400-\u9fff]", deck.slides[0].shapes.title.text)
     totals = Counter()
     for pos, (card, rec) in enumerate(zip(plan["slides"], ledger[1:], strict=True), 2):
         assert rec["outputSlide"] == pos and rec["source_id"] == card["source_id"]
@@ -123,7 +127,8 @@ def run_case(args, key):
     with httpx.Client(base_url=args.url, headers={"Origin":args.url}, trust_env=False, timeout=180) as client:
         session = client.get("/api/session").raise_for_status().json()
         history = client.get("/api/history").raise_for_status().json()
-        settings = {"count":count, "language":language, "model":"offline", "mode":"compilation"}
+        audience = {"ar":"مسؤولو الصحة العامة والبيطرية", "zh":"农业政策与监测团队", "en":"Animal health policy teams"}[language]
+        settings = {"count":count, "language":language, "audience":audience, "model":"offline", "mode":"compilation"}
         plan = post("/api/chat", message=topic, settings=settings)
         save(root / "plan.json", plan)
         result = {"corpus":history["stats"], "model_available":session.get("modelAvailable"),

@@ -174,7 +174,11 @@ def build(catalog_path, verified_path, fetch_report, index_path, originals=None,
             result.update(page=n, packedLocator=packed.get(key), machineIndexed=key in indices,
                           editorialNote=key in editorial, documentedHumanReview=key in human)
             if error: result["technicalDetail"] = error
-            if status["approvalReference"]: result["approvalReference"] = status["approvalReference"]
+            if status["approvalReference"]:
+                result["approvalReference"] = status["approvalReference"]
+                grant = approvals_by_page[key]
+                result["reuseApproval"] = {field:grant[field] for field in
+                                           ("source_id","source_sha256","pages","scope","decision","reviewer","reference")}
             if "rightsNotice" not in doc:
                 doc.update(rightsNotice=status["rightsNotice"],licenseUrl=status["licenseUrl"],attribution=status["attribution"])
             doc["pages"].append(result)

@@ -98,7 +98,9 @@ def test_sector_scope_excludes_unrelated_hospital_training_but_allows_cross_sect
 def test_source_title_and_numbered_affiliations_are_cover_evidence():
     title="Community reporting of livestock stewardship surveys"
     cover=slide("office",1,title,title+"\nJane Ames1,2, Alex Rana3\n1Department of Research, University of Example")
+    acronyms=slide("forum",1,title,title+"\nJane Ames1, Alex Rana2\n1AgrResearch\n2ENVU")
+    speakers=slide("meeting",1,title,title+"\nJane Ames\nCo-leader, Example Working Group\nAnnual meeting, 14 May 2023")
     substantive=slide("other",1,title,title+"\nUniversity and district teams received 64 completed questionnaires from participating farms.")
-    sources={s:{"title":title} for s in ("office","other")}
-    plan=curate_slides(EvidenceIndex([cover,substantive]),"livestock stewardship reporting",sources=sources)
+    sources={s:{"title":title} for s in ("office","other","forum","meeting")}
+    plan=curate_slides(EvidenceIndex([cover,acronyms,speakers,substantive]),"livestock stewardship reporting",sources=sources)
     assert [r["source_id"] for r in plan["slides"]]==["other"]

@@ -61,9 +61,14 @@ def _role(page, heading, body, kinds, source_title):
             "image" not in kinds or _words(source_title) == _words(heading))
         # A first-page author list and numbered institutional affiliations are
         # common on research decks whose heading repeats their catalogue title.
-        has_affiliations = _words(source_title) == _words(heading) and re.search(
+        institutions = re.search(
             r"(?m)^\s*\d+[ .)]*\s*(?:department|university|institute|faculty|centre|center)\b", _fold(body))
-        if _COVER.search(opening) or title_only or has_affiliations:
+        short_affiliations = re.findall(r"(?m)^\s*\d+\s*[A-Z][A-Za-z]{2,18}\s*$", body)
+        speaker_role = re.search(r"(?im)^\s*(?:co[- ]?leader|lead|director|chair|professor|lecturer)\s*[,–-]", body)
+        event_date = re.search(r"(?i)\b\d{1,2}\s+[a-z]{3,9}\s+(?:19|20)\d{2}\b", body)
+        byline = _words(source_title) == _words(heading) and (
+            institutions or len(short_affiliations) >= 2 or (speaker_role and event_date))
+        if _COVER.search(opening) or title_only or byline:
             return "cover"
     if re.search(_FRONT["cover"], heading):
         return "cover"

@@ -282,12 +282,22 @@ class StudioEvidence:
         if not self.is_current():
             raise ValueError("The evidence collection changed. Start a new session and review the source selection.")
 
+    def operator_approval(self, source, n):
+        """Only edition- and page-scoped decisions from server configuration."""
+        meta=self.sources[source]
+        approval=meta.get("reuse_approval")
+        status=assess_rights(meta,original_page=n,approval=approval)["rightsStatus"]
+        if status in {"approved-whole-slide","denied-whole-slide"}:
+            return approval
+        covered=self.coverage.get((source,n))
+        return covered[1].get("reuseApproval") if covered else None
+
     def release_decision(self, source, n):
         """One edition/page decision for curation, explicit pins, preview and export."""
         if not self.release_active:
             return None
         meta=self.sources[source]
-        local=assess_rights(meta,original_page=n,approval=meta.get("reuse_approval"))
+        local=assess_rights(meta,original_page=n,approval=self.operator_approval(source,n))
         matched=self.coverage.get((source,n))
         if not matched:
             return dict(local,nativeReuse=False,searchable=True,technicalStatus="coverage-unavailable",
@@ -308,10 +318,11 @@ class StudioEvidence:
         else:
             result={**local, **{k:doc[k] for k in ("attribution","sourceNotice","licenseUrl","rightsNotice") if k in doc},
                     **{k:entry[k] for k in ("rightsStatus","rightsBasis","reasonCodes","approvalReference") if k in entry}}
-            allowed=entry["nativeReuse"] is True and status!="denied-whole-slide"
-            if status=="approved-whole-slide" and not entry.get("approvalReference"):
+            allowed=(entry["nativeReuse"] is True and status in {"cc-by-4.0","ogl-v3"}
+                     and local["rightsStatus"]==status)
+            if status=="approved-whole-slide":
                 allowed=False
-                result["reasonCodes"]=["missing-page-approval-reference"]
+                result["reasonCodes"]=["missing-scoped-operator-approval"]
         result.update(nativeReuse=allowed and supported,permitted=allowed,searchable=True,technicalStatus=technical)
         if not supported and technical not in result["reasonCodes"]:
             result["reasonCodes"]=[*result["reasonCodes"],technical]
@@ -376,10 +387,10 @@ class StudioEvidence:
                     for row in rows:
                         n=row["page_number"]
                         release=self.release_decision(source,n)
-                        if release is not None:
+                        if release is not None and not release["nativeReuse"]:
                             row["reuse_eligibility"]=release
                             continue
-                        approval=meta.get("reuse_approval")
+                        approval=self.operator_approval(source,n)
                         row["rights_flags"]=native_page_rights_flags(probe,n,flags_memo,catalog_row=meta)
                         rights=assess_rights(meta,original_page=n,approval=approval,page_record=row)
                         support=None

@@ -73,6 +73,10 @@ def test_default_plan_presents_complete_native_pages_from_different_canvases_bef
             assert ch.series[0].values==source_ch.series[0].values
             assert ch.part.chart_workbook.xlsx_part.blob==source_ch.part.chart_workbook.xlsx_part.blob
             assert any(getattr(sh,"shapes",None) for sh in pg.shapes)
+        moved=client.post("/api/chat",json={"message":"move slide 3 to slide 2"}).json()
+        assert moved["reply"]=="Moved slide 3 to 2."
+        assert [s["source_id"] for s in moved["slides"]]==[p["source_id"] for p in reversed(picks)]
+        assert client.post("/api/chat",json={"message":"move slide 2 to slide 3"}).is_success
         v=client.post("/api/export",json={})
         assert v.is_success,v.text
         report=client.get(v.json()["versions"][-1]["files"]["sources"]).json()
@@ -81,6 +85,17 @@ def test_default_plan_presents_complete_native_pages_from_different_canvases_bef
         assert all(r["native_integrity"]["verified"] for r in report[1:])
         assert all(r["reuse_eligibility"]["nativeReuse"] and r["reuse_eligibility"]["licenseUrl"] for r in report[1:])
         assert "creativecommons.org" in deck.slides[1].notes_slide.notes_text_frame.text
+        # A small custom canvas can reflow grouped source paragraphs even with identical
+        # native bounding boxes. Fit its design to a canvas that holds the originals.
+        custom=io.BytesIO()
+        Presentation().save(custom)
+        assert client.post("/api/template",content=custom.getvalue(),headers={"content-type":"application/octet-stream"}).is_success
+        styled=client.post("/api/export",json={"settings":{"template":"custom"}})
+        assert styled.is_success,styled.text
+        files=styled.json()["versions"][-1]["files"]
+        styled_deck=Presentation(io.BytesIO(client.get(files["pptx"]).content))
+        assert styled_deck.slide_width>=Inches(13.333)
+        assert any("canvas" in w and "reflow" in w for w in client.get(files["qa"]).json()["warnings"])
     entries[0].pop("reuse_approval")
     entries[0]["license"]="No reproduction"
     catalog.write_text(json.dumps(entries),encoding="utf-8")
@@ -120,7 +135,56 @@ def test_release_page_decisions_apply_to_discovery_pin_and_final_export(tmp_path
     result=svc.turn(state,"Annual survey",selection=[ref(pages[0])])
     assert result["slides"][0]["reuse_eligibility"]["approvalReference"]=="Fixture author decision A"
     assert svc.turn(state,"confirm")["versions"]
+    # Changing format applies to these pinned sources and preserves their order.
+    extractive=svc.turn(state,"apply settings",{"mode":"reconstruction"})
+    assert not extractive.get("cover") and [s["id"] for s in extractive["slides"]]==[pages[0]["page_id"]]
+    assert svc.turn(state,"confirm")["versions"][-1]["mode"]=="reconstruction"
+    restored=svc.turn(state,"apply settings",{"mode":"hybrid"})
+    assert restored["slides"][0]["reuse_eligibility"]["nativeReuse"]
     for p in (pages[1],pages[2]):
         assert p["page_id"] in svc.evidence.blocked_native
         with pytest.raises(ValueError,match="reuse"):
             svc.turn(state,"Annual survey",selection=[ref(p)])
+    # A full operator approval stored in the mounted coverage needs to be
+    # provided once. Explicit catalogue denials still supersede that grant.
+    approval=entries[0].pop("reuse_approval")
+    release=json.loads(coverage.read_text(encoding="utf-8"))
+    release["sources"][sid]["pages"][0]["reuseApproval"]=approval
+    coverage.write_text(json.dumps(release),encoding="utf-8")
+    config["evidence_catalogue"].write_text(json.dumps(entries),encoding="utf-8")
+    with_grant=StudioService(tmp_path,tmp_path/"granted",**config)
+    grant_state=with_grant.new_session()
+    with_grant.turn(grant_state,"Annual survey",selection=[ref(pages[0])])
+    assert with_grant.turn(grant_state,"confirm")["versions"]
+    entries[0]["reuse_approval"]=dict(approval,decision="deny")
+    config["evidence_catalogue"].write_text(json.dumps(entries),encoding="utf-8")
+    denied=StudioService(tmp_path,tmp_path/"denied",**config)
+    with pytest.raises(ValueError,match="reuse"):
+        denied.turn(denied.new_session(),"Annual survey",selection=[ref(pages[0])])
+
+
+def test_positive_release_row_cannot_bypass_original_master_rights(tmp_path,monkeypatch):
+    from presentation_search.studio_service import StudioService
+    config,pages,_=library(tmp_path)
+    entries=json.loads(config["evidence_catalogue"].read_text(encoding="utf-8"))
+    source=entries[0]
+    source["license"]="CC BY 4.0"
+    sid=source["source_id"]
+    file=config["originals_dir"]/source["file"]
+    pptx=Presentation(file)
+    title=next(s for s in pptx.slide_master.shapes if s.has_text_frame)
+    title.text="Illustration used with permission"
+    pptx.save(file)
+    extracted=extract_pages(file,sid,source_uri=source["source_uri"],language="en")
+    source["sha256"]=extracted[0]["source_sha256"]
+    config["evidence_catalogue"].write_text(json.dumps(entries),encoding="utf-8")
+    config["evidence_manifest"].write_text(json.dumps({"schema_version":1,"pages":extracted+pages[3:]}),encoding="utf-8")
+    coverage=tmp_path/"coverage.json"
+    coverage.write_text(json.dumps({"schemaVersion":1,"sources":{sid:{"sourceSha256":source["sha256"],"byteVerified":True,
+        "pageCount":3,"pages":[{"page":1,"rightsStatus":"cc-by-4.0","nativeReuse":True,
+            "technicalStatus":"native-copy-supported","reasonCodes":[]}]}}}),encoding="utf-8")
+    monkeypatch.setenv("PPT_STUDIO_REUSE_COVERAGE",str(coverage))
+    svc=StudioService(tmp_path,tmp_path/"exports",**config)
+    picked={k:extracted[0][k] for k in ("source_id","source_sha256","page_number")}
+    with pytest.raises(ValueError,match="page-rights-notice"):
+        svc.turn(svc.new_session(),"Survey",selection=[picked])

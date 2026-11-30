@@ -22,7 +22,7 @@ from .brief_export import _add_source_notes, _demo_template, _evidence_deck, _te
 from .layout_validation import validate_layout
 from .local_brief import _check_template
 from .templating import apply_template, inspect_template
-from .native_slides import build_native, verify_native, DEFAULT_SIZE
+from .native_slides import build_native, fit_canvas, verify_native, DEFAULT_SIZE
 
 
 def _write(path, data):
@@ -275,6 +275,9 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
         content=[r for r in records if r["kind"]=="source_slide"]
         designs=[]
         if target:
+            actual_size=tuple(content[0]["canvas_fit"]["output_emu"])
+            if size!=actual_size:
+                template_path=fit_canvas(Path(template_path),work/"fitted-template.pptx",actual_size)
             roles={}
             for record in records:
                 role=record["role"]

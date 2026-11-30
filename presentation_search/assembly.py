@@ -302,10 +302,11 @@ class _Draft:
         prefix, ext = posixpath.splitext(old)
         stem = re.sub(r"[0-9]+$", "", prefix)
         while True:
-            self.counts[stem, ext] += 1
-            candidate = f"{stem}{self.counts[stem, ext]}{ext}"
-            if candidate not in self.taken:
-                self.taken.add(candidate)
+            key = stem.casefold(), ext.casefold()
+            self.counts[key] += 1
+            candidate = f"{stem}{self.counts[key]}{ext}"
+            if candidate.casefold() not in self.taken:
+                self.taken.add(candidate.casefold())
                 return candidate
 
     def global_rel(self, kind, part):

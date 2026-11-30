@@ -1,5 +1,7 @@
 # Teams PowerPoint Assistant
 
+The Teams Mode release candidate connects the Render demo's chat and preview to **4,621 verified original slides from 179 presentations**. Its per-page audit admits 413 complete slides from 24 source editions for native export under the recorded terms. Start with the release inventory, local launch instructions and per-page decisions. The deployed demonstration still runs its earlier branch. [Candidate guide](docs/TEAMS_CORPUS_RELEASE.md) · [Coverage receipt](examples/corpus_release/receipt.json) · [Live demonstration](https://amr-studio-demo.onrender.com/)
+
 Find approved existing slides, use a constrained Copilot decision layer to plan and rerank them, choose real template layouts, confirm the latest plan revision, and assemble an editable PowerPoint draft for Teams.
 
 **中文：** 从批准的共享 PPTX 中选页，核对来源、版本和数据时间；确认顺序后生成可编辑初稿。也可以在对话中上传 PPT 模板，为新初稿或已完成的初稿更换模板，并返回有访问权限控制的 SharePoint 链接。
