@@ -1,0 +1,45 @@
+// Optional same-origin adapter for a provisioned, loopback presentation engine.
+// Only the Teams session contract crosses this boundary.
+const reads = /^\/api\/(?:session|status|history|files\/[\w.-]+\/[\w.-]+|preview\/[\w.:/-]+|rendered\/[\w.-]+\/\d+\.png)$/;
+const writes = /^\/api\/(?:chat|export|template|reset|login|logout)$/;
+
+export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
+  if (!upstream) return null;
+  const origin=new URL(publicOrigin).origin;
+  const local=new URL(upstream);
+  if (local.protocol!=='http:' || !['127.0.0.1','[::1]'].includes(local.hostname)
+      || local.username || local.password || local.pathname!=='/' || local.search || local.hash) {
+    throw Error('The native Teams backend must be a loopback HTTP origin.');
+  }
+  return async request=>{
+    const url=new URL(request.url), method=request.method;
+    const get=method==='GET'||method==='HEAD';
+    if (!(get && (url.pathname==='/edition.js' || reads.test(url.pathname)) || method==='POST' && writes.test(url.pathname))) {
+      if(url.pathname.startsWith('/api/live/'))return new Response('Offline native slide workflow',{status:404});
+      return null;
+    }
+    if (!get && (request.headers.get('sec-fetch-site')==='cross-site' ||
+        request.headers.has('origin') && request.headers.get('origin')!==origin)) {
+      return new Response('Same-origin request required',{status:403});
+    }
+    const headers=new Headers();
+    const cookie=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('ppt_studio_session='));
+    if(cookie)headers.set('cookie',cookie);
+    if(!get)headers.set('origin',local.origin);
+    for(const name of ['content-type','content-length','accept']){
+      if(request.headers.has(name))headers.set(name,request.headers.get(name));
+    }
+    try{
+      const response=await fetchImpl(new URL(url.pathname+url.search,local.origin),
+        {method,headers,redirect:'error',signal:AbortSignal.timeout(150000),...(!get?{body:request.body,duplex:'half'}:{})});
+      const out=new Headers({'cache-control':'private, no-store','x-content-type-options':'nosniff'});
+      for(const name of ['content-type','content-disposition']){
+        if(response.headers.has(name))out.set(name,response.headers.get(name));
+      }
+      for(const value of response.headers.getSetCookie()){
+        if(value.startsWith('ppt_studio_session='))out.append('set-cookie',value+(origin.startsWith('https://')?'; Secure':''));
+      }
+      return new Response(response.body,{status:response.status,headers:out});
+    }catch{return new Response('The native presentation service is unavailable.',{status:503});}
+  };
+}

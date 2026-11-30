@@ -273,8 +273,9 @@ class _Source:
 
 
 class _Draft:
-    def __init__(self, archive):
+    def __init__(self, archive, *, native_reuse=False):
         self.z = archive
+        self.native_reuse = native_reuse
         self.types = ET.Element(CT+"Types", nsmap={None: CT[1:-1]})
         ET.SubElement(self.types, CT+"Default", Extension="rels",
                       ContentType="application/vnd.openxmlformats-package.relationships+xml")
@@ -301,10 +302,11 @@ class _Draft:
         prefix, ext = posixpath.splitext(old)
         stem = re.sub(r"[0-9]+$", "", prefix)
         while True:
-            self.counts[stem, ext] += 1
-            candidate = f"{stem}{self.counts[stem, ext]}{ext}"
-            if candidate not in self.taken:
-                self.taken.add(candidate)
+            key = stem.casefold(), ext.casefold()
+            self.counts[key] += 1
+            candidate = f"{stem}{self.counts[key]}{ext}"
+            if candidate.casefold() not in self.taken:
+                self.taken.add(candidate.casefold())
                 return candidate
 
     def global_rel(self, kind, part):
@@ -328,8 +330,10 @@ class _Draft:
         if mime.endswith("notesMaster+xml"):
             digest = source.dependency_hash(part)
             if self.notes:
-                if digest != self.notes_hash:
+                if digest != self.notes_hash and not self.native_reuse:
                     raise ValueError("Different notes master designs cannot be combined without changing notes formatting.")
+                if digest != self.notes_hash:
+                    self.warnings.add("The presentation uses one notes master. The original speaker notes and their content are retained.")
                 self.parts[source, part] = self.notes
                 return self.notes
             self.notes_hash = digest
@@ -347,7 +351,16 @@ class _Draft:
         rels = _relations()
         for rid, (kind, target, external) in source.rels(part).items():
             short = kind.rsplit("/", 1)[-1]
-            if short not in NATIVE:
+            # These two UK-VARSS editions contain this exact 1,536-byte empty
+            # compound file: only a zero-size Root Entry, with no data streams.
+            # Preserve it as-is, without broadening support to arbitrary OLE.
+            empty_chart_link = (short == "oleObject" and not external and mime.endswith("drawingml.chart+xml")
+                                and source.mime(target) == "application/vnd.openxmlformats-officedocument.oleObject"
+                                and hashlib.sha256(source.zip.read(target)).hexdigest() ==
+                                "1dc0c8d7304c177ad0e74d3d2f1002eb773f4b180685a7df6bbe75ccc24b0164")
+            if empty_chart_link:
+                self.warnings.add("An original chart includes cached values and an empty data container. The source has no embedded workbook.")
+            if short not in NATIVE and not empty_chart_link:
                 raise ValueError(f"Unsupported selected-slide dependency: {short}.")
             if external:
                 if short != "hyperlink" or urlsplit(target).scheme.lower() not in {"http", "https", "mailto"}:
@@ -502,8 +515,10 @@ class _Draft:
             style = source.root.find(P+"defaultTextStyle")
             if style is not None:
                 source.collect_styles(style)
-            if _style_key(style) != _style_key(default):
+            if _style_key(style) != _style_key(default) and not self.native_reuse:
                 raise ValueError("Incompatible presentation-wide default text styles.")
+            if _style_key(style) != _style_key(default):
+                self.warnings.add("Original slide masters are retained. The combined presentation has one default text style.")
         self.embed_fonts(sources, root)
         if default is not None:
             root.append(deepcopy(default))
@@ -521,7 +536,7 @@ def _style_key(node):
     return ET.tostring(node, method="c14n", exclusive=True)
 
 
-def assemble_slides(selections: list[tuple[Path, int]], output_path: Path) -> dict:
+def assemble_slides(selections: list[tuple[Path, int]], output_path: Path, *, native_reuse=False) -> dict:
     """Copy 1-based source slides in request order. Publish the file atomically."""
     if not selections:
         raise ValueError("Select at least one slide.")
@@ -552,7 +567,7 @@ def assemble_slides(selections: list[tuple[Path, int]], output_path: Path) -> di
             with tempfile.NamedTemporaryFile(dir=output.parent, prefix=".draft-", suffix=".pptx", delete=False) as f:
                 tmp = Path(f.name)
             with ZipFile(tmp, "w", compression=ZIP_DEFLATED) as archive:
-                draft = _Draft(archive)
+                draft = _Draft(archive, native_reuse=native_reuse)
                 draft.finish(picks, sources.values())
             os.replace(tmp, output)
             return {"slide_count": len(picks), "warnings": sorted(draft.warnings)}

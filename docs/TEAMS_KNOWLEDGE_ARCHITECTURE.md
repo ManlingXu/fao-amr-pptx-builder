@@ -1,10 +1,14 @@
 # Evidence-grounded PowerPoint in Teams
 
+The full-corpus release candidate now connects the original Render Teams interface to the reusable native engine on a local review host. Its reproducible data release, current verification, deployment boundary and remaining acceptance checks are in the [Teams corpus release guide](TEAMS_CORPUS_RELEASE.md). The pilot chronology below records the earlier connector boundary.
+
 **Decision for the pilot.** Use Copilot Studio in Teams for conversation, native knowledge questions and plan review. Keep the versioned evidence index, the ordered source selection and PowerPoint generation behind an authenticated API. A presenter can ask “Which slides cover animal-health surveillance?”, inspect the original pages, select a reporting period and approve an ordered deck. The same backend can serve other approved clients through structured requests.
 
 The public websites demonstrate the experience. Their browser sessions, signed drafts and Render routes are separate from the Python API that a Teams connector would call. This design covers Teams Mode only. The baseline is the repository's `render-leadership-demo` commit `1342671da793`, inspected 30 November 2026. “Existing” below refers to code and checked-in contracts. The new evidence reads are a local development slice. Tenant import, deployment, publication and organizational approval remain open. [Baseline revision](https://github.com/ManlingXu/fao-amr-pptx-builder/commit/1342671da793a5d87496c1f45bb8286d12722c41) · [Existing pilot handoff](CSI_HANDOFF_EN.md)
 
 ## Decide where a question belongs
+
+For choices among native semantic search, whole-file reading, structured evidence tools and experimental rankers, see the [retrieval options and decision gates](TEAMS_RETRIEVAL_OPTIONS.md).
 
 The [100-slide pilot](../examples/evidence_pilot/README.md) exercises the evidence service independently of the conversational model. The public catalogue adapter reads the existing downloader's verified receipt. The local adapter accepts a bounded, explicitly selected PPTX/PDF manifest. Both produce the same input type for extraction and the same evidence records. A future Graph adapter must materialize an authorized version and supply its stable item identity, edition and permissions before entering this flow.
 

@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import closing
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -27,7 +28,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from presentation_search.templates import MAX_TEMPLATE_BYTES
@@ -55,7 +56,7 @@ class Budget:
         self.path = path
         self.calls = positive_env("PPT_STUDIO_MAX_CALLS", 12)
         self.tokens = positive_env("PPT_STUDIO_TOKEN_BUDGET", 60000)
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY, calls INTEGER, tokens INTEGER)")
             db.execute("INSERT OR IGNORE INTO ledger VALUES (1, 0, 0)")
 
@@ -64,7 +65,7 @@ class Budget:
             raise ValueError("Invalid model reservation.")
         # UTF-8 byte length conservatively bounds ordinary text token counts.
         amount = len(prompt.encode("utf-8")) + max_output_tokens + 256
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             changed = db.execute(
                 "UPDATE ledger SET calls=calls+1, tokens=tokens+? WHERE id=1 AND calls<? AND tokens+?<=?",
                 (amount, self.calls, amount, self.tokens),
@@ -74,7 +75,7 @@ class Budget:
         return True
 
     def usage(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db:
             calls, tokens = db.execute("SELECT calls,tokens FROM ledger WHERE id=1").fetchone()
         return {"model_calls": calls, "tokens_reserved": tokens}
 
@@ -93,7 +94,8 @@ class Session:
 
 
 class StudioHost:
-    def __init__(self, corpus, workspace, ledger_dir, *, tunnel=False, service_factory=None):
+    def __init__(self, corpus, workspace, ledger_dir, *, tunnel=False, service_factory=None,
+                 evidence_manifest=None, originals_dir=None, evidence_catalogue=None):
         self.corpus = Path(corpus)
         self.workspace = Path(workspace)
         self.workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -111,6 +113,9 @@ class StudioHost:
         self.tunnel = tunnel
         self.remote_host = None
         self.service_factory = service_factory
+        self.shared_evidence = None
+        self.evidence_config = ({"evidence_manifest": evidence_manifest, "originals_dir": originals_dir,
+                                 "evidence_catalogue": evidence_catalogue} if evidence_manifest else {})
         self.lock = threading.RLock()
         self.sessions = {}
         self.events = deque(maxlen=80)
@@ -122,7 +127,7 @@ class StudioHost:
         self.shutdown = lambda: None
 
     def enabled(self, role):
-        return bool(os.getenv("PPT_STUDIO_ENABLE_OPENAI") == "1" and os.getenv("OPENAI_API_KEY")
+        return bool(not self.evidence_config and os.getenv("PPT_STUDIO_ENABLE_OPENAI") == "1" and os.getenv("OPENAI_API_KEY")
                     and (role == "developer" or role == "user" and os.getenv("PPT_STUDIO_GUEST_OPENAI") == "1"))
 
     def release(self, s):
@@ -148,8 +153,15 @@ class StudioHost:
                 factory = self.service_factory
                 if factory is None:
                     from presentation_search.studio_service import StudioService
-                    factory = StudioService
-                service = factory(self.corpus, folder)
+                    if self.evidence_config and (self.shared_evidence is None or not self.shared_evidence.is_current()):
+                        from presentation_search.studio_evidence import StudioEvidence
+                        self.shared_evidence = StudioEvidence(
+                            self.evidence_config["evidence_manifest"],
+                            self.evidence_config["originals_dir"] or self.corpus / "presentations",
+                            self.evidence_config["evidence_catalogue"] or self.corpus / "verified.csv")
+                    service = StudioService(self.corpus, folder, evidence=self.shared_evidence)
+                else:
+                    service = factory(self.corpus, folder, **self.evidence_config)
                 s = Session(role, folder, service, service.new_session())
             except Exception:
                 shutil.rmtree(folder, ignore_errors=True)
@@ -219,6 +231,13 @@ class StudioHost:
                 "runtime": "local", "tunnelEnabled": self.tunnel}
 
     def present(self, s, result):
+        if result.get("native_reuse") and result.get("slides"):
+            result["preview_pptx_url"]="/api/preview/deck.pptx"
+        for slide in result.get("slides", []):
+            if slide.get("visual") and self.evidence_config:
+                page_id = quote(slide["id"], safe="")
+                object_id = quote(slide["visual"]["object_id"], safe="")
+                slide["visual_url"] = f"/api/preview/{page_id}/{object_id}"
         versions = []
         for version in result.get("versions", []):
             vid = str(version["id"])
@@ -261,8 +280,39 @@ async def payload(request):
     return value
 
 
-def create_app(host: StudioHost):
+def create_app(host: StudioHost, *, render_teams=False):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    assets = ROOT / "studio"
+    if render_teams:
+        if not host.evidence_config or host.tunnel:
+            raise ValueError("Render Teams staging requires a local evidence manifest and loopback host.")
+        assets = ROOT / "deploy/render/vendor/studio/dist"
+        from presentation_search.native_preview import renderer, rendered_page
+        preview_command = renderer()
+
+        @app.get("/edition.js")
+        def native_edition():
+            return Response("window.BROWSER_EDITION=false;window.NATIVE_TEAMS=true;"
+                            + "window.NATIVE_RENDERED_PAGES=" + json.dumps(bool(preview_command)) + ";",
+                            media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+        @app.get("/public-origins.js")
+        def local_origins():
+            return Response("window.PPT_PUBLIC_ORIGINS={};", media_type="text/javascript")
+
+        @app.get("/api/rendered/{version}/{page}.png")
+        def preview_image(req: Request, version: str, page: int):
+            session = host.lookup(req)
+            with session.lock:
+                source = session.files.get((version, "brief.pptx"))
+                if session.retired or source is None or not source.is_file():
+                    raise HTTPException(404, "Presentation unavailable in this session.")
+                try:
+                    session.service.evidence.check_current()
+                    image = rendered_page(source, session.folder / "rendered", page, preview_command)
+                    return Response(image.read_bytes(), media_type="image/png")
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    raise HTTPException(409, "Page rendering unavailable. Download the editable PowerPoint for inspection.")
 
     @app.middleware("http")
     async def boundary(req, next_handler):
@@ -328,7 +378,7 @@ def create_app(host: StudioHost):
         token, s = await run_in_threadpool(host.new, s.role)
         return signed(req, token, s)
 
-    def present_turn(s, action, message, settings):
+    def present_turn(s, action, message, settings, selection=None):
         with s.lock:
             if s.retired:
                 raise HTTPException(401, "This session has ended.")
@@ -343,8 +393,9 @@ def create_app(host: StudioHost):
                 if action == "history":
                     data = s.service.snapshot(s.state)
                 else:
+                    extras = {"selection": selection} if selection is not None else {}
                     data = s.service.turn(s.state, message, settings, action=action, reserve_model=authorize_model,
-                                          template_path=custom if custom.is_file() else None)
+                                          template_path=custom if custom.is_file() else None, **extras)
                 response = host.present(s, data)
             except ValueError as exc:
                 host.record(action, "Declined")
@@ -360,6 +411,44 @@ def create_app(host: StudioHost):
     def history(req: Request):
         return present_turn(host.lookup(req), "history", "", {})
 
+    @app.get("/api/preview/{page_id}/{object_id}")
+    def picture(req: Request, page_id: str, object_id: str):
+        from fastapi.responses import Response
+        s = host.lookup(req)
+        with s.lock:
+            if s.retired or not host.evidence_config:
+                raise HTTPException(404, "Picture unavailable in this session.")
+            row = next((r for r in s.state.selected if r["slide_id"] == page_id and
+                        (r.get("visual") or {}).get("object_id") == object_id), None)
+            if row is None:
+                raise HTTPException(404, "Picture unavailable in this session.")
+            try:
+                content = s.service.evidence.preview_picture(row)
+            except (ValueError, OSError) as exc:
+                raise HTTPException(409, "The approved original picture could not be verified.") from exc
+            return Response(content, media_type=row["visual"]["asset_mime_type"], headers={"Cache-Control":"private, no-store"})
+
+    @app.get("/api/preview/deck.pptx")
+    def preview_deck(req: Request):
+        s=host.lookup(req)
+        with s.lock:
+            if s.retired or not host.evidence_config:
+                raise HTTPException(404,"No native preview in this session.")
+            try:
+                s.files[("preview","brief.pptx")]=s.service.preview_native(s.state)
+            except (ValueError,OSError) as exc:
+                raise HTTPException(409,str(exc)) from exc
+            return download(req,"preview","brief.pptx")
+
+    @app.get("/api/preview-assets/{name}")
+    def preview_asset(req: Request,name: str):
+        host.lookup(req)
+        assets={"jszip.min.js":ROOT/"deploy/render/vendor/library/web/vendor/jszip.min.js",
+                "deck-reader.js":ROOT/"deploy/render/vendor/studio/dist/deck-reader.js"}
+        if name not in assets:
+            raise HTTPException(404,"Unknown preview component.")
+        return FileResponse(assets[name],media_type="application/javascript")
+
     @app.post("/api/export")
     @app.post("/api/chat")
     async def chat(req: Request):
@@ -372,7 +461,7 @@ def create_app(host: StudioHost):
             raise HTTPException(400, "Check the message, settings and action.")
         if "template" in body:
             settings["template"] = body["template"]
-        return await run_in_threadpool(present_turn, s, action, msg.strip(), settings)
+        return await run_in_threadpool(present_turn, s, action, msg.strip(), settings, body.get("selection"))
 
     @app.get("/api/files/{version}/{name}")
     def download(req: Request, version: str, name: str):
@@ -461,7 +550,7 @@ def create_app(host: StudioHost):
             if Path(path).name.casefold() == "studio-config.json":
                 raise HTTPException(403, "Sign in with the developer password.")
             return await super().get_response(path, scope)
-    app.mount("/", PublicAssets(directory=ROOT / "studio", html=True), name="studio")
+    app.mount("/", PublicAssets(directory=assets, html=True), name="studio")
     return app
 
 
@@ -482,7 +571,13 @@ def select_corpus(explicit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", default=os.getenv("PPT_STUDIO_CORPUS"))
+    parser.add_argument("--evidence-manifest", default=os.getenv("PPT_STUDIO_EVIDENCE_MANIFEST"),
+                        help="Use a versioned original-page index for offline Studio drafts")
+    parser.add_argument("--originals-dir", default=os.getenv("PPT_STUDIO_ORIGINALS_DIR"))
+    parser.add_argument("--evidence-catalogue", default=os.getenv("PPT_STUDIO_EVIDENCE_CATALOGUE"),
+                        help="Trusted verified.csv or local source catalogue JSON with pinned SHA-256 values")
     parser.add_argument("--port", type=int, default=8768)
+    parser.add_argument("--render-teams", action="store_true", help="Serve the Render Teams web assets with the local evidence backend")
     parser.add_argument("--tunnel", action="store_true", help="Start a password-protected Cloudflare Quick Tunnel")
     parser.add_argument("--stop", action="store_true", help="Stop this project's server and its tunnel")
     args = parser.parse_args()
@@ -504,7 +599,12 @@ def main():
         parser.exit(1, "Install Cloudflare's cloudflared on PATH first, then rerun with --tunnel.\n")
     import uvicorn
     try:
-        corpus = select_corpus(args.corpus)
+        if args.evidence_manifest and args.evidence_catalogue:
+            corpus = Path(args.corpus or args.evidence_catalogue).resolve()
+            if corpus.is_file():
+                corpus = corpus.parent
+        else:
+            corpus = select_corpus(args.corpus)
     except (OSError, ValueError) as exc:
         parser.exit(1, str(exc) + "\n")
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -516,8 +616,9 @@ def main():
             parser.exit(1, f"Port {args.port} is occupied. Use the running host or choose --port.\n")
         listener.listen(128)
         listener.setblocking(False)
-        host = StudioHost(corpus, Path(workspace), base, tunnel=args.tunnel)
-        app = create_app(host)
+        host = StudioHost(corpus, Path(workspace), base, tunnel=args.tunnel, evidence_manifest=args.evidence_manifest,
+                          originals_dir=args.originals_dir, evidence_catalogue=args.evidence_catalogue)
+        app = create_app(host, render_teams=args.render_teams)
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, proxy_headers=False, log_level="warning"))
         def stop():
             server.should_exit = True

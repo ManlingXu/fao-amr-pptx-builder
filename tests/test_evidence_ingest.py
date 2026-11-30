@@ -19,6 +19,20 @@ from pptx.enum.chart import XL_CHART_TYPE
 from pptx.util import Inches
 
 
+def test_oversized_image_can_be_identified_without_loading_asset(tmp_path, monkeypatch):
+    from presentation_search import evidence_ingest as ingest
+
+    source = tmp_path / "slide.pptx"
+    make_pptx(source)
+    monkeypatch.setattr(ingest, "MAX_ASSET_BYTES", 1)
+    page = ingest.extract_pages(source, "image-size-test")[0]
+    picture = next(item for item in page["objects"] if item["kind"] == "image")
+    with ZipFile(source) as archive:
+        assert picture["asset_sha256"] == hashlib.sha256(archive.read(picture["part"])).hexdigest()
+    with unittest.TestCase().assertRaisesRegex(ValueError, "extraction limit"):
+        ingest.read_visual_asset(source, page, picture["object_id"])
+
+
 def rewrite_package(path, changes):
     with ZipFile(path) as archive:
         parts = {name: archive.read(name) for name in archive.namelist()}
@@ -147,6 +161,23 @@ class IngestTests(unittest.TestCase):
         image, = [o for o in objects if o["kind"] == "image"]
         self.assertEqual(image["asset_sha256"], hashlib.sha256(png).hexdigest())
         self.assertEqual(image["excerpts"], [])
+
+    def test_hierarchical_categories_keep_original_group_and_leaf(self):
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        data = CategoryChartData()
+        first = data.add_category("North")
+        first.add_sub_category("Spring")
+        first.add_sub_category("Autumn")
+        data.add_category("South").add_sub_category("Spring")
+        data.add_series("Sites", [4, 3, 6])
+        slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, 0, 0, Inches(5), Inches(3), data)
+        prs.save(self.path)
+        chart, = self.extract()[0]["objects"]
+        points = chart["chart"]["series"][0]["points"]
+        self.assertEqual([(p["category_path"], p["value"]) for p in points],
+                         [(["North", "Spring"], "4"), (["North", "Autumn"], "3"),
+                          (["South", "Spring"], "6")])
 
     def test_rejects_digest_mismatch_selections_private_locators_and_package_limits(self):
         make_pptx(self.path)

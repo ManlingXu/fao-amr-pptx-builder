@@ -22,7 +22,8 @@ _CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\U0002
 _RUN = re.compile(rf"[{_CJK}]+|(?:(?![{_CJK}])[^\W_])+")
 _CJK_START = re.compile(rf"[{_CJK}]")
 _STOP = STOP | set("about page pages there does do answer tell from who when where why between "
-                   "de del la le les des du el y et en para por los las un une sur dans que".split())
+                   "de del la le les des du el y et en para por los las un une sur dans que "
+                   "al una unas unos lo como cual cuales quien quienes".split())
 _LANG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")
 _METADATA = {"title": 3.0, "section_title": 1.5, "source_id": 1.0, "language": 0.5, "kind": 0.5}
 _OBJECT_FIELDS = (
@@ -200,7 +201,14 @@ class EvidenceIndex:
     def get_page(self, page_id):
         return deepcopy(self._pages[page_id])
 
-    def search(self, query, *, limit=10, source_id=None, kind=None, object_kind=None, language=None, min_year=None):
+    def locations(self):
+        """Iterate edition-bound original locations without loading object payloads."""
+        for page in self._pages.values():
+            yield {k: page[k] for k in ("page_id", "source_id", "source_sha256", "page_number", "kind",
+                                        "section_id", "issued") if k in page}
+
+    def search(self, query, *, limit=10, source_id=None, kind=None, object_kind=None, language=None, min_year=None,
+               eligible_page_ids=None):
         if not isinstance(query, str) or not 1 <= len(query.strip()) <= 1000:
             raise ValueError("Query must contain 1 to 1000 characters")
         if type(limit) is not int or not 1 <= limit <= MAX_RESULTS:
@@ -218,6 +226,8 @@ class EvidenceIndex:
         weights = {term: 1 + log((1 + len(self._pages)) / (1 + len(self._postings.get(term, ()))))
                    for term in sorted(terms | concepts)}
         candidates = set().union(*(self._postings.get(term, ()) for term in weights))
+        if eligible_page_ids is not None:
+            candidates.intersection_update(eligible_page_ids)
 
         def score(field):
             folded, field_terms = field

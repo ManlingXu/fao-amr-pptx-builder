@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+from io import BytesIO
 import os
 import re
 import tempfile
@@ -13,12 +15,14 @@ from uuid import uuid4
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.util import Inches, Pt
+from PIL import Image
 
 from .assembly import P, assemble_slides
 from .brief_export import _add_source_notes, _demo_template, _evidence_deck, _textbox, _verify
 from .layout_validation import validate_layout
 from .local_brief import _check_template
-from .templating import apply_template
+from .templating import apply_template, inspect_template
+from .native_slides import build_native, fit_canvas, verify_native, DEFAULT_SIZE
 
 
 def _write(path, data):
@@ -152,7 +156,183 @@ def _assemble(corpus, stage, work, topic, rows, slides, warnings):
     return records
 
 
-def publish(corpus, output, topic, rows, slides, settings, template_path, warnings, signature, model_used):
+def _direction(shape, *, right=False):
+    for p in shape.text_frame.paragraphs:
+        rtl = bool(re.search(r"[\u0600-\u06ff]", p.text))
+        props = p._p.get_or_add_pPr()
+        props.set("rtl", "1" if rtl else "0")
+        props.set("algn", "r" if right or rtl else "l")
+    return shape
+
+
+def _assemble_evidence(evidence, stage, topic, rows, slides):
+    deck = Presentation()
+    deck.slide_width, deck.slide_height = Inches(13.333), Inches(7.5)
+    deck.core_properties.title = topic
+    records = []
+    for pos, (row, card, picture) in enumerate(zip(rows, slides, evidence.verify(rows), strict=True), 1):
+        slide = deck.slides.add_slide(deck.slide_layouts[5])
+        ar = card["display_language"].casefold().split("-")[0] == "ar"
+        if ar:
+            label, credit = "مقتطفات من المصدر", f"{card['source']} · الصفحة {card['page']}"
+        else:
+            label, credit = "Source excerpts", f"{card['source']} · Original page {card['page']}"
+        _direction(_textbox(slide, label, .8, .36, 11.7, .42, 14, "16665D", bold=True), right=ar)
+        title = slide.shapes.title
+        title.left, title.top, title.width, title.height = map(Inches, (.8, .98, 11.7, 1.28))
+        title.text = card["title"]
+        for p in title.text_frame.paragraphs:
+            p.font.size, p.font.name, p.font.bold = Pt(26 if len(card["title"]) > 76 else 34), "Aptos", True
+            p.font.color.rgb = RGBColor.from_string("163B3A")
+        _direction(title)
+        width = 7.55 if picture else 11.7
+        _direction(_textbox(slide, card["body"], .8, 2.47, width, 3.52,
+                            18 if len(card["body"]) > 260 else 22, "203A37"))
+        if picture:
+            with Image.open(BytesIO(picture)) as img:
+                ratio = img.width / img.height
+            w = min(3.63, 2.77 * ratio)
+            h = w / ratio
+            slide.shapes.add_picture(BytesIO(picture), Inches(8.73+(3.63-w)/2), Inches(2.49+(2.77-h)/2),
+                                     Inches(w), Inches(h))
+            _direction(_textbox(slide, card["visual"]["credit"], 8.73, 5.42, 3.63, .50, 11, "46605D"))
+        source = _direction(_textbox(slide, credit, .8, 6.48, 11.7, .60, 13, "16665D"), right=ar)
+        if card["url"]:
+            source.text_frame.paragraphs[0].runs[0].hyperlink.address = card["url"]
+        frame = slide.notes_slide.notes_text_frame
+        frame.text = card["notes"]
+        for value in (credit, card["url"], card["id"], "SHA-256 " + card["source_sha256"]):
+            if value:
+                p = frame.add_paragraph()
+                p.text = value
+                if value == card["url"]:
+                    p.runs[0].hyperlink.address = value
+        for claim in card["claims"]:
+            frame.add_paragraph().text = claim["text"]
+            for ref in claim["references"]:
+                frame.add_paragraph().text = f"{ref['object_id']} · {ref['kind']} · {ref['field']} [{ref['start']}:{ref['end']}] · {ref['excerpt']}"
+        if picture:
+            vis = card["visual"]
+            frame.add_paragraph().text = f"{vis['object_id']} · {vis['asset_sha256']} · {vis['credit']} · {vis['license']}"
+        for p in frame.paragraphs:
+            if re.search(r"[\u0600-\u06ff]", p.text):
+                props = p._p.get_or_add_pPr()
+                props.set("rtl", "1")
+                props.set("algn", "r")
+        records.append({"outputSlide": pos, "page_id": card["id"], "original_page": card["page"],
+                        "source_id": card["source_id"], "source_sha256": card["source_sha256"], "claims": card["claims"],
+                        "visual": card["visual"], "sourcePage": card["url"], "sourceHash": card["source_sha256"],
+                        "slideId": card["id"], "deckTitle": card["source"], "slideNumber": card["page"],
+                        "sourceLanguage": card["source_language"], "issued": card["issued"], "sourceFormat": card["format"],
+                        "assemblyMode": card["method"], "presenterNote": card["notes"], "evidence": card["evidence"]})
+    deck.save(stage / "brief.pptx")
+    return records
+
+
+def _verify_evidence_export(deck, records):
+    for slide, record in zip(deck.slides, records, strict=True):
+        text = "\n".join(slide._element.xpath(".//a:t/text()"))
+        notes = slide.notes_slide.notes_text_frame.text
+        if record["source_sha256"] not in notes or record["page_id"] not in notes:
+            raise ValueError("Original source identity was lost during export.")
+        if record["sourcePage"]:
+            for location in (slide, slide.notes_slide):
+                ids = location._element.xpath(".//a:hlinkClick/@r:id")
+                if not any(location.part.rels[rid].is_external and
+                           location.part.rels[rid].reltype.endswith("/hyperlink") and
+                           location.part.rels[rid].target_ref == record["sourcePage"] for rid in ids):
+                    raise ValueError("A required publisher hyperlink was lost during export.")
+        for claim in record["claims"]:
+            if not all(line in text for line in claim["text"].splitlines()) or not all(
+                    r["object_id"] in notes and r["field"] in notes for r in claim["references"]):
+                raise ValueError("An original passage or field reference was lost during export.")
+        visual = record["visual"]
+        if visual and not any(hashlib.sha256(rel.target_part.blob).hexdigest() == visual["asset_sha256"]
+                              for rel in slide.part.rels.values() if not rel.is_external and rel.reltype.endswith("/image")):
+            raise ValueError("An approved picture was lost during export.")
+
+
+def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warnings,signature):
+    design=settings["template"]
+    version_id="v-"+uuid4().hex[:14]
+    with tempfile.TemporaryDirectory(dir=output,prefix=".studio-") as temp:
+        work=Path(temp)
+        stage=work/"release"
+        stage.mkdir()
+        if design=="field":
+            template_path=work/"field.pptx"
+            _demo_template(template_path)
+        elif design=="nsa":
+            template_path=Path(os.environ.get("PPT_STUDIO_NSA_TEMPLATE") or
+                               Path(__file__).resolve().parents[1]/"deploy/render/vendor/studio/dist/templates/nsa.pptx")
+            if not template_path.is_file() or hashlib.sha256(template_path.read_bytes()).hexdigest() != "685e6cfee7f400af831b696724706af20159804275ee5c29f74210a9606048eb":
+                raise ValueError("Configure the verified NSA template on this host.")
+        target=inspect_template(template_path) if design!="original" else None
+        size=(target["slideWidth"],target["slideHeight"]) if target else DEFAULT_SIZE
+        draft=stage/"brief.pptx"
+        records, messages, fingerprints=build_native(evidence,rows,cards,topic,settings,work,draft,size)
+        warnings.extend(messages)
+        content=[r for r in records if r["kind"]=="source_slide"]
+        designs=[]
+        if target:
+            actual_size=tuple(content[0]["canvas_fit"]["output_emu"])
+            if size!=actual_size:
+                template_path=fit_canvas(Path(template_path),work/"fitted-template.pptx",actual_size)
+            roles={}
+            for record in records:
+                role=record["role"]
+                integrity=record.get("native_integrity",{})
+                if role not in {"cover","divider","section","closing","alternative","visual"}:
+                    role="visual" if integrity.get("charts") or integrity.get("tables") else "content"
+                roles[record["outputSlide"]]=role
+            styled=work/"styled.pptx"
+            try:
+                result=apply_template(draft,Path(template_path),styled,slide_roles=roles,presentation_title=topic)
+                for original,record in zip(fingerprints,content,strict=True):
+                    verify_native(original,styled,record["outputSlide"])
+                inspected=Presentation(styled)
+                if len(inspected.slides)!=len(records) or (records[0]["kind"]=="cover" and
+                       topic not in inspected.slides[0]._element.xpath(".//a:t/text()")):
+                    raise ValueError("The template changed the approved cover title or slide count.")
+                os.replace(styled,draft)
+                warnings.extend(result["warnings"])
+                designs=result["template"].get("slideDesigns",[])
+            except ValueError as exc:
+                warnings.append("The original slide designs were retained because template integrity could not be verified. "+str(exc))
+        deck=Presentation(draft)
+        links=0
+        for rec in content:
+            page=deck.slides[rec["outputSlide"]-1]
+            notes=page.notes_slide.notes_text_frame.text
+            if rec["source_sha256"] not in notes or rec["page_id"] not in notes:
+                raise ValueError("A native slide lost its original-page identity in the speaker notes.")
+            if rec["sourcePage"]:
+                rels=page.notes_slide.part.rels
+                if not any(rels[rid].is_external and rels[rid].target_ref==rec["sourcePage"]
+                           for rid in page.notes_slide._element.xpath(".//a:hlinkClick/@r:id")):
+                    raise ValueError("A native slide lost its publisher link in the notes.")
+                links+=1
+        layout=validate_layout(draft)
+        source_count=len({r["source_sha256"] for r in content})
+        qa={"requested_slides":settings["count"],"actual_slides":len(records),"coverage_gap":max(0,settings["count"]-len(records)),
+            "source_hashes_and_excerpts_verified":True,"claim_verification":"original-field equality",
+            "semantic_entailment":"not assessed","native_slides_verified":len(content),"speaker_notes_present":True,
+            "source_links_and_speaker_notes_present":links==len(content),"publisher_links_verified":links,
+            "slides_without_publisher_url":[r["outputSlide"] for r in content if not r["sourcePage"]],
+            "distinct_sources":source_count,"model_used_for_draft":False,"template_designs":designs,
+            "method_counts":dict(Counter(r["assemblyMode"] for r in records)),"layout":layout,
+            "warnings":list(dict.fromkeys(warnings))}
+        files={"pptx":"brief.pptx","sources":"source-report.json","qa":"qa-report.json"}
+        _write(stage/files["sources"],records)
+        _write(stage/files["qa"],qa)
+        version={"id":version_id,"slide_count":len(records),"files":files,"mode":settings["mode"],
+                 "template":design,"language":settings["language"],"topic":topic,"created_at":datetime.now(timezone.utc).isoformat(),
+                 "source_count":source_count,"qa_summary":layout["summary"],"signature":signature}
+        stage.rename(output/version_id)
+        return version
+
+
+def publish(corpus, output, topic, rows, slides, settings, template_path, warnings, signature, model_used, *, evidence=None):
     output.mkdir(parents=True, exist_ok=True)
     if output.resolve().is_relative_to(corpus.resolve()):
         raise ValueError("Session outputs must be outside the corpus.")
@@ -160,13 +340,16 @@ def publish(corpus, output, topic, rows, slides, settings, template_path, warnin
         if not template_path:
             raise ValueError("Upload a PowerPoint template for the custom theme.")
         _check_template(template_path)
+    if evidence and settings["mode"] in ("hybrid","compilation"):
+        return _publish_native(evidence,output,topic,rows,slides,settings,template_path,warnings,signature)
     version_id = "v-" + uuid4().hex[:14]
     with tempfile.TemporaryDirectory(dir=output, prefix=".studio-") as temp:
         root = Path(temp)
         stage, work = root / "release", root / "work"
         stage.mkdir()
         work.mkdir()
-        records = _assemble(corpus, stage, work, topic, rows, slides, warnings)
+        records = (_assemble_evidence(evidence, stage, topic, rows, slides) if evidence else
+                   _assemble(corpus, stage, work, topic, rows, slides, warnings))
         deck_path = stage / "brief.pptx"
         if settings["template"] != "original":
             if settings["template"] == "field":
@@ -176,6 +359,8 @@ def publish(corpus, output, topic, rows, slides, settings, template_path, warnin
             warnings.extend(apply_template(deck_path, Path(template_path), styled)["warnings"])
             os.replace(styled, deck_path)
         deck = Presentation(deck_path)
+        if evidence:
+            _verify_evidence_export(deck, records)
         notes_verified = all(
             record["sourcePage"] in slide.notes_slide.notes_text_frame.text
             and " ".join(record["presenterNote"].split()) in " ".join(slide.notes_slide.notes_text_frame.text.split())
@@ -209,6 +394,14 @@ def publish(corpus, output, topic, rows, slides, settings, template_path, warnin
               "manual_review": ["Check projected text and chart legibility in PowerPoint.",
                                 "Review source licence exceptions and any third-party visuals.",
                                 "Review translated or rewritten claims before presentation."]}
+        if evidence:
+            missing_urls = [r["outputSlide"] for r in records if not r["sourcePage"]]
+            qa.update(verified_material="Pinned original file bytes and the selected native fields",
+                      claim_verification="original-field equality", semantic_entailment="not assessed",
+                      original_picture_count=sum(r["visual"] is not None for r in records),
+                      source_links_and_speaker_notes_present=notes_verified and not missing_urls,
+                      speaker_notes_present=notes_verified, publisher_links_verified=len(records)-len(missing_urls),
+                      slides_without_publisher_url=missing_urls)
         files = {"pptx": deck_path.name, "sources": "source-report.json", "qa": "qa-report.json"}
         _write(stage / files["sources"], records)
         _write(stage / files["qa"], qa)

@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { createDatabase } from './db.mjs';
+import { nativeTeamsAdapter } from './native-teams.mjs';
 
 const libraryPath = /^\/(?:library\/?$|(?:sources|evidence|coverage|build|assets)(?:\/|$)|api\/(?:v1(?:\/|$)|health$|mcp$)|mcp$|openapi(?:-v2)?\.json$|mcp-connector\.swagger\.json$|robots\.txt$|sitemap\.xml$|404\.html$)/;
 const allowedHeaders = ['accept','accept-language','content-type','content-length','cookie','origin','sec-fetch-site','if-none-match','idempotency-key','mcp-protocol-version','mcp-method','mcp-name','mcp-session-id','last-event-id','authorization'];
@@ -36,7 +37,7 @@ export function createBindings(config, database, migrations) {
   };
 }
 
-export function createWebServer({origin,studio,library,bindings}) {
+export function createWebServer({origin,studio,library,bindings,nativeTeams=null}) {
   const canonical = new URL(origin);
   return http.createServer({headersTimeout:15_000, requestTimeout:90_000}, async (input, output) => {
     const fail = (code,message) => { output.writeHead(code,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}); output.end(message); };
@@ -58,7 +59,8 @@ export function createWebServer({origin,studio,library,bindings}) {
       // supplied by the visitor never become trusted quota identities.
       const hasBody = input.method !== 'GET' && input.method !== 'HEAD';
       const request = new Request(u,{method:input.method,headers,...(hasBody ? {body:Readable.toWeb(input),duplex:'half'} : {})});
-      const response = libraryRequest ? await library.fetch(request) : await studio.fetch(request,u.pathname.startsWith('/api/live/') ? await bindings() : {},{});
+      const nativeResponse = nativeTeams ? await nativeTeams(request) : null;
+      const response = nativeResponse || (libraryRequest ? await library.fetch(request) : await studio.fetch(request,u.pathname.startsWith('/api/live/') ? await bindings() : {},{}));
       output.statusCode = response.status;
       for (const [key,value] of response.headers) if (key !== 'set-cookie') output.setHeader(key,value);
       const cookies = response.headers.getSetCookie();
@@ -92,7 +94,12 @@ async function main(){
   catch { console.warn('The request database is not configured. Live GPT is paused.'); }
   const migrations = await Promise.all(['0000_live_quota.sql','0001_recent_turns.sql'].map(name =>
     readFile(new URL('./vendor/studio/drizzle/'+name,import.meta.url),'utf8')));
-  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migrations)});
+  const nativeTeams=nativeTeamsAdapter(process.env.PPT_NATIVE_TEAMS_UPSTREAM,origin);
+  if(nativeTeams && !['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname)
+      && !process.env.PPT_STUDIO_USER_PASSWORD && process.env.PPT_STUDIO_PUBLIC_GUESTS !== '1'){
+    throw Error('Configure a guest password or explicitly enable public offline Teams sessions.');
+  }
+  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migrations),nativeTeams});
   server.listen(port,'0.0.0.0',()=>console.log(`Studio listening on port ${port}`));
   const stop = () => server.close(async ()=> { await database?.close(); });
   process.once('SIGTERM',stop);process.once('SIGINT',stop);

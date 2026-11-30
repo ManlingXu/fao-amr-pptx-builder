@@ -1,9 +1,8 @@
 """Apply an uploaded master/layout design while retaining editable slide objects.
 
-Template example slides are deliberately not copied. Source content is grouped and
-scaled uniformly into the template's content area, so charts, pictures and tables
-retain their aspect ratios and relationships. This is deterministic template
-application rather than semantic redesign of arbitrary slide content.
+The role-aware path follows layout relationships and can transfer a small set of
+verified direct design elements from example slides. Scientific slides with
+design dependencies retain their source formatting on a common canvas.
 """
 from __future__ import annotations
 
@@ -11,6 +10,7 @@ import io
 import os
 import posixpath
 import tempfile
+import unicodedata
 from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
@@ -22,13 +22,14 @@ from .assembly import (
     A, CT, MAIN, P, PRES, R, REL, RID, _Draft, _Source, _dims, _parse,
     _read_rels, _relations, _rel, _rels_name, _xml,
 )
+from .template_profile import ROLES, direct_bounds, marginal_artwork, profile_design, public_profile, title_shape
 
 POTX_MAIN = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml"
 NOTICE = (
-    "Applied the template's master, layout, theme and page size. Explicit source "
-    "fonts, colours and object formatting are retained. Review text fit and layout in PowerPoint."
+    "The template supplies master, layout, theme and page size. Check per-slide outcomes, "
+    "text fit and layout in PowerPoint."
 )
-SAMPLES = "Template example slides and artwork placed only on those slides are not copied."
+SAMPLES = "Example slide text and scientific objects are excluded. Role-aware exports can use identified title styling, solid backgrounds and vetted marginal artwork."
 
 
 class _TemplateZip:
@@ -101,7 +102,8 @@ def inspect_template(path: Path) -> dict:
                     draft.copy(source, part)
             names = [node.find(P + "cSld").get("name", node.get("type", "Layout"))
                      for _, node, _, _ in layouts]
-            return {"slideWidth": width, "slideHeight": height, "layoutNames": names,
+            profile = public_profile(profile_design(source, layouts))
+            return {"slideWidth": width, "slideHeight": height, "layoutNames": names, "profile": profile,
                     "warnings": sorted({NOTICE, SAMPLES, *draft.warnings})}
     except (BadZipFile, ET.XMLSyntaxError, KeyError, TypeError, AttributeError,
             OSError, RuntimeError, EOFError) as exc:
@@ -352,7 +354,154 @@ def _restyle_slide(
     slide.set("showMasterSp", "1")
 
 
-def _merged_package(source, template, layouts, layout_overrides=None):
+def _preserve_reason(slide, layout, master):
+    if slide.find(P+"timing") is not None:
+        return "animated content"
+    if slide.find(P+"cSld/"+P+"bg") is not None:
+        return "source background"
+    if any(shape.tag in {P+"graphicFrame", P+"grpSp", P+"pic", P+"cxnSp"} for shape in _tree(slide)):
+        return "native charts, tables, pictures, diagrams or grouped drawing"
+    if any(shape.tag in {P+"sp", P+"pic", P+"graphicFrame", P+"grpSp", P+"cxnSp"} and _placeholder(shape) is None
+           for parent in (layout, master) for shape in _tree(parent)):
+        return "source master/layout artwork or attribution"
+    for shape in _tree(slide):
+        if _role(shape) in {"ftr", "footer", "hdr", "header"} and any((n.text or "").strip() for n in shape.iter(A+"t")):
+            return "source header, footer or attribution"
+        if shape.tag == P+"sp" and shape.find(P+"spPr/"+A+"prstGeom") is not None:
+            return "source drawing geometry"
+        if any(n.tag in {A+"schemeClr", A+"fillRef", A+"lnRef", A+"effectRef"} for n in shape.iter()):
+            return "theme-dependent source styling"
+    return None
+
+
+def _write_role_title(shape, original, choice, text):
+    """Keep the source shape ID and one editable title; no sample text, fields or links."""
+    if shape is None:
+        raise ValueError("The generated cover needs a native title placeholder to receive the requested title.")
+    target = title_shape(choice.node) if choice and choice.node is not None else None
+    if target is not None:
+        transform = _shape_transform(target)
+        if transform is not None and transform.find(A+"off") is not None and transform.find(A+"ext") is not None:
+            _set_transform(shape, deepcopy(transform))
+    body = shape.find(P+"txBody")
+    if body is None:
+        raise ValueError("The generated cover is missing its native title text body.")
+    for child in list(body):
+        body.remove(child)
+    sample = target.find(P+"txBody") if target is not None else None
+    source_body = original.find(P+"txBody")
+    reference = sample if sample is not None else source_body
+    body_props = reference.find(A+"bodyPr")
+    # Only scalar body/text/paragraph formatting can cross the example boundary.
+    bp = ET.SubElement(body, A+"bodyPr")
+    if body_props is not None:
+        for attr in ("wrap", "anchor", "anchorCtr", "lIns", "tIns", "rIns", "bIns", "vert"):
+            if attr in body_props.attrib:
+                bp.set(attr, body_props.get(attr))
+    ET.SubElement(body, A+"lstStyle")
+    old_p = reference.find(A+"p")
+    old_run = old_p.find(A+"r/"+A+"rPr") if old_p is not None else None
+    authored_paragraphs = source_body.findall(A+"p")
+    for i, line in enumerate(text.split("\n")):
+        paragraph = ET.SubElement(body, A+"p")
+        old_props = old_p.find(A+"pPr") if old_p is not None else None
+        attrs = {}
+        if old_props is not None:
+            attrs = {key:old_props.get(key) for key in ("algn", "rtl", "fontAlgn") if key in old_props.attrib}
+        authored = authored_paragraphs[min(i,len(authored_paragraphs)-1)] if authored_paragraphs else None
+        authored_props = authored.find(A+"pPr") if authored is not None else None
+        authored_run = authored.find(A+"r/"+A+"rPr") if authored is not None else None
+        rtl = authored_props.get("rtl") if authored_props is not None else None
+        if rtl is None:
+            first_strong = next((unicodedata.bidirectional(c) for c in line if unicodedata.bidirectional(c) in {"L","R","AL"}), "")
+            if first_strong in {"R","AL"}:
+                rtl = "1"
+        if rtl is not None:
+            attrs["rtl"] = rtl
+            if rtl in {"1","true"}:
+                attrs["algn"] = authored_props.get("algn","r") if authored_props is not None else "r"
+        if attrs:
+            ET.SubElement(paragraph, A+"pPr", **attrs)
+        run = ET.SubElement(paragraph, A+"r")
+        run_attrs = {key:old_run.get(key) for key in ("sz", "b", "i", "u", "kern", "spc", "baseline")
+                     if old_run is not None and key in old_run.attrib}
+        if authored_run is not None:
+            run_attrs.update({key:authored_run.get(key) for key in ("lang","altLang") if key in authored_run.attrib})
+        if old_run is not None or run_attrs:
+            props = ET.SubElement(run, A+"rPr", **run_attrs)
+        if old_run is not None:
+            for child in old_run:
+                if child.tag in {A+"latin", A+"ea", A+"cs"}:
+                    ET.SubElement(props, child.tag, typeface=child.get("typeface", ""))
+                if child.tag == A+"solidFill" and len(child) == 1 and child[0].tag in {A+"srgbClr", A+"schemeClr"}:
+                    if len(child[0]) == 0:
+                        props.append(deepcopy(child))
+        ET.SubElement(run, A+"t").text = line
+
+
+def _available_artwork(slide, layout, master, candidates, width, height):
+    """An unresolved transform, rotation, or source artwork at the edge blocks transfer."""
+    occupied = []
+    for parent in (slide, layout, master):
+        for shape in _tree(parent):
+            if shape.tag in {P+"nvGrpSpPr", P+"grpSpPr", P+"extLst"}:
+                continue
+            if parent is not slide and _placeholder(shape) is not None:
+                continue
+            try:
+                transform = _resolved_transform(shape, layout, master)
+                if int(transform.get("rot", 0)) % 21600000:
+                    return []
+                occupied.append(_bounds(transform))
+            except (ValueError, AttributeError, TypeError):
+                return []
+    accepted = []
+    for shape, part in candidates:
+        # A vector painted with the destination theme would change colour on a
+        # preserved source master. Retain only self-contained marginal artwork.
+        if shape.tag != P+"pic" and any(n.tag in {A+"schemeClr", A+"fillRef", A+"lnRef", A+"effectRef"} for n in shape.iter()):
+            continue
+        box = direct_bounds(shape)
+        if not box:
+            continue
+        x, y, w, h = box
+        margin_x, margin_y = width * .012, height * .02
+        if all(x+w+margin_x <= ox or ox+ow+margin_x <= x or
+               y+h+margin_y <= oy or oy+oh+margin_y <= y for ox, oy, ow, oh in occupied):
+            accepted.append((shape, part))
+            occupied.append(box)
+    return accepted
+
+
+def _import_artwork(node, choice, template, prefix, rels, *, overlays=None):
+    if overlays is None and choice.background is not None:
+        node.find(P+"cSld").insert(0, deepcopy(choice.background))
+    tree = _tree(node)
+    next_id = max((int(n.get("id")) for n in tree.iter(P+"cNvPr")), default=0) + 1
+    occupied = {rel.get("Id") for rel in rels}
+    artwork = overlays if overlays is not None else [(shape, choice.part) for shape in choice.artwork]
+    for index, (shape, part) in enumerate(artwork):
+        copy = deepcopy(shape)
+        nv = copy.find(".//"+P+"cNvPr")
+        nv.set("id", str(next_id + index))
+        for attr in ("descr", "title"):
+            nv.attrib.pop(attr, None)
+        for ext in list(copy.iter(A+"extLst")):
+            ext.getparent().remove(ext)
+        for child in copy.iter(A+"blip"):
+            attr = "{"+R+"}embed"
+            kind, path, external = template.rels(part)[child.get(attr)]
+            rid = "rIdTemplateArtwork"+str(len(occupied)+1)
+            while rid in occupied:
+                rid += "a"
+            occupied.add(rid)
+            _rel(rels, rid, kind, "/"+prefix+path, external)
+            child.set(attr, rid)
+        # Place the design behind all native source evidence.
+        tree.insert(2+index, copy)
+
+
+def _merged_package(source, template, layouts, layout_overrides=None, roles=None, presentation_title=None):
     """Build a virtual OPC source; only selected dependencies reach final output."""
     blobs = {name: source.zip.read(name) for name in source.names}
     types = _parse(blobs["[Content_Types].xml"])
@@ -387,12 +536,13 @@ def _merged_package(source, template, layouts, layout_overrides=None):
     source_width, source_height = _dims(root.find(P + "sldSz"))
     target_size = template.root.find(P + "sldSz")
     root.replace(root.find(P + "sldSz"), deepcopy(target_size))
-    default = root.find(P + "defaultTextStyle")
-    if default is not None:
-        root.remove(default)
-    target_default = template.root.find(P + "defaultTextStyle")
-    if target_default is not None:
-        root.append(deepcopy(target_default))
+    if not roles:
+        default = root.find(P + "defaultTextStyle")
+        if default is not None:
+            root.remove(default)
+        target_default = template.root.find(P + "defaultTextStyle")
+        if target_default is not None:
+            root.append(deepcopy(target_default))
     # Merge embedded template font references into the presentation manifest.
     pres_rels = _parse(blobs[_rels_name(PRES)])
     fonts = template.root.find(P + "embeddedFontLst")
@@ -414,7 +564,8 @@ def _merged_package(source, template, layouts, layout_overrides=None):
                     node.set(RID, new_rid)
             dest_fonts.append(copied)
     width, height = _dims(target_size)
-    used = []
+    used, decisions, warnings = [], [], []
+    profile = profile_design(template, layouts) if roles else {}
     for slide_number, part in enumerate(source.slides, 1):
         rels = source.rels(part)
         layout_links = [(rid, target) for rid, (kind, target, ext) in rels.items()
@@ -430,10 +581,56 @@ def _merged_package(source, template, layouts, layout_overrides=None):
         old_master = _parse(source.zip.read(masters[0]))
         node = _parse(blobs[part])
         has_title = any(_role(s) in {"title", "ctrTitle"} for s in _tree(node))
+        role = (roles or {}).get(slide_number)
+        choice = profile.get(role)
+        explicit_layout = slide_number in (layout_overrides or {})
+        if explicit_layout:
+            choice = None
+        reason = None
+        if role and not explicit_layout:
+            if role in {"content", "alternative", "visual"} or node.find(".//"+P+"graphicFrame") is not None:
+                reason = _preserve_reason(node, old_layout_node, old_master)
+            if not reason and (choice is None or choice.ambiguous):
+                reason = "target role unavailable or ambiguous"
+        if reason:
+            if (source_width, source_height) != (width, height):
+                raise ValueError(f"Slide {slide_number} requires source formatting ({reason}). Normalize source masters, layouts and slides to the target canvas before applying this template.")
+            layout_name = _layout_name((old_layout, old_layout_node, None, old_master))
+            if role == "cover" and presentation_title is not None:
+                cover_title = next((s for s in _tree(node) if _role(s) in {"title", "ctrTitle"}), None)
+                _write_role_title(cover_title, deepcopy(cover_title), None, presentation_title)
+                blobs[part] = _xml(node)
+            overlay_choice = choice if choice and not choice.ambiguous else profile.get("content")
+            overlays = []
+            if role in {"content", "alternative", "visual"} and overlay_choice and not overlay_choice.ambiguous:
+                candidates = marginal_artwork(overlay_choice, template, width, height)
+                overlays = _available_artwork(node, old_layout_node, old_master, candidates, width, height)
+                if overlays:
+                    new_rels = _parse(blobs[_rels_name(part)])
+                    _import_artwork(node, overlay_choice, template, prefix, new_rels, overlays=overlays)
+                    blobs[part] = _xml(node)
+                    blobs[_rels_name(part)] = _xml(new_rels)
+            used.append(layout_name)
+            decisions.append({"slide": slide_number, "role": role, "layout": layout_name,
+                              "status": "source-preserved", "reason": reason, "exampleSlide": None, "directArtwork": len(overlays)})
+            warnings.append(f"Slide {slide_number} kept its source layout and theme ({reason}).")
+            continue
         target, target_node, _, master_node = (layout_overrides or {}).get(
             slide_number,
-            _select_layout(layouts, old_layout_node.get("type"), has_title),
+            choice.layout if choice else _select_layout(layouts, old_layout_node.get("type"), has_title),
         )
+        original_title = next((s for s in _tree(node) if _role(s) in {"title", "ctrTitle"}), None)
+        title_before = deepcopy(original_title) if original_title is not None else None
+        # Painted examples may target a blank layout whose title is a text box.
+        # Supply only that geometry as a temporary layout placeholder for reflow.
+        if choice and choice.node is not None and original_title is not None:
+            painted_title = title_shape(choice.node)
+            if painted_title is not None and _shape_transform(painted_title) is not None and not any(
+                    _role(s) in {"title", "ctrTitle"} for s in _tree(target_node)):
+                target_node = deepcopy(target_node)
+                proxy = deepcopy(original_title)
+                _set_transform(proxy, deepcopy(_shape_transform(painted_title)))
+                _tree(target_node).append(proxy)
         _restyle_slide(
             node,
             old_layout_node,
@@ -450,9 +647,16 @@ def _merged_package(source, template, layouts, layout_overrides=None):
             _rel(new_rels, rid, kind,
                  "/" + prefix + target if rid == layout_rid else rel_target if external else "/" + rel_target,
                  external)
+        if choice:
+            _import_artwork(node, choice, template, prefix, new_rels)
+        if role == "cover" and presentation_title is not None:
+            _write_role_title(original_title, title_before, choice, presentation_title)
         blobs[part] = _xml(node)
         blobs[_rels_name(part)] = _xml(new_rels)
         used.append(_layout_name((target, target_node, None, master_node)))
+        decisions.append({"slide": slide_number, "role": role, "layout": used[-1], "status": "adapted",
+                          "exampleSlide": choice.ordinal if choice else None,
+                          "directArtwork": len(choice.artwork) if choice else 0})
     blobs[PRES] = _xml(root)
     blobs[_rels_name(PRES)] = _xml(pres_rels)
     blobs["[Content_Types].xml"] = _xml(types)
@@ -461,7 +665,7 @@ def _merged_package(source, template, layouts, layout_overrides=None):
         for name, data in blobs.items():
             archive.writestr(name, data)
     result.seek(0)
-    return result, used
+    return result, used, decisions, warnings
 
 
 def apply_template(
@@ -469,6 +673,7 @@ def apply_template(
     template: Path,
     output: Path,
     layout_overrides: dict[int, str] | None = None,
+    *, slide_roles: dict[int, str] | None = None, presentation_title: str | None = None,
 ) -> dict:
     """Apply a validated PPTX/POTX template, publishing a new PPTX atomically."""
     tmp = None
@@ -481,10 +686,20 @@ def apply_template(
             original = _Source(stack.enter_context(ZipFile(source)))
             if not original.slides:
                 raise ValueError("Select at least one slide for template replacement.")
+            roles = {}
+            for number, role in (slide_roles or {}).items():
+                if type(number) is not int or not 1 <= number <= len(original.slides):
+                    raise ValueError("Template role mapping requires a valid 1-based slide number.")
+                role = "divider" if role == "section" else role
+                if role not in ROLES:
+                    raise ValueError("Unknown template slide role.")
+                roles[number] = role
+            if presentation_title is not None and (not isinstance(presentation_title, str) or not presentation_title.strip()):
+                raise ValueError("The requested cover title must be nonempty text.")
             design = _open_template(stack, template)
             layouts = _layouts(design)
             overrides = _resolve_layout_overrides(layouts, len(original.slides), layout_overrides)
-            merged_data, used = _merged_package(original, design, layouts, overrides)
+            merged_data, used, decisions, warnings = _merged_package(original, design, layouts, overrides, roles, presentation_title)
             archive = stack.enter_context(ZipFile(merged_data))
             merged = _Source(archive)
             picks = [(merged, merged.select(i)) for i in range(1, len(merged.slides) + 1)]
@@ -494,8 +709,8 @@ def apply_template(
                 draft = _Draft(dest)
                 draft.finish(picks, [merged])
             os.replace(tmp, output)
-            return {"slide_count": len(picks), "template": {**metadata, "appliedLayouts": used},
-                    "warnings": sorted({*metadata["warnings"], *draft.warnings})}
+            return {"slide_count": len(picks), "template": {**metadata, "appliedLayouts": used, "slideDesigns": decisions},
+                    "warnings": sorted({*metadata["warnings"], *draft.warnings, *warnings})}
     except (BadZipFile, ET.XMLSyntaxError, KeyError, TypeError, AttributeError,
             OSError, RuntimeError, EOFError) as exc:
         raise ValueError("Could not apply the PowerPoint template: unsupported or invalid package.") from exc

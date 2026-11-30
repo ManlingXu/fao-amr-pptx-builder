@@ -1,0 +1,9 @@
+.git
+**/.env*
+**/.local
+**/.venv
+**/node_modules
+**/built
+**/__pycache__
+**/.pytest_cache
+deploy/render/vendor/studio/dist/templates/nsa.pptx

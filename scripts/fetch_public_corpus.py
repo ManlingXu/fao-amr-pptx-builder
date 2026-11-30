@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.client import IncompleteRead
 from pathlib import Path, PureWindowsPath
+from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
@@ -27,6 +28,7 @@ FIELDS = ("id", "title", "source_page", "download_url")
 CREDIT_FIELDS = ("author", "license", "issued", "publisher", "sector", "topic", "series", "language", "training_country", "evidence_slide")
 VERIFIED_FIELDS = (*FIELDS, *CREDIT_FIELDS, "zip_member", "sha256", "slide_count")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+_publish_blob = Lock()
 
 
 def read_catalog(path: Path) -> list[dict]:
@@ -164,7 +166,12 @@ def download_deck(row, opener, cache, temporary, reuse_dirs=()):
     count = len(deck.slides)
     if not count:
         raise ValueError("PowerPoint has no slides")
-    path.replace(cache / (checksum + ".pptx"))
+    blob = cache / (checksum + ".pptx")
+    # Different publishers can return identical bytes concurrently. Keep the
+    # immutable blob already in use by readers, including Windows hard links.
+    with _publish_blob:
+        if not blob.is_file() or digest(blob) != checksum:
+            path.replace(blob)
     new_receipt = temporary / (row["id"] + ".receipt")
     new_receipt.write_text(json.dumps({"sha256": checksum, "slide_count": count}), encoding="utf-8")
     new_receipt.replace(receipt)

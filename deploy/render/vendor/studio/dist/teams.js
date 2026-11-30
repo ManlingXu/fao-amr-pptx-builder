@@ -2,6 +2,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const browserEdition = window.BROWSER_EDITION === true;
+  const nativeTeams = window.NATIVE_TEAMS === true;
   const live = browserEdition ? window.liveStudio : null;
   const defaults = {count: 5, mode: 'hybrid', template: browserEdition ? 'briefing' : 'original', language: 'en', audience: '', min_year: null, model: 'offline'};
   const suggestions = [
@@ -327,6 +328,25 @@
   }
   async function previewVersion(version){
     if(!version?.files?.pptx){info('Generate a PowerPoint to open its full preview.');return;}
+    if(nativeTeams){
+      const preview=version.id==='preview';
+      const rows=preview?version.rows:await fetch(version.files.sources,{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Source report unavailable.');return r.json();});
+      const sources=rows.map(row=>({...row,source:row.source||row.deckTitle,page:row.page||row.original_page,
+        sourceId:row.source_id,sourceSha256:row.source_sha256,citationUrl:row.url||row.sourcePage}));
+      const view={...version,rows:sources,template:version.template==='original'?'briefing':version.template};
+      await window.DeckReview.show(view,preview?async(id,choice,file)=>{
+        if(file){
+          const upload=await fetch('/api/template',{method:'POST',credentials:'same-origin',
+            headers:{'Content-Type':'application/octet-stream'},body:file});
+          if(!upload.ok)throw Error('This PowerPoint template could not be used.');
+        }
+        const next=await api('POST','/api/export',{template:choice.template==='briefing'?'original':choice.template});
+        applyState(next);storeMessages();
+        const saved=next.versions.at(-1);
+        return {...saved,rows:sources,template:choice.template};
+      }:null);
+      return;
+    }
     await window.DeckReview.show(version,async(id,choice,file)=>{
       if(file){await live.setTemplate(file);prepared=await window.preparedTemplate.save(file,{cover:false,closing:false});loadedPreparedId=prepared.id;}
       if(choice.template==='custom'){
@@ -339,6 +359,13 @@
   }
   async function previewCurrent(){
     if(busy)return;
+    if(nativeTeams&&current.preview_pptx_url){
+      const rows=current.cover?[{},...current.slides]:current.slides;
+      try{await previewVersion({id:'preview',template:'original',rows,slide_count:rows.length,
+        filename:'Source-format-preview.pptx',files:{pptx:current.preview_pptx_url}});}
+      catch(error){info(error.message);}
+      return;
+    }
     let v=current.versions?.at(-1);
     const matches=version=>version?.template===settings.template&&version.language===settings.language&&
       (settings.template!=='custom'||version.preparedId===settings.preparedId)&&
@@ -354,7 +381,7 @@
     const hasRows=window.SlideSources&&Array.isArray(v.rows)&&v.rows.length;
     const countText=hasRows?quantity(v.slide_count,'output slide'):slideCountLabel(v.slide_count);
     box.append(el('h3','Presentation · '+v.id),el('small',[countText,browserEdition?(v.template==='custom'?'Private template':templateLabel(v.template)):v.template,v.language?.toUpperCase()].filter(Boolean).join(' · ')));
-    if(browserEdition&&v.files?.pptx)box.append(button('Preview this version',()=>previewVersion(v),'inline-btn','slide'));
+    if((browserEdition||nativeTeams)&&v.files?.pptx)box.append(button('Preview this version',()=>previewVersion(v).catch(error=>info(error.message)),'inline-btn','slide'));
     box.append(downloadLinks(v));
     if(hasRows){const sources=versionSources(v);if(sources)box.append(sources);}
     row.append(avatar(),box);
@@ -430,11 +457,13 @@
     }
     if (lastBody && current.slides?.length && current.showDraft!==false) {
       const card=el('div',null,'result-card'), actions=el('div',null,'result-actions'), slides=current.slides;
-      card.append(el('h3','Presentation outline'),el('div',[slideCountLabel(slides.length),browserEdition?templateLabel(settings.template):settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
+      card.append(el('h3','Presentation outline'),el('div',[slideCountLabel(slides.length+(current.cover?1:0)),browserEdition?templateLabel(settings.template):settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
       const ol=el('ol',null,'slide-list'); slides.slice(0,3).forEach(s=>ol.append(el('li',s.title))); card.append(ol);
       if(slides.length>3) card.append(el('small','+'+(slides.length-3)+' more in preview','hint'));
       const make=button('Generate PowerPoint',()=>requestTurn(true),'inline-btn primary','slide'); make.dataset.busy='true'; make.disabled=busy;
-      if(browserEdition){
+      if(nativeTeams&&current.preview_pptx_url){
+        actions.append(button('Preview full PowerPoint',previewCurrent,'inline-btn primary','slide'),make);
+      }else if(browserEdition){
         const full=button('Preview full PowerPoint',previewCurrent,'inline-btn primary','slide');full.dataset.busy='true';full.disabled=busy;
         actions.append(full,button('Review outline',()=>inspect(slides),'inline-btn'));
       }else actions.append(make,button('Preview',()=>inspect(slides),'inline-btn'));
@@ -617,14 +646,15 @@
     const audience=field('Audience','text',settings.audience,grid);audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';
     const year=field('Earliest source year','number',settings.min_year,grid);year.min=1900;year.max=2099;year.placeholder='Any year';
     const mode=selectField('Generation mode',[['hybrid','Hybrid'],['compilation','Compilation'],['reconstruction','Reconstruction']],settings.mode,grid);
-    const templates=[['original','Standard'],['field','Field briefing · Warm']];
+    const templates=nativeTeams?[['original','Source format'],['nsa','NSA template']]:[['original','Standard'],['field','Field briefing · Warm']];
     templates.push(['custom','Upload a template…']);
     const template=selectField('PowerPoint template',templates,settings.template,grid);
     const upload=field('Template file (.pptx)','file','',grid,true);
-    upload.accept='.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    upload.accept='.pptx,.potx,application/vnd.openxmlformats-officedocument.presentationml.presentation';
     upload.parentElement.hidden=template.value!=='custom';
     template.onchange=()=>{upload.parentElement.hidden=template.value!=='custom';};
-    const models=[['offline','Offline · Slide retrieval'],['ollama','Ollama · Local model']];
+    const models=[['offline','Offline · Slide retrieval']];
+    if(!nativeTeams)models.push(['ollama','Ollama · Local model']);
     if(session.modelAvailable)models.push(['openai','OpenAI · Metered API']);
     const model=selectField('Model',models,settings.model,grid,true);
     const note=el('p','', 'form-note');

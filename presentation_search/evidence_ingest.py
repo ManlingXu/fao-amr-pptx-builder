@@ -10,6 +10,7 @@ import hashlib
 import json
 import posixpath
 import re
+from bisect import bisect_right
 from contextlib import closing
 from io import BytesIO
 from pathlib import Path
@@ -98,7 +99,11 @@ class _Package:
     def image_metadata(self, part):
         if part not in self.assets:
             mime = self.type_overrides.get("/" + part) or self.type_defaults.get(posixpath.splitext(part)[1][1:].lower())
-            metadata = {"asset_sha256": hashlib.sha256(self.data(part, MAX_ASSET_BYTES)).hexdigest(),
+            # The package's validated total uncompressed size bounds this stream.
+            # Identifying an image needs neither decoding nor buffering the part.
+            with self.archive.open(part) as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            metadata = {"asset_sha256": digest,
                         "asset_hash_scope": "embedded_part"}
             if mime and re.fullmatch(r"image/[a-zA-Z0-9.+-]+", mime):
                 metadata["asset_mime_type"] = mime
@@ -193,6 +198,19 @@ def _title(node):
     return _body(rich) if rich is not None else node.findtext("c:tx/c:strRef/c:strCache/c:pt/c:v", "", NS)
 
 
+def _cache_points(container):
+    points = {}
+    for pt in container.findall("c:pt", NS):
+        index, value = pt.get("idx", ""), pt.findtext("c:v", namespaces=NS)
+        if not index.isascii() or not index.isdigit() or len(index) > 8 or value is None:
+            raise ValueError("Invalid native chart cache point")
+        index = int(index)
+        if index in points:
+            raise ValueError("Duplicate native chart cache point")
+        points[index] = value
+    return points
+
+
 def _cache(node):
     """Read an indexed one-level cache without pairing by list position."""
     if node is None:
@@ -201,17 +219,28 @@ def _cache(node):
         container = node.find(path, NS)
         if container is None:
             continue
-        points = {}
-        for pt in container.findall("c:pt", NS):
-            index, value = pt.get("idx", ""), pt.findtext("c:v", namespaces=NS)
-            if not index.isascii() or not index.isdigit() or len(index) > 8 or value is None:
-                raise ValueError("Invalid native chart cache point")
-            index = int(index)
-            if index in points:
-                raise ValueError("Duplicate native chart cache point")
-            points[index] = value
-        return points
+        return _cache_points(container)
     return {}
+
+
+def _category_cache(node):
+    levels = node.findall("c:multiLvlStrRef/c:multiLvlStrCache/c:lvl", NS)
+    if not levels:
+        return _cache(node)
+    if len(levels) > 32:
+        raise ValueError("Native chart exceeds category hierarchy limit")
+    # OOXML stores leaves first. A group label applies from its explicit
+    # ordinal up to the next group at that same level.
+    leaves, *parents = [_cache_points(level) for level in levels]
+    groups = [(sorted(parent), parent) for parent in reversed(parents)]
+    paths = {}
+    for idx, leaf in leaves.items():
+        labels = []
+        for starts, parent in groups:
+            position = bisect_right(starts, idx) - 1
+            labels.append(parent[starts[position]] if position >= 0 else "")
+        paths[idx] = tuple([*labels, leaf])
+    return paths
 
 
 def _chart(root):
@@ -249,7 +278,7 @@ def _chart(root):
             continue
         native_series = panel.findall("c:ser", NS)
         plot_start = len(series)
-        caches = [(plot_start + index, _cache(cat))
+        caches = [(plot_start + index, _category_cache(cat))
                   for index, native in enumerate(native_series)
                   if (cat := native.find("c:cat", NS)) is not None]
         shared = None
@@ -282,11 +311,15 @@ def _chart(root):
             if number_format:
                 lines.append("Cached value format: " + number_format)
             points = []
-            for idx, cat in sorted(cats.items()):
+            for idx, raw_category in sorted(cats.items()):
+                path = raw_category if isinstance(raw_category, tuple) else None
+                cat = " / ".join(path) if path and all(path) else ("" if path else raw_category)
                 if source_index == len(series):
                     record(f"{prefix}.category.{idx}", cat)
                 if name and cat and idx in vals and vals[idx].strip():
                     points.append({"index": idx, "category": cat, "value": vals[idx]})
+                    if path:
+                        points[-1]["category_path"] = list(path)
                     record(f"{prefix}.value.{idx}", vals[idx])
                     lines.append(f"{cat} | {name} | {vals[idx]}")
                 elif cat:

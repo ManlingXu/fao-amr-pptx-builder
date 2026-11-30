@@ -24,7 +24,7 @@ from presentation_search.providers.base import MAX_LIBRARY_FILES, read_bounded
 
 # Bump when normalized record semantics change. Old immutable shards remain reusable
 # by the version that produced them.
-EXTRACTION_REVISION = 1
+EXTRACTION_REVISION = 3
 
 
 @dataclass(frozen=True)

@@ -65,7 +65,15 @@
         const next=await window.DeckReader.open(v.files.pptx);
         if(token!==tokens){next.close();return;}reader=next;
         for(let i=0;i<next.count;i++){
-          const {paper,title,sourceLink}=await next.render(i);
+          let paper,title,sourceLink;
+          if(window.NATIVE_RENDERED_PAGES){
+            paper=document.createElement('img');paper.className='native-preview-page';
+            paper.alt='Rendered PowerPoint slide '+(i+1);paper.src='/api/rendered/'+encodeURIComponent(v.id)+'/'+(i+1)+'.png';
+            await paper.decode();
+            title=v.rows?.[i]?.title||v.rows?.[i]?.deckTitle||(i===0?'Presentation':'Slide '+(i+1));
+          }else{
+            ({paper,title,sourceLink}=await next.render(i));
+          }
           if(token!==tokens)return;
           const container=node('article','review-page');
           container.setAttribute('aria-label','Slide '+(i+1)+' of '+next.count);container.append(paper);
@@ -75,7 +83,8 @@
           const jump=btn('',()=>goto(i),'review-jump');jump.append(node('span','review-num',String(i+1).padStart(2,'0')),node('span','',title));
           jump.setAttribute('aria-label','Slide '+(i+1)+': '+title);navs.push(jump);toc.append(jump);
         }
-        notify('');choose.disabled=false;goto(0);
+        notify(window.NATIVE_TEAMS&&!window.NATIVE_RENDERED_PAGES?'Simplified preview. Open the PowerPoint to review complex graphics.':'');
+        choose.disabled=!restyle;goto(0);
       }catch(err){if(token===tokens)notify(err.message||'PowerPoint preview is unavailable.');}
     }
     function sourceToggle(){
@@ -98,6 +107,15 @@
       drawer.hidden=false;drawer.dataset.mode='source';
       drawer.append(node('h3','','Primary source for output slide '+(current+1)));
       sourceEntry(drawer,primaryReference);
+      if(row?.source_id){
+        drawer.append(node('p','','Source edition · '+row.source_sha256));
+        for(const claim of row.claims||[]){
+          const entry=node('details','additional-sources');
+          entry.append(node('summary','',claim.text));
+          for(const ref of claim.references||[])entry.append(node('p','',ref.object_id+' · '+ref.field+' · '+ref.excerpt));
+          drawer.append(entry);
+        }
+      }
       if(supportingReferences.length){
         const more=node('details','additional-sources');
         more.append(node('summary','','Additional references'));

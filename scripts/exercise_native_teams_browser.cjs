@@ -1,0 +1,60 @@
+const fs=require('node:fs'),path=require('node:path');
+const {chromium}=require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const origin=process.env.STUDIO_URL || 'http://127.0.0.1:17144';
+const out=path.resolve(process.argv[2] || 'native-teams-browser-run');
+const cases={
+ en:{count:5,topic:'Prepare a five-slide One Health briefing for extension advisers comparing public awareness and education about antimicrobial stewardship for farmers and veterinarians.'},
+ ar:{count:10,topic:'حوكمة استخدام المضادات الحيوية في الماشية وتنسيق جمع البيانات والتوعية البيطرية في نهج الصحة الواحدة',audience:'مسؤولو الصحة العامة والبيطرية'},
+ zh:{count:5,topic:'英国 UK-VARSS 2022 畜牧业兽用抗菌药物销售和使用监测简报',audience:'农业政策与监测团队'}
+};
+const lang=process.env.STUDIO_BENCH_LANGUAGE || 'en', testCase=cases[lang];
+if(!testCase) throw Error('Use en, ar, or zh for STUDIO_BENCH_LANGUAGE');
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)) throw Error('Use a loopback candidate');
+fs.mkdirSync(out,{recursive:true});
+(async()=>{
+const ctx=await chromium.launchPersistentContext(path.join(out,'edge-profile'),{executablePath:process.env.CHROMIUM_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,viewport:{width:1440,height:960},deviceScaleFactor:1,acceptDownloads:true,args:['--disable-background-networking','--disable-sync','--no-first-run']});
+const page=ctx.pages()[0],r={responses:[],errors:[],external:[]};page.setDefaultTimeout(45000);
+page.on('pageerror',e=>r.errors.push(String(e)));
+page.on('response',x=>{const p=new URL(x.url()).pathname;if(p.startsWith('/api/'))r.responses.push([x.request().method(),p,x.status()])});
+await ctx.route('**/*',route=>{const u=new URL(route.request().url());if(!['blob:','data:'].includes(u.protocol)&&u.origin!==origin){r.external.push(u.origin);return route.abort()}return route.continue()});
+const snap=async n=>page.screenshot({path:path.join(out,n+'.png'),animations:'disabled'});
+const state=async()=>await (await page.request.get(origin+'/api/history')).json();
+const save=()=>fs.writeFileSync(path.join(out,'browser.json'),JSON.stringify(r,null,2));
+try{
+ await page.goto(origin+'/',{waitUntil:'networkidle'});r.browser=ctx.browser().version();
+ r.start=await state();await snap('01-chat');
+ if(lang!=='en'){
+   await page.getByRole('button',{name:'Deck settings',exact:true}).last().click();
+   await page.getByLabel('Number of slides').fill(String(testCase.count));
+   await page.getByLabel('Output language').selectOption(lang);
+   await page.getByLabel('Audience',{exact:true}).fill(testCase.audience);
+   await page.getByRole('button',{name:'Save settings',exact:true}).click();
+ }
+ const prompt=process.env.STUDIO_BRIEF || testCase.topic;
+ await page.locator('#message').fill(prompt);await page.locator('#send').click();
+ await page.getByRole('button',{name:'Preview full PowerPoint',exact:true}).last().waitFor();r.plan=await state();
+ await snap('02-native-plan');save();
+ await page.getByRole('button',{name:'Preview full PowerPoint',exact:true}).last().click();
+ await page.locator('dialog.deck-review').waitFor();
+ await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});
+ const imgs=page.locator('.review-page img');r.rendered=await imgs.evaluateAll(es=>es.map(e=>({w:e.naturalWidth,h:e.naturalHeight,alt:e.alt})));
+ await snap('03-preview-cover');
+ await page.locator('.review-jump').nth(1).click();await snap('04-original-slide');
+ const src=page.locator('.review-controls button').filter({hasText:/Source · slide/}).first();await src.click();
+ r.sourceDrawer=await page.locator('.review-drawer').innerText();await snap('05-source');
+ await page.getByRole('button',{name:'Back to preview'}).click();
+ const dlWait=page.waitForEvent('download');await page.locator('a.review-download').click();await (await dlWait).saveAs(path.join(out,'source-format.pptx'));
+ await page.getByRole('button',{name:'Change template',exact:true}).click();
+ await page.locator('.review-drawer select').selectOption('nsa');await snap('06-template');
+ const exportReady=page.waitForResponse(x=>new URL(x.url()).pathname==='/api/export'&&x.status()===200,{timeout:160000});
+ await page.getByRole('button',{name:'Apply & preview',exact:true}).click();await exportReady;
+ await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});r.restyled=await state();
+ await snap('07-nsa-preview');save();
+ const nextWait=page.waitForEvent('download');await page.locator('a.review-download').click();await (await nextWait).saveAs(path.join(out,'NSA.pptx'));
+ await page.getByRole('button',{name:'Close full preview'}).click();
+ await page.getByRole('button',{name:'Shared files',exact:true}).last().click();await snap('08-files');
+ if (r.errors.length || r.external.length || r.rendered.length!==testCase.count || r.rendered.some(x=>x.w!==1280||x.h!==720)) throw Error('Review browser.json for preview dimensions or browser errors');
+ r.ok=true;
+}catch(e){r.ok=false;r.problem=String(e);r.visible=(await page.locator('body').innerText()).slice(-1800);await snap('browser-unfinished');process.exitCode=1}
+finally{save();console.log(JSON.stringify({ok:r.ok,error:r.problem,rendered:r.rendered?.length,slides:r.plan?.slides?.length}));await ctx.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
