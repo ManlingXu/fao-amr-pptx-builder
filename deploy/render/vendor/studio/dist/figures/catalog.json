@@ -328,7 +328,21 @@
         "slideXmlSha256": "1e9a3298ee94b7c7bf23e4bf3c9a4fccec04a875b812cc94397a28f044cc9f9e",
         "width": 972,
         "height": 840,
-        "sha256": "190443e50384d7b650f85e09e4af2fe1ac0f27cd0fcfd71b224c733410f3b14f"
+        "sha256": "190443e50384d7b650f85e09e4af2fe1ac0f27cd0fcfd71b224c733410f3b14f",
+        "panels": [
+          {
+            "chartShape": "Chart 4",
+            "labelShape": "Rectangle 8",
+            "anchor": "Treatment: Cattle: 84.536082474226802",
+            "label": "Antibiotics"
+          },
+          {
+            "chartShape": "Chart 6",
+            "labelShape": "Rectangle 7",
+            "anchor": "Treatment: Cattle: 6.1728395061728394",
+            "label": "Antihelminthic"
+          }
+        ]
       },
       "23": {
         "kind": "chart",
@@ -341,7 +355,30 @@
         "slideXmlSha256": "3223a7c286fe84e5449b7937054ba0c879f168154c4df17ff688ce7b980d8514",
         "width": 1440,
         "height": 790,
-        "sha256": "480a3cd795518cb7d111a8a3597ae2074a096e73d0dd064afed3869ed1067b5a"
+        "sha256": "480a3cd795518cb7d111a8a3597ae2074a096e73d0dd064afed3869ed1067b5a",
+        "panels": [
+          {
+            "chartShape": "Chart 3",
+            "captionShape": "TextBox 9",
+            "anchor": "Lowland crop-livestock: No: 78.571428571428569",
+            "label": "Lowland crop-livestock",
+            "caption": "79.8% report withdrawal period of <7 days"
+          },
+          {
+            "chartShape": "Chart 4",
+            "captionShape": "TextBox 11",
+            "anchor": "Lowland Agropastoral/Pastoral: No: 12.9",
+            "label": "Lowland Agropastoral/Pastoral",
+            "caption": "25% report withdrawal period of <7 dyas"
+          },
+          {
+            "chartShape": "Chart 5",
+            "captionShape": "TextBox 7",
+            "anchor": "Highland crop-livestock: No: 89.8",
+            "label": "Highland crop-livestock",
+            "caption": "13.9% report withdrawal period of <7 days"
+          }
+        ]
       }
     }
   }

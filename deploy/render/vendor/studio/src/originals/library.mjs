@@ -1,6 +1,7 @@
 import catalog from '../evidence/discovery.json' with {type:'json'};
 import publisherFigures from '../../dist/figures/catalog.json' with {type:'json'};
 import reviewed from '../evidence/notes.json' with {type:'json'};
+import {nativeChartPanels} from './chart-panels.mjs';
 import {briefSubject,readBrief,wholeReport} from '../evidence/brief-request.mjs';
 
 const catalogById = new Map(catalog.sources.map(s=>[s.id,s]));
@@ -30,13 +31,29 @@ function splitField(text) {
 }
 function evidenceFields(p,source){
   const fields={};
-  for(const kind of ['title','text','notes','tables','charts','diagrams','visuals']){
+  const figureDeck=publisherFigures[source.id];
+  const artwork=figureDeck?.sourceSha256===source.expectedSha256 && figureDeck?.pages[p.p];
+  const bindings=artwork && artwork.slideXmlSha256===p.hash ? artwork.panels : undefined;
+  const panels=nativeChartPanels(p.charts,bindings,splitField);
+  if(panels.charts.length)fields.charts=panels.charts;
+  for(const kind of ['title','text','notes','tables','diagrams','visuals']){
     const values=kind==='visuals'?(p.visuals||[]).filter(v=>v.evidenceUse==='reviewed-facts').flatMap(v=>[
       v.summary,...(v.cells||[]).filter(r=>Array.isArray(r)).map(r=>r.join(' | '))]):p[kind];
     const chunks=(Array.isArray(values)?values:[values]).flatMap(splitField);
     if(chunks.length)fields[kind]=chunks;
   }
+  if(panels.captions.length && fields.text){
+    fields.text=fields.text.map(text=>{
+      const bound=panels.captions.find(b=>b.caption===text);
+      return bound?bound.label+' | '+text:text;
+    });
+  }
+  if(bindings?.length && fields.text){
+    fields.text=fields.text.filter(text=>!bindings.some(b=>b.label===text));
+    if(!fields.text.length)delete fields.text;
+  }
   const labels=(p.visuals||[]).filter(v=>v.evidenceUse!=='reviewed-facts').map(v=>String(v.summary||'').replace(/[0-9]+(?:[.,][0-9]+)*(?:\s*%)?/g,' ').trim()).filter(Boolean);
+  if(panels.ambiguous)labels.push('Multiple charts share series labels. The original does not bind every series to its panel in the extracted text. Read the original image for those comparisons.');
   if(labels.length)fields.labels=labels;
   const checked=reviewedByPage.get(source.id+'#'+p.p);
   if(checked&&checked.slideXmlSha256===p.hash)fields.reviewed=[checked.summary];

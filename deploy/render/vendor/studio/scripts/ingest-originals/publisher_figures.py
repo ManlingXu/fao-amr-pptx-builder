@@ -20,11 +20,33 @@ import fitz
 from PIL import Image
 from pptx import Presentation
 
+from extract import Ooxml
+from pack import chart_string
+
 FIGURES = Path(__file__).resolve().parents[2] / "dist" / "figures"
 
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def bind_panels(slide, extractor, panels):
+    """Copy the reviewed chart-to-label mapping from the actual PowerPoint shapes."""
+    shapes = {shape.name: shape for shape in slide.shapes}
+    for panel in panels:
+        chart = shapes[panel["chartShape"]].chart
+        chart_part = str(chart.part.partname).lstrip("/")
+        original = chart_string(extractor.chart(chart_part))
+        first_value = next(line for line in original.splitlines() if ": " in line and any(c.isdigit() for c in line))
+        panel["anchor"] = first_value.split(";")[0]
+        panel["label"] = (shapes[panel["labelShape"]].text if "labelShape" in panel
+                          else chart.series[0].name).strip()
+        if "captionShape" in panel:
+            panel["caption"] = " ".join(shapes[panel["captionShape"]].text.split())
+        if not panel["label"]:
+            raise ValueError("Chart panel has no source label.")
+    if len({panel["anchor"] for panel in panels}) != len(panels):
+        raise ValueError("Native series anchors must uniquely identify chart parts.")
 
 
 def main():
@@ -42,6 +64,7 @@ def main():
     folder = FIGURES / args.source_id
     with tempfile.TemporaryDirectory(dir=FIGURES, prefix=".render-") as temp, ZipFile(io.BytesIO(original)) as archive:
         stage = Path(temp)
+        extractor = Ooxml(archive)
         pdf = None
         if any("crop" in page for page in source["pages"].values()):
             subprocess.run(["soffice", "-env:UserInstallation=" + (stage / "profile").as_uri(),
@@ -56,6 +79,8 @@ def main():
                 raise ValueError("Unknown original page " + number)
             part = str(slides[index].part.partname).lstrip("/")
             item["slideXmlSha256"] = sha(archive.read(part))
+            if "panels" in item:
+                bind_panels(slides[index], extractor, item["panels"])
             filename = number + ".png"
             if "crop" in item:
                 page = pdf[index]

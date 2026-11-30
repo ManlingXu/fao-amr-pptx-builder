@@ -20,6 +20,11 @@ export async function attachPublisherFigures(folder, sources, originalPages) {
           (record.slideXmlSha256 && record.slideXmlSha256!==figure.slideXmlSha256)) {
         throw Error('Unverified original slide for publisher figure: '+locator);
       }
+      if (figure.panels && (figure.panels.length<2 ||
+          new Set(figure.panels.map(panel=>panel.anchor)).size!==figure.panels.length ||
+          figure.panels.some(panel=>!panel.anchor || !panel.label || !panel.chartShape))) {
+        throw Error('Invalid chart panel mapping: '+locator);
+      }
       const filename=page+'.png';
       const bytes=await readFile(path.join(folder,sourceId,filename));
       if (!bytes.subarray(0,8).equals(signature) || bytes.readUInt32BE(16)!==figure.width ||
