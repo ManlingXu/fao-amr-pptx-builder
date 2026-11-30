@@ -54,3 +54,18 @@ def test_render_teams_staging_serves_actual_assets_and_offline_binding(tmp_path)
         assert client.get("/").content == (ROOT / "deploy/render/vendor/studio/dist/index.html").read_bytes()
         assert "NATIVE_TEAMS" in client.get("/edition.js").text
         assert client.get("/api/live/turn").status_code == 404
+
+
+def test_release_readiness_is_sessionless_and_declines_empty_indexes(tmp_path, monkeypatch):
+    manifest = tmp_path / "pages.json"
+    catalogue = tmp_path / "sources.json"
+    manifest.write_text('{"schema_version":1,"pages":[]}')
+    catalogue.write_text('[]')
+    host = StudioHost(tmp_path, tmp_path / "sessions", tmp_path / "ledger",
+                      evidence_manifest=manifest, evidence_catalogue=catalogue, originals_dir=tmp_path)
+    with TestClient(create_app(host, render_teams=True), base_url="http://localhost") as client:
+        assert client.get("/internal/ready").status_code == 503
+        monkeypatch.setattr(host, "evidence", lambda: type("Loaded", (), {"pages":{"p":1}})())
+        assert client.get("/internal/ready").status_code == 204
+        assert not host.sessions and not list(host.workspace.iterdir())
+        assert host.budget.usage()["model_calls"] == 0

@@ -39,14 +39,17 @@ class OriginalCache:
                     files = sorted((p for p in self.directory.glob("*.pptx") if p != path),
                                    key=lambda p: p.stat().st_mtime_ns)
                     total = size + sum(p.stat().st_size for p in files)
+                    evict = []
                     for old in files:
                         if total <= self.max_bytes:
                             break
                         if old not in self.leases:
                             total -= old.stat().st_size
-                            old.unlink()
+                            evict.append(old)
                     if total > self.max_bytes:
                         raise ValueError("The public original cache has insufficient free capacity.")
+                    for old in evict:
+                        old.unlink()
                     blob.replace(path)
             path.touch()
             self.leases[path] = self.leases.get(path, 0) + 1

@@ -31,6 +31,8 @@ def measure(image, originals):
                     return round(time.monotonic() - start, 2)
             except httpx.HTTPError:
                 pass
+            if docker("inspect", "-f", "{{.State.Running}}", name) != "true":
+                raise RuntimeError("The container exited during startup")
             time.sleep(.5)
         raise RuntimeError("The release failed to become ready")
 
@@ -98,7 +100,9 @@ def measure(image, originals):
     finally:
         try:
             print("PROBE_DIAGNOSTIC", json.dumps(result), flush=True)
-            print("MEMORY_EVENTS", cgroup("memory.events"), flush=True)
+            subprocess.run(["docker","inspect","-f","exit={{.State.ExitCode}} oom={{.State.OOMKilled}} running={{.State.Running}}",name],check=False)
+            subprocess.run(["docker","logs","--tail","32",name],check=False)
+            subprocess.run(["docker","exec",name,"cat","/sys/fs/cgroup/memory.events"],check=False)
         finally:
             subprocess.run(["docker","rm","-f",name], check=False)
 

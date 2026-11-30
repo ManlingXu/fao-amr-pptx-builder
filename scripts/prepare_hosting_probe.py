@@ -29,7 +29,7 @@ def main(root):
     verified = corpus / "verified.csv"
     with verified.open(encoding="utf-8-sig", newline="") as stream:
         metadata = {row["id"]: row for row in csv.DictReader(stream)}
-    build_search_db(manifest, release / "search.sqlite", **{"sources": metadata})
+    build_search_db(manifest, release / "search.sqlite", sources=metadata)
     coverage = build(CATALOG, verified, corpus / "report.json", manifest, corpus / "presentations")
     (release / "coverage.json").write_text(json.dumps(coverage), encoding="utf-8")
     shutil.copyfile(verified, release / verified.name)
