@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: amr-teams-controlled-staging
+    runtime: docker
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: "off"
+    dockerContext: .
+    dockerfilePath: ./deploy/render/Dockerfile.staging
+    healthCheckPath: /healthz
+    envVars:
+      - key: PPT_STAGE_MODE
+        sync: false
+      - key: PPT_STAGE_CAPSULE_SHA256
+        sync: false
+      - key: PPT_STAGE_MANIFEST_SHA256
+        sync: false
+      - key: PPT_STAGE_UPLOAD_TOKEN
+        sync: false
+      - key: PPT_STAGE_CAPSULE_KEY
+        sync: false
+      - key: PPT_STUDIO_USER_PASSWORD
+        sync: false
+      - key: PPT_AGENT_EVALUATION_TOKEN
+        sync: false
+      - key: OPENAI_API_KEY
+        fromService:
+          type: web
+          name: amr-studio-demo
+          envVarKey: OPENAI_API_KEY
+      - key: PPT_STUDIO_USE_CONTEXT
+        value: fao-internal-noncommercial-demo
+      - key: PPT_STUDIO_CACHE_MIB
+        value: "384"

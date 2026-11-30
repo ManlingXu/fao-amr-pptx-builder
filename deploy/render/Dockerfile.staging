@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1.7
+ARG PPT_STAGE_MODE=transfer
+
+FROM python:3.12-slim-bookworm AS stage-transfer
+WORKDIR /app
+COPY scripts/stage_capsule.py scripts/stage_transfer.py ./scripts/
+USER nobody
+CMD ["python", "-m", "scripts.stage_transfer"]
+
+FROM node:22-bookworm-slim AS stage-native
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 python3-venv libreoffice-impress poppler-utils fonts-dejavu fonts-noto-core fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY pyproject.toml ./
+COPY presentation_search ./presentation_search
+RUN python3 -m venv /opt/engine && /opt/engine/bin/pip install --no-cache-dir .
+ENV PATH=/opt/engine/bin:$PATH PYTHON=/opt/engine/bin/python \
+    MALLOC_ARENA_MAX=2 OMP_NUM_THREADS=1 SAL_USE_VCLPLUGIN=svp \
+    PPT_NATIVE_TEAMS_UPSTREAM=http://127.0.0.1:8768 PPT_STUDIO_ENABLE_OPENAI=0 \
+    PPT_STUDIO_PUBLIC_CATALOGUE=/app/examples/public_corpus/amr/catalog.csv \
+    PPT_STUDIO_ORIGINAL_CACHE=/tmp/teams-cache PPT_STUDIO_ORIGINALS_DIR=/tmp/teams-originals \
+    PPT_STUDIO_PREVIEW_RENDERER=libreoffice PPT_AGENT_CARDS=/tmp/teams-cards \
+    PPT_STUDIO_NSA_TEMPLATE=/app/deploy/render/vendor/studio/dist/templates/nsa.pptx
+COPY scripts ./scripts
+COPY examples/corpus_release/receipt.json examples/corpus_release/integrated-holdouts.json ./examples/corpus_release/
+COPY examples/public_corpus/amr/catalog.csv ./examples/public_corpus/amr/
+COPY examples/knowledge_cards/pilot.json examples/knowledge_cards/pins.json ./examples/knowledge_cards/
+COPY deploy/render ./deploy/render
+ARG RENDER_EXTERNAL_HOSTNAME
+RUN cd deploy/render && npm ci && PUBLIC_ORIGIN="https://${RENDER_EXTERNAL_HOSTNAME}" node build.mjs \
+    && printf 'https://%s\n' "$RENDER_EXTERNAL_HOSTNAME" > /app/teams-origin
+ARG PPT_STAGE_CAPSULE_SHA256
+ARG PPT_STAGE_MANIFEST_SHA256
+RUN python -m scripts.stage_capsule fetch --host "$RENDER_EXTERNAL_HOSTNAME" \
+    --digest "$PPT_STAGE_CAPSULE_SHA256" --out /app/staging.sealed \
+    && printf '%s\n%s\n' "$PPT_STAGE_CAPSULE_SHA256" "$PPT_STAGE_MANIFEST_SHA256" > /app/staging.pins \
+    && chmod 0444 /app/staging.sealed /app/staging.pins \
+    && mkdir -p /app/.local/studio && chown -R node:node /app/.local
+USER node
+CMD ["bash", "/app/deploy/render/start-staging.sh"]
+
+FROM stage-${PPT_STAGE_MODE} AS staging
