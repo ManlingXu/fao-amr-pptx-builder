@@ -1,5 +1,5 @@
 import {model} from './model.mjs';
-import {planSchema,authorSchema,deckAuthorSchema,headingsSchema,groupsSchema,coachingSchema,verifySchema,plannerPrompt,authorPrompt,coachingPrompt,verifyPrompt} from './prompts.mjs';
+import {planSchema,authorSchema,deckAuthorSchema,headingsSchema,groupsSchema,coachingSchema,verifySchema,deckVerifySchema,plannerPrompt,authorPrompt,coachingPrompt,verifyPrompt} from './prompts.mjs';
 import {draftSigner,priorRows,richRow,citeAll,validateItem,IDs,clean} from './draft.mjs';
 import {chooseVisual,readVisual,visualSchema,visualPrompt,pairedReading} from './visual.mjs';
 import {readBrief} from '../evidence/brief-request.mjs';
@@ -310,9 +310,9 @@ export async function originalTurn({body,env,fetcher,visitor}){
   const combinedPositions=new Set(plan.combinedSourceSlides||[]);
   const outputPosition=index=>(rebuiltPositions[index]??index)+1;
   const singlePageAt=index=>newSlides&&!combinedPositions.has(outputPosition(index));
-  const mixedPages=new Map(), repeatedSlots=new Set();
+  const mixedPages=new Map(), repeatedSlots=new Set(), rejectedDrafts=new Map();
   let reportedGap='',topic='',checkReason='';
-  async function writeAndCheck(positions,corpus,existing=[],repair=false,repairPages=new Map()){
+  async function writeAndCheck(positions,corpus,existing=[],repair=false,repairPages=new Map(),repairMode='correct_claim'){
     const byId=new Map(corpus.map(c=>[c.id,c]));
     function slotAt(index){
       const allowed=repairPages.get(index);
@@ -323,10 +323,14 @@ export async function originalTurn({body,env,fetcher,visitor}){
     const slotsForAuthor=selectedSlots.some(Boolean)?selectedSlots.map(slot=>slot||{allowedSourceIds:[...byId.keys()]}):[];
     const sourceRule=newSlides?'For each output position listed in singlePagePositions, choose ONE original page and use only its passages for the title, body, speaker notes and any chart. Multiple fields on the same original are fine. Each output slide must use a distinct primary original, including when expanding a current deck. Never reuse an original as the primary page twice. Where a slot specifies allowedSourceIds, write from the permitted material. For explicitly combined positions cite every contributing original.':'';
     const graphicRule='For a deck slide whose point is a quantitative comparison, include an editable graphic when it will help the audience: give the common measure, unit (% for percentages) and 2 to 4 concise, distinctly labelled values directly recorded in the cited originals. Point to the exact original id and field key for EACH numeric value. Labels describe comparable categories or periods with the same metric and denominator definition. If the original distinguishes two periods without their dates use First period and Second period. Do not graph a target as an observation, unrelated percentages, a causal claim, or a calculated change as if it were a period. When a comparison is unsuitable leave measure/unit empty and points empty. Write labels in the output language.';
+    const verificationFeedback=positions.map(index=>rejectedDrafts.get(index)).filter(Boolean);
+    const repairInstruction=repairMode==='source_summary'?
+      'Rebuild each missing slide around one precise, useful statement directly reported in its assigned original page. Use the verified source fields, and prefer a reviewed source note when available. Write a fresh concise title, body and notes in the requested language. Keep the measure, population, units, denominator and period exactly as described. You can omit an optional graphic and editorial claims. Preserve the brief, topic, audience and required comparisons. Do not turn an unreported result into a fact, copy a complete source passage or fill a slot with unrelated material. Leave an item out if the requested point lacks support.':
+      'Rewrite only the missing slides. For each verificationFeedback item use its rejected wording and verifier reason to locate and correct the error. Its rejectedDraft is not evidence. Source every replacement claim, including the title and notes, from the permitted original passages. Omit optional unsupported claims or comparisons. Preserve the required facts, specified edits and language. Skip unsupported items.';
     const authored=await ask('write_from_originals',deck?deckAuthorSchema:authorSchema,deck?[authorPrompt,graphicRule,sourceRule].join('\n'):authorPrompt,{...writeInput,requestedItems:deck||finding?positions.length:0,
       ...(newSlides?{outputPositions:positions.map(outputPosition),singlePagePositions:positions.filter(singlePageAt).map(outputPosition)}:{}),
       slots:slotsForAuthor,existingOutline:[...unchanged.map(s=>s.title),...existing.map(s=>s.title)],originalPages:corpus,
-      ...(repair?{instruction:'Check these passages for what was missing. Return only distinct supported items, preserve any restrictions and edit fields. For a briefing write the missing slides only. Do not fill any gap with a made-up claim.'}:{})},
+      ...(repair?{repairMode,verificationFeedback,instruction:repairInstruction}:{})},
       deck||finding?Math.min(14000,1000+positions.length*(finding?235:580)):2100);
     if(!topic)topic=clean(authored.topic,250);reportedGap=clean(authored.gap,650);
     const verified=[];
@@ -346,20 +350,26 @@ export async function originalTurn({body,env,fetcher,visitor}){
       const v=validateItem(row,byId,slot?.allowedSourceIds);
       if(v&&(!newSlides||v.proofs.some(p=>contentField(p.field))))verified.push({...v,index:pos,comparison:deck?verifiedComparison(row.comparison,v,byId):null});
     }
-    if(!verified.length){checkReason='';return [];}
-    const supported=await ask('check_original_evidence',verifySchema,verifyPrompt+' Evaluate each proposed comparison separately. Include its item index in supportedComparisons only when each label maps to its exact value, the same measure and unit are comparable for the named categories, and the graphic answers the slide title without overstating the source. Do not reject accurate slide text solely because an optional graphic is unsuitable. When there is no graphic return an empty supportedComparisons list. For an explicitly combined slide, each cited original page must contribute to the title, body, graphic or speaker notes. Reject a reference added solely as related reading.',{request:message,language:state.language,
+    if(!verified.length)return [];
+    const supported=await ask('check_original_evidence',deck?deckVerifySchema:verifySchema,verifyPrompt+(deck?' For each rejected item return its one-based index and a precise short correction in corrections, naming the unsupported claim and what the cited field actually says. Use [] when all pass. Check relevance to the brief and the requested language. Preserve required populations, editions, comparisons and measures. Reject an accurate but unrelated substitute.':'')+' Evaluate each proposed comparison separately. Include its item index in supportedComparisons only when each label maps to its exact value, the same measure and unit are comparable for the named categories, and the graphic answers the slide title without overstating the source. Do not reject accurate slide text solely because an optional graphic is unsuitable. When there is no graphic return an empty supportedComparisons list. For an explicitly combined slide, each cited original page must contribute to the title, body, graphic or speaker notes. Reject a reference added solely as related reading.',{request:message,language:state.language,
       items:verified.map((v,i)=>({index:i+1,title:v.title,body:v.summary,notes:v.notes,
         ...(newSlides&&!singlePageAt(v.index)?{explicitlyCombined:true}:{}),
         ...(v.comparison?{proposedComparison:v.comparison.visual,comparisonEvidence:v.comparison.evidence}:{}),
         evidence:IDs(v.proofs.map(p=>p.id)).map(id=>{const c=byId.get(id);return {id,source:c.document,page:c.page,
           cited:v.proofs.filter(p=>p.id===id).map(p=>({field:p.field,text:p.segment})),
           supportingContext:c.material.filter(m=>!['search label','slide title'].includes(m.field)).map(m=>m.text).join(' ').slice(0,1300)};}),
-        ...(edit?{lockedDraft:editJobs[v.index]?.current}:{})}))},1000);
+        ...(edit?{lockedDraft:editJobs[v.index]?.current}:{})}))},Math.max(1000,verified.length*125));
     checkReason=verified.some((_,i)=>!supported.accepted.includes(i+1))?clean(supported.reason,600):'';
     const accepted=[];
     const occupied=new Set([...unchanged,...existing].map(row=>row.evidenceId));
     for(const [i,v] of verified.entries()){
-      if(!supported.accepted.includes(i+1))continue;
+      if(!supported.accepted.includes(i+1)){
+        const reason=clean(supported.corrections?.find(c=>c.index===i+1)?.reason,700)||checkReason;
+        rejectedDrafts.set(v.index,{outputPosition:outputPosition(v.index),
+          rejectedDraft:{title:v.title,body:v.summary,notes:v.notes,...(v.comparison?{comparison:v.comparison.visual}:{})},
+          reason,evidence:v.proofs.map(p=>({id:p.id,field:p.field,key:p.key,text:p.segment}))});
+        continue;
+      }
       const slot=editJobs[v.index],sources=IDs([...(slot?.originalSourceIds||[]),...v.proofs.map(p=>p.id)]);
       if(newSlides&&occupied.has(sources[0])){
         repeatedSlots.add(v.index);
@@ -387,15 +397,17 @@ export async function originalTurn({body,env,fetcher,visitor}){
     const extra=scopedRows!==null||edit&&!rebuild?[]:preferCurrentSource?search(repairLimit):usable(lib.neighbors(candidates,seedPlan,repairLimit));
     const additional=lib.context(extra,query,1400);
     const locked=edit&&!rebuild?new Set(missing.flatMap(i=>editJobs[i]?.allowedSourceIds||[])):null;
-    const candidatesById=new Map([...context,...additional].map(c=>[c.id,c]));
+    const candidatesById=new Map(context.map(c=>[c.id,c]));
+    for(const page of additional)if(!candidatesById.has(page.id))candidatesById.set(page.id,page);
     const eligibleForRepair=[...candidatesById.values()].filter(c=>c.material.some(f=>contentField(f.field)));
     const repairPages=new Map(),assigned=new Set(used);
     for(const i of missing){
-      const mixed=mixedPages.get(i);
-      if(!mixed&&!repeatedSlots.has(i))continue;
+      const cited=singlePageAt(i)?rejectedDrafts.get(i)?.evidence.map(p=>p.id):null;
+      const preferred=cited||mixedPages.get(i);
+      if(!preferred&&!repeatedSlots.has(i))continue;
       const slotOptions=editJobs[i]?.allowedSourceIds||replacementOptions.get(i);
       const eligible=eligibleForRepair.filter(c=>!assigned.has(c.id)&&(!slotOptions||slotOptions.includes(c.id)));
-      const selected=eligible.find(c=>mixed?.includes(c.id))||eligible[0];
+      const selected=eligible.find(c=>preferred?.includes(c.id))||eligible[0];
       if(selected){repairPages.set(i,selected.id);assigned.add(selected.id);}
     }
     const pins=[...repairPages.values()].map(id=>candidatesById.get(id));
@@ -405,6 +417,22 @@ export async function originalTurn({body,env,fetcher,visitor}){
       const repairs=await writeAndCheck(missing,eligible.slice(0,Math.max(20,missing.length*5)),accepted.map(a=>a.row),true,repairPages);
       accepted=accepted.concat(repairs).sort((a,b)=>a.index-b.index);
       if(finding)accepted=shortlist(accepted,plan.selection,count);
+    }
+    // One last, independently verified, source-summary rewrite for a real evidence rejection.
+    // It cannot change already accepted slides, a requested original, or the report scope.
+    const occupied=new Set([...unchanged.map(s=>s.evidenceId),...accepted.map(a=>a.row.evidenceId)]);
+    const remaining=missing.filter(i=>singlePageAt(i)&&rejectedDrafts.has(i)&&!accepted.some(a=>a.index===i));
+    const finalPages=new Map();
+    for(const i of remaining){
+      const correction=rejectedDrafts.get(i);
+      const limit=editJobs[i]?.allowedSourceIds||replacementOptions.get(i);
+      const id=correction.evidence.map(e=>e.id).find(key=>!occupied.has(key)&&candidatesById.has(key)&&(!limit||limit.includes(key)));
+      if(id){finalPages.set(i,id);occupied.add(id);}
+    }
+    if(finalPages.size){
+      const rescue=await writeAndCheck([...finalPages.keys()],[...finalPages.values()].map(id=>candidatesById.get(id)),
+        accepted.map(a=>a.row),true,finalPages,'source_summary');
+      accepted=accepted.concat(rescue).sort((a,b)=>a.index-b.index);
     }
   }else if(!deck&&!finding&&!accepted.length&&scopedRows===null&&!(plan.queries||[]).some(q=>q.page>0)){
     // A second set of passages is useful for a near miss, but must respect named-source restrictions.

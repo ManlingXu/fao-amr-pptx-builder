@@ -54,7 +54,7 @@ export function validateItem(row,context,lock){
     if(!field)continue;
     // The verifier gets the original field itself. The author's suggested quotation
     // cannot introduce a word or a number into the evidence used for checking.
-    proofs.push({id:r.id,field:field.field,segment:field.text});
+    proofs.push({id:r.id,key:field.key,field:field.field,segment:field.text});
   }
   if(!proofs.some(p=>p.field!=='slide title') || !clean(row.body,900))return null;
   return {title:clean(row.title,150),summary:clean(row.body,900),notes:clean(row.notes,1000),proofs};
