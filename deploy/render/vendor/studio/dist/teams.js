@@ -43,7 +43,8 @@
     ['zh','中文 · Chinese'],
     ['fr','Français · French'],
     ['es','Español · Spanish'],
-    ['ar','العربية · Arabic'],
+    // Keep the native name on the left even when a mobile picker infers RTL from Arabic.
+    ['ar','\u2066العربية · Arabic\u2069'],
     ['ru','Русский · Russian']
   ];
   function templateLabel(value){return value==='custom'?preparedLabel():value==='briefing'?'Briefing':'NSA template';}
