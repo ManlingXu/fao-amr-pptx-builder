@@ -34,7 +34,8 @@
       text('Source series',sourceLabel,header+.04,.044,.79,.055,12,true,accent);
       text('Slide number',String(index+1).padStart(2,'0')+' / '+String(total).padStart(2,'0'),.86,.044,.10,.055,11,false,accent);
     }
-    text('Presentation title',row.title,header,titleTop,.89,.135,row.title.length>68?25:31,true);
+    const titleSize=row.title.length>68?25:31;
+    text('Presentation title',row.title,header,titleTop,.89,.135,titleSize,true);
     if(!row.summary)return shapes;
     const fig=isUK(row)&&publicFigures.get(row.page), details=isUK(row)&&language==='en'&&report[row.page];
     if(fig){
@@ -44,8 +45,13 @@
         text('Evidence',row.summary,header,visualTop+.10,.27,.47,row.summary.length>240?15:19);
         fitPic('Publisher figure, slide '+row.page,original,...fig,.364,visualTop,.59,.86-visualTop);
       }else{
-        text('Evidence',row.summary,header,visualTop-.045,.90,.13,row.summary.length>265?13:16);
-        fitPic('Publisher figure, slide '+row.page,original,...fig,.055,visualTop+.085,.89,.875-visualTop-.085);
+        // PowerPoint can wrap a title that fits on one line in the HTML preview.
+        // Reserve physical line height and a visible gap above the evidence text.
+        const titleLines=Math.max(2,Math.ceil(row.title.length/55),row.title.split(/\r?\n/).length);
+        const summaryTop=Math.max(visualTop-.045,titleTop+(titleLines*1.25*Math.round(titleSize*scale)+9*scale)/heightPt);
+        const figureTop=summaryTop+.15;
+        text('Evidence',row.summary,header,summaryTop,.90,.13,row.summary.length>265?13:16);
+        fitPic('Publisher figure, slide '+row.page,original,...fig,.055,figureTop,.89,.875-figureTop);
       }
     }else if(row.comparison){
       const chart=row.comparison,top=side?visualTop+.02:visualTop+.195;
