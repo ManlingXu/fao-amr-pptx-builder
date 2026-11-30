@@ -1,0 +1,507 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Presentation Evidence",
+    "version": "1.0.0",
+    "description": "Read approved PPTX and PDF evidence from an operator-provisioned manifest. Configure the service hostname before import."
+  },
+  "host": "api.example.invalid",
+  "basePath": "/",
+  "schemes": [
+    "https"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "securityDefinitions": {
+    "ApiKey": {
+      "type": "apiKey",
+      "in": "header",
+      "name": "X-API-Key"
+    }
+  },
+  "security": [
+    {
+      "ApiKey": []
+    }
+  ],
+  "paths": {
+    "/api/v1/evidence/search": {
+      "get": {
+        "operationId": "SearchEvidencePages",
+        "summary": "Search approved evidence pages",
+        "description": "Rank original pages by words, CJK characters, metadata and controlled multilingual AMR concepts. Use the original object and its source page to verify a claim. A minimum year admits only dated publications.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "maximum": 50,
+            "minimum": 1,
+            "default": 10
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "maxLength": 160,
+            "x-nullable": true
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "enum": [
+              "pptx",
+              "pdf"
+            ],
+            "type": "string",
+            "x-nullable": true
+          },
+          {
+            "name": "object_kind",
+            "in": "query",
+            "required": false,
+            "enum": [
+              "text",
+              "notes",
+              "chart",
+              "table",
+              "image"
+            ],
+            "type": "string",
+            "x-nullable": true
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-nullable": true
+          },
+          {
+            "name": "min_year",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "maximum": 9999,
+            "minimum": 1000,
+            "x-nullable": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "schema": {
+              "$ref": "#/definitions/EvidenceSearchResponse"
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Access denied by the configured identity policy"
+          },
+          "503": {
+            "description": "The approved evidence index is unavailable"
+          },
+          "422": {
+            "description": "Validation Error"
+          }
+        }
+      }
+    },
+    "/api/v1/evidence/pages/{page_id}": {
+      "get": {
+        "operationId": "GetEvidencePage",
+        "summary": "Get an original evidence page",
+        "description": "Retrieve the source edition, original page number and extracted object records. Chart/table structures and image digests are returned when recorded in the source manifest.",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[a-zA-Z0-9_.:-]+$"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "schema": {
+              "$ref": "#/definitions/EvidencePage"
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Access denied by the configured identity policy"
+          },
+          "503": {
+            "description": "The approved evidence index is unavailable"
+          },
+          "404": {
+            "description": "Unknown page in the current index"
+          },
+          "422": {
+            "description": "Validation Error"
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "EvidenceExcerpt": {
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "field",
+        "text"
+      ]
+    },
+    "EvidenceHit": {
+      "properties": {
+        "page_id": {
+          "type": "string"
+        },
+        "source_id": {
+          "type": "string"
+        },
+        "source_sha256": {
+          "type": "string",
+          "description": "SHA-256 of the exact source file"
+        },
+        "page_number": {
+          "type": "integer",
+          "minimum": 1.0,
+          "description": "One-based page number in the source edition"
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "pptx",
+            "pdf"
+          ]
+        },
+        "document_id": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "section_id": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "section_title": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "source_uri": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "language": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "source_languages": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-nullable": true
+        },
+        "issued": {
+          "type": "string",
+          "x-nullable": true,
+          "description": "Publication year or ISO date at source precision"
+        },
+        "part": {
+          "type": "string",
+          "x-nullable": true,
+          "description": "Original archive-relative PowerPoint slide part"
+        },
+        "score": {
+          "type": "number",
+          "description": "Lexical and controlled-concept ranking score within this snapshot"
+        },
+        "matched_fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Matched page metadata fields"
+        },
+        "matched_objects": {
+          "items": {
+            "$ref": "#/definitions/EvidenceMatch"
+          },
+          "type": "array",
+          "description": "Up to three matching source objects"
+        }
+      },
+      "type": "object",
+      "required": [
+        "page_id",
+        "source_id",
+        "source_sha256",
+        "page_number",
+        "title",
+        "kind",
+        "score",
+        "matched_fields",
+        "matched_objects"
+      ]
+    },
+    "EvidenceMatch": {
+      "properties": {
+        "object_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "description": "Exact excerpt of the extracted object's text"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0.0,
+          "description": "Zero-based Unicode code point offset"
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0.0,
+          "description": "Exclusive Unicode code point offset"
+        },
+        "matched_fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "matched_concepts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Controlled vocabulary and place aliases found in this object"
+        },
+        "part": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "asset_sha256": {
+          "type": "string",
+          "x-nullable": true
+        }
+      },
+      "type": "object",
+      "required": [
+        "object_id",
+        "kind",
+        "text",
+        "start",
+        "end",
+        "matched_fields",
+        "matched_concepts"
+      ]
+    },
+    "EvidenceObject": {
+      "properties": {
+        "object_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "excerpts": {
+          "items": {
+            "$ref": "#/definitions/EvidenceExcerpt"
+          },
+          "type": "array",
+          "x-nullable": true
+        },
+        "shape_id": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "bounds": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array",
+          "x-nullable": true
+        },
+        "asset_sha256": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "asset_hash_scope": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "asset_mime_type": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "chart": {
+          "additionalProperties": {},
+          "type": "object",
+          "x-nullable": true
+        },
+        "table": {
+          "additionalProperties": {},
+          "type": "object",
+          "x-nullable": true
+        },
+        "locator": {
+          "additionalProperties": {},
+          "type": "object",
+          "x-nullable": true
+        }
+      },
+      "type": "object",
+      "required": [
+        "object_id",
+        "kind",
+        "text"
+      ]
+    },
+    "EvidencePage": {
+      "properties": {
+        "page_id": {
+          "type": "string"
+        },
+        "source_id": {
+          "type": "string"
+        },
+        "source_sha256": {
+          "type": "string",
+          "description": "SHA-256 of the exact source file"
+        },
+        "page_number": {
+          "type": "integer",
+          "minimum": 1.0,
+          "description": "One-based page number in the source edition"
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "pptx",
+            "pdf"
+          ]
+        },
+        "document_id": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "section_id": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "section_title": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "source_uri": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "language": {
+          "type": "string",
+          "x-nullable": true
+        },
+        "source_languages": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-nullable": true
+        },
+        "issued": {
+          "type": "string",
+          "x-nullable": true,
+          "description": "Publication year or ISO date at source precision"
+        },
+        "part": {
+          "type": "string",
+          "x-nullable": true,
+          "description": "Original archive-relative PowerPoint slide part"
+        },
+        "objects": {
+          "items": {
+            "$ref": "#/definitions/EvidenceObject"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "page_id",
+        "source_id",
+        "source_sha256",
+        "page_number",
+        "title",
+        "kind",
+        "objects"
+      ]
+    },
+    "EvidenceSearchResponse": {
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "lexical-concept-v1"
+          ]
+        },
+        "results": {
+          "items": {
+            "$ref": "#/definitions/EvidenceHit"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "strategy",
+        "results"
+      ]
+    }
+  }
+}

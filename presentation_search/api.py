@@ -19,6 +19,7 @@ from pydantic import (
 
 from .auth import Identity, key_matches
 from .config import Settings, get_settings
+from .evidence_api import evidence_router
 from .indexer import rebuild_index
 from .jobs import MIME, DraftJobs, provenance, safe_title
 from .plans import PlanStore, PlanConflict
@@ -221,6 +222,7 @@ def create_app(index: SearchIndex | None = None, settings: Settings | None = Non
     app.state.settings = settings
     app.state.plans = plans
     auth = Depends(identity.principal)
+    app.include_router(evidence_router(settings.evidence_index_path, auth))
 
     @app.get("/health")
     def health():

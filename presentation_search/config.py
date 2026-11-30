@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     knowledge_provider: Literal["local", "sharepoint"] = "local"
     local_presentation_path: Path = Path("./data/presentations")
+    evidence_index_path: Path | None = None
     drafts_path: Path = Path("./data/drafts")
     auth_mode: Literal["local_demo", "api_key", "entra"] = "api_key"
     admin_api_key: str = ""

@@ -1,5 +1,7 @@
 # Copilot Studio deployment guide
 
+The [Teams-first integration boundary](../TEAMS_KNOWLEDGE_ARCHITECTURE.md) maps Microsoft's knowledge and tool options to the existing backend. The [100-slide pilot](../../examples/evidence_pilot/README.md) provides the edition-pinned retrieval contract, offline reproduction steps and measured accuracy.
+
 This guide is for the maker and CSI engineer moving PPT Builder into an organizational Microsoft 365 tenant. The browser screens show the proposed user and maker experience. Build the organization’s agent in its approved Power Platform environment. Use the repository’s existing Entra-authenticated connector API for the Microsoft integration.
 
 ## 1. Map the prototype to the pilot

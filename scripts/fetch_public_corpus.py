@@ -188,13 +188,26 @@ def publisher_lock(cache):
         yield
 
 
-def fetch_catalog(catalog, corpus_dir, *, limit=None, workers=3, opener=urlopen, reuse_dirs=(), progress=None):
+def fetch_catalog(catalog, corpus_dir, *, limit=None, workers=3, opener=urlopen, reuse_dirs=(), progress=None,
+                  selection=None):
     if limit is not None and limit < 1:
         raise ValueError("--limit must be positive")
     if not 1 <= workers <= 12:
         raise ValueError("--workers must be between 1 and 12")
     catalog_hash = digest(catalog)
-    rows = read_catalog(catalog)[:limit]
+    rows = read_catalog(catalog)
+    if selection is not None:
+        if not isinstance(selection, dict) or not selection:
+            raise ValueError("Selection must map source IDs to pinned editions")
+        rows = [row for row in rows if row["id"] in selection]
+        if len(rows) != len(selection):
+            raise ValueError("Selection contains unknown source IDs")
+        for row in rows:
+            entry = selection[row["id"]]
+            if (not isinstance(entry, dict) or not SHA256.fullmatch(row["sha256"])
+                    or entry.get("sha256") != row["sha256"]):
+                raise ValueError(f"Selection digest differs from catalogue for {row['id']}")
+    rows = rows[:limit]
     if digest(catalog) != catalog_hash:
         raise ValueError("Catalogue changed while being read. Please retry.")
     cache = corpus_dir / ".cache"
@@ -268,10 +281,13 @@ def main():
     parser.add_argument("--catalog", type=Path, default=ROOT / "examples" / "public_corpus" / "catalog.csv")
     parser.add_argument("--corpus-dir", type=Path, default=ROOT / ".local" / "public-corpus")
     parser.add_argument("--limit", type=int, help="Fetch only the first N catalogue rows")
+    parser.add_argument("--selection", type=Path, help="Only fetch editions in this pinned selection JSON")
     parser.add_argument("--workers", type=int, default=3, help="Concurrent downloads (default 3)")
     args = parser.parse_args()
     try:
-        report = fetch_catalog(args.catalog, args.corpus_dir, limit=args.limit, workers=args.workers)
+        selection = json.loads(args.selection.read_text(encoding="utf-8")) if args.selection else None
+        report = fetch_catalog(args.catalog, args.corpus_dir, limit=args.limit, workers=args.workers,
+                               selection=selection)
     except (ValueError, OSError) as exc:
         parser.exit(2, f"{exc}\n")
     print(
