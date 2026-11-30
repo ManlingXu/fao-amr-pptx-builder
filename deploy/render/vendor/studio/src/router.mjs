@@ -1,4 +1,5 @@
 import { liveTurn } from './live.mjs';
+import {failureDescription,publicFailure} from './originals/model.mjs';
 
 const MAX_INPUT = 64 * 1024;
 const MAX_RESULT = 512 * 1024;
@@ -57,6 +58,11 @@ function json(data, status = 200, extra = {}) {
 function error(reason, status, extra = {}) {
   const message = reasons[reason];
   return json({error:reason, code:reason, reason, message, detail:message}, status, extra);
+}
+
+function modelErrorResponse(issue,status,headers) {
+  if(!issue)return error('model_failed',status,headers);
+  return json({error:'model_failed',code:'model_failed',reason:issue.reason,message:issue.message,detail:issue.message},status,headers);
 }
 
 function b64(bytes) {
@@ -296,7 +302,13 @@ export function createLiveRouter(runLive) {
             catch{return error('recover_failed',503,headers);}
           }
           if(existing.status==='completed' || (existing.status==='reserved' && now-Number(existing.created_at)>900))return error('recover_failed',503,headers);
-          if(existing.status==='failed')return error('model_failed',safeFailStatus({status:existing.failure_status}),headers);
+          if(existing.status==='failed'){
+            let issue=null;
+            if(existing.result_cipher){
+              try{issue=failureDescription((await openResult(keys,existing.result_cipher,context)).reason);}catch{}
+            }
+            return modelErrorResponse(issue,safeFailStatus({status:existing.failure_status}),headers);
+          }
           return error('in_progress',409,{...headers,'Retry-After':'4'});
         }
         const recent=await db.prepare(`SELECT MAX(created_at) AS last_at ${recentTurns}`)
@@ -309,10 +321,12 @@ export function createLiveRouter(runLive) {
         result=await runLive({body,env,fetcher:fetch,visitor:who.visitor});
         if(!record(result))throw new Error('invalid result');
       } catch(failure) {
-        const code=safeFailStatus(failure);
-        await db.prepare("UPDATE ppt_live_turns SET status='failed',failure_status=? WHERE grant_id=? AND request_id=? AND status='reserved'")
-          .bind(code,cfg.grant,body.requestId).run();
-        return error('model_failed',code,headers);
+        const code=safeFailStatus(failure),issue=publicFailure(failure);
+        const detail=issue?await seal(keys,JSON.stringify({reason:issue.reason}),context):null;
+        await db.prepare("UPDATE ppt_live_turns SET status='failed',failure_status=?,result_cipher=? WHERE grant_id=? AND request_id=? AND status='reserved'")
+          .bind(code,detail,cfg.grant,body.requestId).run();
+        console.warn('Live turn incomplete',code,issue?.reason || 'unclassified');
+        return modelErrorResponse(issue,code,headers);
       }
       // The unencrypted conversation is never persisted. A retry with the same
       // visitor + request ID can recover the original result without another charge.
