@@ -91,7 +91,8 @@ def server(address, sealed, token, pin):
 if __name__ == "__main__":
     token = os.environ.pop("PPT_STAGE_UPLOAD_TOKEN")
     pin = os.environ.get("PPT_STAGE_CAPSULE_SHA256", "pending")
-    for secret in ("OPENAI_API_KEY", "PPT_STAGE_CAPSULE_KEY", "PPT_STUDIO_USER_PASSWORD", "PPT_AGENT_EVALUATION_TOKEN"):
+    for secret in ("OPENAI_API_KEY", "PPT_STAGE_CAPSULE_KEY", "PPT_STUDIO_USER_PASSWORD",
+                   "PPT_AGENT_EVALUATION_TOKEN", "PPT_AGENT_PERSONAL_PASSWORD"):
         os.environ.pop(secret, None)
     with server(("0.0.0.0", int(os.environ.get("PORT", "10000"))), Path("/tmp/staging.sealed"), token, pin) as svc:
         svc.serve_forever()

@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "purpose": "Independent page-level acceptance briefs fixed before model execution; labels are never supplied to the model.",
+  "cases": [
+    {
+      "id": "ethics-en",
+      "language": "en",
+      "count": 5,
+      "audience": "Health ministry leadership",
+      "brief": "Prepare an ethics briefing on equitable access to antimicrobials. Show the unequal burden, the tension between access and excess, and what patient and community dialogues add to a policy decision.",
+      "revision": "Open with the access dilemma and close with the patient or community perspective. Keep the same subject and audience.",
+      "labels": {
+        "burden": [
+          "zenodo-14948351:4"
+        ],
+        "access": [
+          "zenodo-14948351:8",
+          "zenodo-14948351:9",
+          "zenodo-14948351:10"
+        ],
+        "community": [
+          "zenodo-14948351:19",
+          "zenodo-14948351:20",
+          "zenodo-14948351:21",
+          "zenodo-14948351:26"
+        ]
+      }
+    },
+    {
+      "id": "hub-zh",
+      "language": "zh",
+      "count": 5,
+      "audience": "项目合作方负责人",
+      "brief": "请用 CGIAR Antimicrobial Resistance Hub 的资料，为准备加入合作的项目负责人制作简介。说明中心的工作重点、协调职能，以及能为合作伙伴提供哪些支持。",
+      "revision": "保留主题，把合作伙伴能获得的支持放到最后，前面先交代中心的职责。",
+      "labels": {
+        "focus": [
+          "cgiar-antimicrobial-resistance-hub-149a9236:5",
+          "cgiar-antimicrobial-resistance-hub-149a9236:6"
+        ],
+        "coordination": [
+          "cgiar-antimicrobial-resistance-hub-149a9236:12"
+        ],
+        "partners": [
+          "cgiar-antimicrobial-resistance-hub-149a9236:16",
+          "cgiar-antimicrobial-resistance-hub-149a9236:17"
+        ]
+      }
+    },
+    {
+      "id": "stewardship-ar",
+      "language": "ar",
+      "count": 5,
+      "audience": "مديرو المستشفيات",
+      "brief": "أعد عرضاً لمديري المستشفيات عن بناء برنامج لترشيد استخدام المضادات الحيوية، باستخدام source ID: meded-10726-1. اشرح أهداف البرنامج وتنظيمه وكيف تدعم المراجعة والتعليم التنفيذ.",
+      "revision": "قدّم أهداف البرنامج أولاً ثم اعرض مسؤوليات الإدارة، واختم بالتعليم والمراجعة. احتفظ بالمصدر نفسه.",
+      "labels": {
+        "goals": [
+          "meded-10726-1:17",
+          "meded-10726-1:18"
+        ],
+        "system": [
+          "meded-10726-1:26",
+          "meded-10726-1:27"
+        ],
+        "implementation": [
+          "meded-10726-1:30",
+          "meded-10726-1:31",
+          "meded-10726-1:32"
+        ]
+      }
+    }
+  ]
+}

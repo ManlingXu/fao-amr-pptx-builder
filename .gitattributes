@@ -1,0 +1,2 @@
+# The reviewed pilot pins identify the exact objective JSON bytes.
+examples/knowledge_cards/bundle/*.json -text

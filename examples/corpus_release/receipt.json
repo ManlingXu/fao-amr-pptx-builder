@@ -9,14 +9,14 @@
     "unknownPageCountDocuments": 0,
     "knownCataloguePages": 4708,
     "planningCandidatePages": 4621,
-    "demoEligiblePages": 473,
-    "demoRightsPermittedPages": 544,
-    "nativeEligiblePages": 473,
-    "technicallySupportedPages": 4373,
-    "rightsPermittedPages": 544,
-    "nativeEligibleWithoutEditorialNote": 429,
+    "demoEligiblePages": 459,
+    "demoRightsPermittedPages": 530,
+    "nativeEligiblePages": 459,
+    "technicallySupportedPages": 4376,
+    "rightsPermittedPages": 530,
+    "nativeEligibleWithoutEditorialNote": 415,
     "rightsPermittedButTechnicallyUnavailable": 71,
-    "technicallySupportedButRightsHeld": 3900,
+    "technicallySupportedButRightsHeld": 3917,
     "documentedHumanRightsDecisions": 0,
     "normalizedOutsideHistoricalPack": 11,
     "editorialNotePages": 65,
@@ -26,8 +26,8 @@
   },
   "pageExclusionReasons": {
     "missing-terms": 2553,
-    "native-copy-unsupported": 248,
-    "commission-corporate-logo": 16,
+    "native-copy-unsupported": 245,
+    "commission-corporate-logo": 30,
     "page-rights-notice": 1,
     "purpose-limited": 1252,
     "separately-credited-consultancy-figure": 1,
@@ -43,8 +43,8 @@
     "individual-terms": 164
   },
   "technicalPageCounts": {
-    "native-copy-supported": 4373,
-    "native-copy-unsupported": 248,
+    "native-copy-supported": 4376,
+    "native-copy-unsupported": 245,
     "original-bytes-unverified": 87
   },
   "rightsPageCounts": {
@@ -63,14 +63,14 @@
     "locators": "33b43c61dd433139add2b931fb55ce73f362bdde1bda6ece1ba1e785701e000b",
     "editorialNotes": "858c4e352ff4d4b9fbb1af6e2072ea7c56331448413721ab656a171d0434de50"
   },
-  "eligibleSourceEditions": 27,
-  "demoEligibleSourceEditions": 27,
+  "eligibleSourceEditions": 26,
+  "demoEligibleSourceEditions": 26,
   "technicalCompatibleEditions": 178,
   "verifiedOriginalBytes": 1151990150,
   "releaseFiles": {
     "coverage.json": {
-      "sha256": "9149955c5b5d4639f132210f9d915fff22d3148b9564330844bbec3094f1dafa",
-      "bytes": 2303242
+      "bytes": 2303414,
+      "sha256": "45dedc041e880333ff821529bc659620933d9a73c2c26ea8992779cc6e8e5ca2"
     },
     "verified.csv": {
       "sha256": "c2e100a2081b43a63e073d0fde88cacbf551412bfdfa5d554f5e95a7e5fa86d4",
@@ -168,7 +168,8 @@
     "External data and embedded objects in chart workbooks are unsupported.": 9,
     "Unsupported selected-slide dependency: vmlDrawing.": 4,
     "Office relationship resolves outside the package or to a missing part.": 1,
-    "Unsupported selected-slide dependency: comments.": 5,
+    "Missing or unsupported selected comment author.": 1,
+    "Unsupported slide comment relationship.": 1,
     "Only embedded XLSX chart workbooks are supported as attached packages.": 2
   }
 }

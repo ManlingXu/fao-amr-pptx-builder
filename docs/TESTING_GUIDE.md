@@ -66,3 +66,17 @@ From the repository root, start `node` and paste the block below. It reads only 
 5. **Operational and tenant tests.** Use disposable PostgreSQL to test a repeated ID, concurrent requests, a provider failure, cooldown and restart. Use fake model successes/failures for cost tests. The [tenant acceptance checklist](ACCEPTANCE.md) requires actual identities, grants, attachments and delivery in an authorized tenant.
 
 For a review, record the command or user route, application SHA, model mode, corpus digest, fixture, pass/fail/skip totals and remaining acceptance work. Link the evidence to the applicable issue and requirement.
+## Native Teams evaluation runner
+
+The offline baseline and the operator-run hosted comparison use three frozen briefs, one each in English, Chinese and Arabic. Each has one natural-language revision and three independently labelled evidence groups. The runner scores only pages in the editable selection. It records planned pages, missing evidence groups, the revised first and final groups, native object checks, styling, preview completeness and provider usage. The local baseline produced six editable five-slide decks. Each covered one of its three labelled groups. [Frozen prompts and labels](../examples/corpus_release/integrated-holdouts.json) · [Evaluation runner](../scripts/evaluate_native_agent.py)
+
+Run the baseline with the mounted release directory and digest-pinned originals. The same output directory holds both sides of the comparison. The staging command requires the operator's approved HTTPS origin, participant password in `PPT_STUDIO_USER_PASSWORD` and separate evaluation credential in `PPT_AGENT_EVALUATION_TOKEN`. The client does not need an OpenAI key.
+
+```sh
+python -m scripts.evaluate_native_agent baseline --release RELEASE --originals ORIGINALS --out RESULTS
+python -m scripts.evaluate_native_agent staging --url https://APPROVED-HOST --originals ORIGINALS --out RESULTS --browser
+```
+
+The hosted run pins the release receipt by canonical JSON digest before the first charged request. Twelve single-card requests and six approved planning turns share the server’s 36-call and USD 3 limits. On a completed run the client closes the grant and reports each acceptance criterion. Exit status 2 means the run completed and at least one criterion failed. The optional browser pass opens the already-evaluated history in Chromium, allows same-origin reads, and saves the rendered cover and a source-slide screenshot. Set `PLAYWRIGHT_CORE` and `CHROMIUM_EXECUTABLE` for installations outside the default locations.
+
+A local journal records each charged request before dispatch. An uncertain response requires reconciliation against the server audit. The runner rejects automatic replay and a changed owner session. On Windows, the client checks current-user DPAPI encryption and decryption before login. An unavailable Windows profile or the explicit `--memory-session` option keeps the session cookie in memory. An independently supplied `PPT_EVAL_SESSION_COOKIE` can resume a clean checkpoint after matching the participant session. The operator credential and password stay out of artifacts. [Runner regression tests](../tests/test_evaluate_native_agent.py)

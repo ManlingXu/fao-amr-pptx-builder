@@ -252,6 +252,20 @@ def _verify_evidence_export(deck, records):
             raise ValueError("An approved picture was lost during export.")
 
 
+def native_design_path(design, template_path, work):
+    if design == "field":
+        template_path = work / "field.pptx"
+        _demo_template(template_path)
+    elif design == "nsa":
+        template_path = Path(os.environ.get("PPT_STUDIO_NSA_TEMPLATE") or
+                             Path(__file__).resolve().parents[1]/"deploy/render/vendor/studio/dist/templates/nsa.pptx")
+        if not template_path.is_file() or hashlib.sha256(template_path.read_bytes()).hexdigest() != "685e6cfee7f400af831b696724706af20159804275ee5c29f74210a9606048eb":
+            raise ValueError("Configure the verified NSA template on this host.")
+    elif design == "custom" and not template_path:
+        raise ValueError("Upload a PowerPoint template for the custom theme.")
+    return template_path
+
+
 def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warnings,signature):
     design=settings["template"]
     version_id="v-"+uuid4().hex[:14]
@@ -259,14 +273,7 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
         work=Path(temp)
         stage=work/"release"
         stage.mkdir()
-        if design=="field":
-            template_path=work/"field.pptx"
-            _demo_template(template_path)
-        elif design=="nsa":
-            template_path=Path(os.environ.get("PPT_STUDIO_NSA_TEMPLATE") or
-                               Path(__file__).resolve().parents[1]/"deploy/render/vendor/studio/dist/templates/nsa.pptx")
-            if not template_path.is_file() or hashlib.sha256(template_path.read_bytes()).hexdigest() != "685e6cfee7f400af831b696724706af20159804275ee5c29f74210a9606048eb":
-                raise ValueError("Configure the verified NSA template on this host.")
+        template_path = native_design_path(design, template_path, work)
         target=inspect_template(template_path) if design!="original" else None
         size=(target["slideWidth"],target["slideHeight"]) if target else DEFAULT_SIZE
         draft=stage/"brief.pptx"

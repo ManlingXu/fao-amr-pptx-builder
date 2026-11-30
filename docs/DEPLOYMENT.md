@@ -1,5 +1,45 @@
 # Deployment and operator handover
 
+## Repository-built native staging
+
+Use the separate [staging Blueprint](../deploy/render/native-staging.repo.yaml) on the reviewed candidate branch. It creates one Free Docker web service. Its operator password and evaluation token are service secrets. Render resolves the OpenAI key reference from the existing demonstration service in the same workspace. [Blueprint service references](https://render.com/docs/blueprint-spec.md#referencing-service-properties)
+
+1. For the first deployment, enter `transfer` for `PPT_STAGE_MODE` and `pending` for both digest variables. Generate independent random values for the reviewer password, evaluation token and upload token. Use at least 32 characters for both tokens. Generate 32 random bytes, base64 encoded, for `PPT_STAGE_CAPSULE_KEY`. Supply that key to the local seal process and the staging service through private environment variables.
+2. From the repository root, seal the approved release with the command below. Supply the directory containing the exact three release files, the semantic model trained against that SQLite snapshot, and the 12 approved JSON/PNG pairs. Sealing checks the repository's receipt, model binding and pilot pins. Record the ciphertext SHA-256, manifest SHA-256 and size printed to standard output. The operator retains the encrypted file and its secret key separately for recovery.
+
+```powershell
+python -m scripts.stage_capsule seal --release $releaseDir --semantic $semanticFile --pilot $pilotDir --out $sealedFile
+```
+
+3. Use the actual staging HTTPS origin from Render. Upload the sealed file via the one-use transfer route. A first successful PUT returns 201. Repeating the same digest returns 204. The receiver accepts up to 64 MiB, checks the digest and publishes the ciphertext atomically.
+
+```powershell
+$transferHeaders = @{Authorization = "Bearer " + $env:PPT_STAGE_UPLOAD_TOKEN}
+Invoke-WebRequest -Method Put -Uri "$stageOrigin/stage-capsule/$capsuleSha" -Headers $transferHeaders -InFile $sealedFile -ContentType 'application/octet-stream' | Select-Object StatusCode
+```
+
+4. On the staged service, merge the three non-secret values below. The Render connector's **Update environment variables** operation accepts all three in one call. With the API, use the per-variable endpoint as shown. The mode goes last. Trigger one build of the reviewed commit after checking for an existing deployment. [Single-variable update](https://api-docs.render.com/reference/update-env-var), [Deploy CLI](https://render.com/docs/cli.md#deploys-create-service_id)
+
+```powershell
+$controlHeaders = @{Authorization = "Bearer " + $env:RENDER_API_KEY}
+$configs = [ordered]@{PPT_STAGE_CAPSULE_SHA256=$capsuleSha; PPT_STAGE_MANIFEST_SHA256=$manifestSha; PPT_STAGE_MODE='native'}
+foreach ($config in $configs.GetEnumerator()) {
+    $value = @{value=$config.Value} | ConvertTo-Json
+    Invoke-RestMethod -Method Put -Uri "https://api.render.com/v1/services/$stageId/env-vars/$($config.Key)" -Headers $controlHeaders -ContentType application/json -Body $value | Out-Null
+}
+render deploys create $stageId --commit $reviewedCommit --wait --output text --confirm
+```
+
+5. Confirm the new service passes `/healthz`, enforces reviewer login, and returns the original ciphertext for GET or HEAD at its digest URL. The native image contains the sealed file. At startup the application authenticates AES-256-GCM and verifies every member's size and digest before making a private release directory. Native rebuilds fetch the pinned ciphertext from the running native service. A rollback to a prior native deployment uses that image's embedded pins and capsule with its corresponding key. If the bootstrap instance loses its ephemeral upload before promotion, upload the original sealed file again.
+
+Activation requires an authenticated reviewer session and the independent operator token. Retain the attempt journal to reconcile uncertain dispatches.
+
+### Personal Teams trial on the remaining allowance
+
+Set the optional staging secret `PPT_AGENT_PERSONAL_PASSWORD` before the evaluation. Use at least 16 characters, different from the participant, admin and operator credentials. After the operator closes the comparison, its response reports `personalTrial.available` and, when available, the UTC claim deadline. Eligibility requires enough of the original 36 calls and USD 3 to reserve another planning call. An unanswered claim expires in two hours.
+
+The owner enters the personal password in the Teams login form to open one fresh private conversation. The session can use up to four model-assisted turns during the next 45 minutes. The original run, release, ledger and spending limits carry over, while the owner receives a distinct request-cache scope. New chat retains the existing turn count and expiry. The owner can preview, restyle and export a completed plan after using the last turn. Signing out ends the personal entitlement. A lost session, ledger or server process prevents a second claim. Keep the staging session available until the owner finishes testing, including during the claim window on a Free service.
+
 The [controlled demonstration runbook](CONTROLLED_DEMONSTRATION.md#operating-the-review-candidate) covers the audience setting, private permission records and offline model. For the native candidate, use the [separate staging proposal and rollback procedure](LEADERSHIP_READINESS.md#pre-release-and-rollback). The deployment branch still runs the original Node service described below.
 
 The leadership demonstration is hosted at [amr-studio-demo.onrender.com](https://amr-studio-demo.onrender.com/). The [Blueprint](../render.yaml) and the Render service record identify `render-leadership-demo` as the deployment branch. On 30 November 2026, Render reported commit [1342671da793](https://github.com/ManlingXu/fao-amr-pptx-builder/commit/1342671da793a5d87496c1f45bb8286d12722c41) live. Recheck the live commit and database expiry for each release.

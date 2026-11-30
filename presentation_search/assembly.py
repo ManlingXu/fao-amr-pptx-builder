@@ -27,6 +27,8 @@ RID = "{" + R + "}id"
 PRES = "ppt/presentation.xml"
 MAIN = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"
 SLIDE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
+COMMENTS = "application/vnd.openxmlformats-officedocument.presentationml.comments+xml"
+COMMENT_AUTHORS = "application/vnd.openxmlformats-officedocument.presentationml.commentAuthors+xml"
 XSHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_PART = 128 * 1024**2
 MAX_TOTAL = 512 * 1024**2
@@ -56,6 +58,40 @@ def _parse(blob):
 
 def _xml(node):
     return ET.tostring(node, encoding="UTF-8", xml_declaration=True, standalone=True)
+
+
+def _uint(value):
+    return bool(re.fullmatch(r"0|[1-9][0-9]{0,9}", value or "") and int(value) <= 4294967295)
+
+
+def _classic_comments(data):
+    root = _parse(data)
+    if root.tag != P+"cmLst" or root.attrib or not len(root):
+        raise ValueError("Unsupported slide comment list.")
+    for comment in root:
+        if (comment.tag != P+"cm" or set(comment.attrib) - {"authorId", "idx", "dt"}
+                or not _uint(comment.get("authorId")) or not _uint(comment.get("idx"))
+                or len(comment) not in {2, 3}):
+            raise ValueError("Unsupported slide comment.")
+        pos, text = comment[:2]
+        if (pos.tag != P+"pos" or set(pos.attrib) != {"x", "y"} or len(pos)
+                or not all(re.fullmatch(r"-?[0-9]{1,10}", v) for v in pos.attrib.values())
+                or text.tag != P+"text" or text.attrib or len(text)):
+            raise ValueError("Unsupported comment position or text.")
+        if len(comment) == 3:
+            extensions = comment[2]
+            if extensions.tag != P+"extLst" or extensions.attrib or len(extensions) != 1:
+                raise ValueError("Unsupported slide comment extension list.")
+            ext = extensions[0]
+            if (ext.tag != P+"ext" or ext.attrib != {"uri": "{C676402C-5697-4E1C-873F-D02D1690AC5C}"}
+                    or len(ext) != 1):
+                raise ValueError("Unsupported slide comment extension.")
+            info = ext[0]
+            if (info.tag != "{http://schemas.microsoft.com/office/powerpoint/2012/main}threadingInfo"
+                    or set(info.attrib) != {"timeZoneBias"} or len(info)
+                    or not re.fullmatch(r"-?[0-9]{1,4}", info.get("timeZoneBias"))):
+                raise ValueError("Unsupported comment threading data.")
+    return root
 
 
 def _validate_drawing_extension(source, owner, owner_type, rid, kind, target, external):
@@ -457,6 +493,24 @@ class _Source:
     def rels(self, part):
         return _read_rels(self.zip, self.names, part)
 
+    def comment_authors(self):
+        parts = [(t, ext) for k, t, ext in self.manifest.values() if k == R+"/commentAuthors"]
+        if len(parts) != 1 or parts[0][1]:
+            raise ValueError("Classic comments require one embedded author list.")
+        part = parts[0][0]
+        if self.mime(part) != COMMENT_AUTHORS or self.rels(part):
+            raise ValueError("Unsupported comment author part.")
+        root = _parse(self.zip.read(part))
+        if root.tag != P+"cmAuthorLst" or root.attrib:
+            raise ValueError("Unsupported comment author list.")
+        by_id = {}
+        for author in root:
+            key = author.get("id")
+            if author.tag != P+"cmAuthor" or not _uint(key) or key in by_id:
+                raise ValueError("Invalid or duplicate comment author.")
+            by_id[key] = author
+        return by_id
+
     def select(self, number):
         if type(number) is not int or not 1 <= number <= len(self.slides):
             raise ValueError("Slide number must be a valid 1-based integer.")
@@ -509,6 +563,10 @@ class _Draft:
         self.warnings = set()
         self.total = 0
         self.root_rels = _relations()
+        self.comment_authors = ET.Element(P+"cmAuthorLst", nsmap={"p": P[1:-1]})
+        self.author_ids = {}
+        self.used_author_ids = set()
+        self.comment_indices = set()
 
     def write(self, name, data, mime=None):
         self.total += len(data)
@@ -538,6 +596,43 @@ class _Draft:
         value = self.next_master_id
         self.next_master_id += 1
         return str(value)
+
+    def copy_comments(self, source, part):
+        if source.mime(part) != COMMENTS or source.rels(part):
+            raise ValueError("Unsupported slide comment dependency.")
+        data = source.zip.read(part)
+        comments = _classic_comments(data)
+        authors = source.comment_authors()
+        changed = False
+        for comment in comments:
+            original = comment.attrib["authorId"]
+            author = authors.get(original)
+            index = comment.attrib["idx"]
+            if (author is None or len(author) or set(author.attrib) != {"id", "name", "initials", "lastIdx", "clrIdx"}
+                    or not _uint(author.get("lastIdx")) or not _uint(author.get("clrIdx"))
+                    or int(index) > int(author.get("lastIdx"))):
+                raise ValueError("Missing or unsupported selected comment author.")
+            key = source, original
+            if key not in self.author_ids:
+                out_id = original
+                if out_id in self.used_author_ids:
+                    candidate = len(self.used_author_ids)
+                    while str(candidate) in self.used_author_ids:
+                        candidate += 1
+                    out_id = str(candidate)
+                self.author_ids[key] = out_id
+                self.used_author_ids.add(out_id)
+                ET.SubElement(self.comment_authors, P+"cmAuthor", {**author.attrib, "id": out_id})
+            out_id = self.author_ids[key]
+            if (out_id, index) in self.comment_indices:
+                raise ValueError("Duplicate selected comment index for one author.")
+            self.comment_indices.add((out_id, index))
+            if out_id != original:
+                comment.set("authorId", out_id)
+                changed = True
+        dest = self.allocate(part)
+        self.write(dest, _xml(comments) if changed else data, COMMENTS)
+        return dest
 
     def copy(self, source, part, depth=0):
         if (source, part) in self.parts:
@@ -574,6 +669,13 @@ class _Draft:
         original_rels = source.rels(part)
         for rid, (kind, target, external) in original_rels.items():
             short = kind.rsplit("/", 1)[-1]
+            if short == "comments":
+                if (kind != R+"/comments" or external or mime != SLIDE or part not in source.selected
+                        or sum(k == kind for k, _, _ in original_rels.values()) != 1):
+                    raise ValueError("Unsupported slide comment relationship.")
+                dependency = self.copy_comments(source, target)
+                _rel(rels, rid, kind, quote(posixpath.relpath(dependency, posixpath.dirname(dest)), safe="/"))
+                continue
             # These two UK-VARSS editions contain this exact 1,536-byte empty
             # compound file: only a zero-size Root Entry, with no data streams.
             # Preserve it as-is, without broadening support to arbitrary OLE.
@@ -733,6 +835,10 @@ class _Draft:
                 root.set(attr, first.attrib[attr])
         for source, part in picks:
             self.copy(source, part)
+        if len(self.comment_authors):
+            authors_part = "ppt/commentAuthors.xml"
+            self.global_rel("commentAuthors", authors_part)
+            self.write(authors_part, _xml(self.comment_authors), COMMENT_AUTHORS)
         masters = ET.SubElement(root, P+"sldMasterIdLst")
         for name in self.masters:
             ET.SubElement(masters, P+"sldMasterId", id=self.master_id(),

@@ -113,6 +113,10 @@ class StudioHost:
             self.passwords[role] = value
         if self.passwords["user"] == self.passwords["developer"]:
             raise ValueError("Set different user and developer passwords.")
+        self.personal_password = os.getenv("PPT_AGENT_PERSONAL_PASSWORD", "")
+        if self.personal_password and (len(self.personal_password) < 16 or self.personal_password in
+                {*self.passwords.values(), os.getenv("PPT_AGENT_EVALUATION_TOKEN"), os.getenv("PPT_STAGE_UPLOAD_TOKEN")}):
+            raise ValueError("Set a distinct personal trial password of at least 16 characters.")
         self.tunnel = tunnel
         self.remote_host = None
         self.service_factory = service_factory
@@ -123,6 +127,9 @@ class StudioHost:
         self.native_worker = threading.BoundedSemaphore(1)
         self.native_capacity = threading.BoundedSemaphore(2)
         self.sessions = {}
+        from presentation_search.native_evaluation import NativeEvaluation
+        self.evaluation = NativeEvaluation(ledger_dir/"agent-evaluation.sqlite",
+                ROOT/"examples/corpus_release/receipt.json", ROOT/"examples/corpus_release/integrated-holdouts.json")
         self.events = deque(maxlen=80)
         self.timestamps = {}
         self.rpm = positive_env("PPT_STUDIO_RPM", 30, 1)
@@ -253,11 +260,17 @@ class StudioHost:
 
     def status(self, s):
         role = s.role if s else None
+        native_agent = self.evaluation.active(s)
         return {"authenticated": bool(s), "role": role, "sessionId": s.session_id if s else None,
-                "requiresLogin": not bool(s), "modelAvailable": self.enabled(role),
+                "requiresLogin": not bool(s), "modelAvailable": self.enabled(role) or native_agent,
+                "nativeAgent":native_agent,
+                "personalTrial":self.evaluation.personal_status(s),
                 "runtime": "local", "tunnelEnabled": self.tunnel}
 
     def present(self, s, result):
+        if self.evidence_config:
+            status = self.status(s)
+            result.update(nativeAgent=status["nativeAgent"], personalTrial=status["personalTrial"])
         if result.get("native_reuse") and result.get("slides"):
             result["preview_pptx_url"]="/api/preview/deck.pptx"
         for slide in result.get("slides", []):
@@ -391,10 +404,35 @@ def create_app(host: StudioHost, *, render_teams=False):
         host.limit(req, "login", 12)
         body = await payload(req)
         role, password = body.get("role", "user"), body.get("password")
+        previous = host.lookup(req, False)
+        if (role == "user" and render_teams and host.evidence_config and not host.local_auto
+                and os.getenv("PPT_STUDIO_USE_CONTEXT") == "fao-internal-noncommercial-demo"
+                and host.personal_password and isinstance(password, str)
+                and hmac.compare_digest(host.personal_password.encode(), password.encode())):
+            def claim():
+                if not host.evaluation.claimable():
+                    raise ValueError("The personal session is unavailable.")
+                host.evaluation.verify_inputs(host.evidence())
+                token, session = host.new("user")
+                try:
+                    host.evaluation.claim(session)
+                except Exception:
+                    with host.lock:
+                        host.sessions.pop(token, None)
+                    host.release(session)
+                    raise
+                host.remove(req)
+                return token, session
+            try:
+                token, session = await run_in_threadpool(claim)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from None
+            return signed(req, token, session)
         if role not in ("developer", "user") or not isinstance(password, str) or not hmac.compare_digest(
                 host.passwords[role].encode(), password.encode()):
             host.record("Sign in", "Declined")
             raise HTTPException(401, "Check the role and password.")
+        host.evaluation.end_personal(previous)
         token, s = await run_in_threadpool(host.sign_in, req, role)
         host.record("Sign in", "Accepted")
         return signed(req, token, s)
@@ -402,6 +440,7 @@ def create_app(host: StudioHost, *, render_teams=False):
     @app.post("/api/logout")
     async def logout(req: Request):
         await payload(req)
+        host.evaluation.end_personal(host.lookup(req, False))
         await run_in_threadpool(host.remove, req)
         response = JSONResponse(host.status(None))
         response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
@@ -412,15 +451,60 @@ def create_app(host: StudioHost, *, render_teams=False):
         s = host.lookup(req)
         host.limit(req, "sessions", 20)
         await payload(req)
-        await run_in_threadpool(host.remove, req)
-        token, s = await run_in_threadpool(host.new, s.role)
+        with s.lock, host.evaluation.lock:
+            if s.retired:
+                raise HTTPException(401, "Session ended.")
+            operator = host.evaluation.operator_active(s)
+            personal = host.evaluation.personal_session(s)
+            host.remove(req)
+            token, s = host.new(s.role)
+            if operator:
+                host.evaluation.owner=s.session_id
+            if personal:
+                host.evaluation.personal_owner=s.session_id
         return signed(req, token, s)
+
+    @app.post("/api/evaluation/{operation}")
+    async def evaluate(req: Request, operation: str):
+        session=host.lookup(req)
+        if (not render_teams or not host.evidence_config or session.role!="user" or host.local_auto
+                or os.getenv("PPT_STUDIO_USE_CONTEXT")!="fao-internal-noncommercial-demo"
+                or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
+            raise HTTPException(403,"Operator authorization is required.")
+        await payload(req)
+        def run():
+            with session.lock:
+                if session.retired:
+                    raise HTTPException(401,"Session ended.")
+                if operation=="activate":
+                    if not host.evaluation.operator_active(session) and not host.evaluation.closed:
+                        host.evaluation.verify_inputs(host.evidence())
+                    host.evaluation.activate(session)
+                    return {"active":True}
+                if not host.evaluation.operator_active(session):
+                    raise HTTPException(403,"This session has no active evaluation.")
+                if operation=="audit":
+                    return {**host.evaluation.provider.audit(),"releaseReceiptSha256":host.evaluation.scope["release_id"]}
+                if operation=="card":
+                    return host.evaluation.next_card(session)
+                if operation=="close":
+                    offer=host.evaluation.close(allow_personal=bool(host.personal_password))
+                    return {**host.evaluation.provider.audit(),"releaseReceiptSha256":host.evaluation.scope["release_id"],
+                            "personalTrial":offer}
+                raise HTTPException(404,"Unknown evaluation operation.")
+        try:
+            return await run_in_threadpool(run)
+        except (ValueError,RuntimeError) as exc:
+            raise HTTPException(409,str(exc)) from exc
 
     def present_turn(s, action, message, settings, selection=None):
         with s.lock, host.native_slot(render_teams and action != "history"):
             if s.retired:
                 raise HTTPException(401, "This session has ended.")
-            if settings.get("model") == "openai" and not host.enabled(s.role):
+            # The personal owner can finish a deterministic export even after the last
+            # planning turn. The callback below checks the entitlement before any reasoning.
+            native_session = host.evaluation.operator_active(s) or host.evaluation.personal_holder(s)
+            if settings.get("model") == "openai" and not (host.enabled(s.role) or native_session):
                 raise HTTPException(403, "OpenAI is disabled for this role.")
             custom = s.folder / "template.pptx"
             def authorize_model(prompt, max_output_tokens):
@@ -432,6 +516,8 @@ def create_app(host: StudioHost, *, render_teams=False):
                     data = s.service.snapshot(s.state)
                 else:
                     extras = {"selection": selection} if selection is not None else {}
+                    if native_session:
+                        extras["agent_call"] = host.evaluation.for_turn(s,message)
                     data = s.service.turn(s.state, message, settings, action=action, reserve_model=authorize_model,
                                           template_path=custom if custom.is_file() else None, **extras)
                 response = host.present(s, data)
@@ -473,7 +559,11 @@ def create_app(host: StudioHost, *, render_teams=False):
             if s.retired or not host.evidence_config:
                 raise HTTPException(404,"No native preview in this session.")
             try:
-                s.files[("preview","brief.pptx")]=s.service.preview_native(s.state)
+                from presentation_search.presentation_tools import execute_presentation_tool
+                upload=s.folder/"template.pptx"
+                preview=execute_presentation_tool(s.service,s.state,"PreviewPresentation",{},
+                         authorized_action="PreviewPresentation",template_path=upload if upload.is_file() else None)
+                s.files[("preview","brief.pptx")]=s.folder/preview["artifact"]
             except (ValueError,OSError) as exc:
                 raise HTTPException(409,str(exc)) from exc
             return download(req,"preview","brief.pptx")

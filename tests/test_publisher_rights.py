@@ -29,8 +29,9 @@ def test_real_catalog_bindings_and_publisher_exclusions():
         assert row["sha256"] == digest and int(row["slide_count"]) == terms.page_count
         assert classify(row,1)["publisherReview"]["evidence"]
     row = CATALOG["ec-amr-teaching-materials"]
-    assert classify(row,4)["permitted"] and "EU endorsement" in classify(row,4)["rightsNotice"]
-    assert classify(row,11)["reasonCodes"] == ["commission-corporate-logo"]
+    for n in (*range(2, 17), 18, 19):
+        assert classify(row,n)["reasonCodes"] == ["commission-corporate-logo"], n
+    assert not any(classify(row,n)["permitted"] for n in range(1, 22))
     assert classify(row,17)["reasonCodes"] == ["identifiable-private-person"]
     assert not classify(row,22)["permitted"]
     assert not classify({**row,"sha256":"a"*64},4)["permitted"]

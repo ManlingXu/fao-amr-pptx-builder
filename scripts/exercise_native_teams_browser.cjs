@@ -11,7 +11,11 @@ const lang=process.env.STUDIO_BENCH_LANGUAGE || 'en', testCase=cases[lang];
 if(!testCase) throw Error('Use en, ar, or zh for STUDIO_BENCH_LANGUAGE');
 if(process.env.STUDIO_BENCH_COUNT) testCase.count=Number(process.env.STUDIO_BENCH_COUNT);
 if(process.env.STUDIO_BENCH_AUDIENCE) testCase.audience=process.env.STUDIO_BENCH_AUDIENCE;
-if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)) throw Error('Use a loopback candidate');
+const target=new URL(origin);
+const staging=target.origin===process.env.PPT_ACCEPTANCE_STAGING_ORIGIN && target.origin===origin &&
+  target.protocol==='https:' && /^amr-teams-controlled-staging(?:-[a-z0-9]+)?\.onrender\.com$/.test(target.hostname);
+if(!['127.0.0.1','localhost','[::1]'].includes(target.hostname)&&!staging) throw Error('Use a loopback candidate or the explicitly selected staging origin');
+if(staging&&!process.env.PPT_STUDIO_USER_PASSWORD) throw Error('The staging browser test needs its ordinary participant password');
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
 const profileRoot=path.resolve(process.env.STUDIO_BROWSER_PROFILE_ROOT||require('node:os').tmpdir());
@@ -32,7 +36,8 @@ try{
    await page.getByLabel('Access password').fill(process.env.PPT_STUDIO_USER_PASSWORD);
    await page.getByRole('button',{name:'Sign in',exact:true}).click();
    await page.getByLabel('Access password').waitFor({state:'hidden'});
-   if((await (await page.request.get(origin+'/api/session')).json()).role!=='user') throw Error('Participant login failed');
+   const participant=await (await page.request.get(origin+'/api/session')).json();
+   if(participant.role!=='user'||(staging&&participant.modelAvailable)) throw Error('Expected the zero-spend participant role');
    r.participantGate=true;save();
  }
  r.start=await state();await snap('01-chat');

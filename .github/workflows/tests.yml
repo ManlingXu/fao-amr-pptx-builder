@@ -29,7 +29,7 @@ jobs:
       - name: Run regression tests
         run: python -m pytest
       - name: Check the native Teams HTTP adapter
-        run: node --test deploy/render/native-teams.test.mjs
+        run: node --test deploy/render/native-teams.test.mjs deploy/render/stage-capsule.test.mjs
       - name: Run synthetic API demonstration
         run: python scripts/run_demo.py --output build/ci-demo
       - name: Run template upload and replacement demonstration

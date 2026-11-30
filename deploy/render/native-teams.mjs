@@ -1,7 +1,7 @@
 // Optional same-origin adapter for a provisioned, loopback presentation engine.
 // Only the Teams session contract crosses this boundary.
 const reads = /^\/api\/(?:session|status|history|files\/[\w.-]+\/[\w.-]+|preview\/[\w.:/-]+|rendered\/[\w.-]+\/\d+\.png)$/;
-const writes = /^\/api\/(?:chat|export|template|reset|login|logout)$/;
+const writes = /^\/api\/(?:chat|export|template|reset|login|logout|evaluation\/(?:activate|audit|card|close))$/;
 
 export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
   if (!upstream) return null;
@@ -25,6 +25,9 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
     const headers=new Headers();
     const cookie=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('ppt_studio_session='));
     if(cookie)headers.set('cookie',cookie);
+    if(url.pathname.startsWith('/api/evaluation/') && request.headers.has('x-amr-evaluation')){
+      headers.set('x-amr-evaluation',request.headers.get('x-amr-evaluation'));
+    }
     if(!get)headers.set('origin',local.origin);
     for(const name of ['content-type','content-length','accept']){
       if(request.headers.has(name))headers.set(name,request.headers.get(name));

@@ -2,6 +2,20 @@
 
 The role-aware Python exporter applies the requested event title and a target cover. Each scientific slide carries its native source objects. A slide whose meaning depends on its master or theme keeps those parts. A free margin sometimes accommodates a target brand element. The export report identifies what happened to each slide.
 
+## Session presentation actions, 1 December 2026
+
+The Python Studio host supplies the session, its selected pages, the current design and its private upload to `execute_presentation_tool`. The tool arguments are an empty object. For actions other than inspection the host supplies `authorized_action` equal to the requested tool name. Model output cannot grant that authority. The schema list `PRESENTATION_TOOLS` describes the five operations for adapters. [Executable contracts](../presentation_search/presentation_tools.py)
+
+| Action | Result |
+|---|---|
+| AnalyzeTemplate | Reports canvas dimensions, layout names, theme colors and Latin heading/body fonts for each master. Each role identifies a matched master layout or example slide, its artwork and any ambiguity. Original design retains the selected sources’ own layouts. |
+| ApplyTemplate | Writes the current approved sequence with the chosen design. The output version records each slide’s template decision. Identical inputs reuse the existing version. |
+| PreviewPresentation | Builds the selected originals and cover with the current design. The session’s preview is replaced after a successful build. Version history is preserved. |
+| ValidatePresentation | Reopens the current saved version, compares its source report and notes to the selected editions, checks live reuse decisions and native objects, then measures layout. A changed plan or upload requires a new version. |
+| GeneratePresentation | Runs Studio’s export path, which writes the editable file, source report and QA report atomically. |
+
+An English, Chinese or Arabic request that only switches to original, NSA or an uploaded design can use the deterministic template command parser. The scientific sequence and paid model budget are preserved. A synthetic reference presentation exercises distinct divider and closing treatments. A source photograph and table keep their original designs when assigned those roles. A simple divider and closing use the matched examples while retaining their own titles. The fixture checks the editable styled preview, source order, source digests, replay of the same version and rejection of an altered output table. Run `python -m pytest -q tests/test_presentation_tools.py` from the repository root. [Regression fixtures](../tests/test_presentation_tools.py)
+
 ## The NSA design in the current Studio build
 
 The Render preparation script pins a **1,624,160-byte** PPTX to SHA-256 `685e6cfee7f400af831b696724706af20159804275ee5c29f74210a9606048eb`. The verified binary contains three examples, four masters and eight layouts on a 12,192,000 × 6,858,000 EMU canvas (16:9). All eight layouts omit the optional `type` attribute. Two layouts share the same displayed cover name. [Build-time pin and public source](../deploy/render/scripts/prepare-template.mjs)

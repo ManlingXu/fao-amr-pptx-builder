@@ -1,5 +1,23 @@
 # Native drawing support and rendering checks
 
+## Classic slide comments, 1 December 2026
+
+The controlled demonstration ledger at `fd9f778` identified five pages whose first native-copy failure was a comment relationship. The review matched each original to its catalogue SHA-256 and exported each page individually. Three exports retained a classic text comment, its timestamp, position, author and source index. The two clinical scenario pages also retained the source timezone annotation.
+
+| Publisher original | Page | ZIP comparison |
+|---|---:|---|
+| Antimicrobial stewardship, everyone has a role | 3 | 9 reachable parts matched. |
+| RCGP Clinical Scenario 8, Acute Rhinosinusitis | 3 | 10 reachable parts matched. |
+| RCGP Clinical Scenario 8, Acute Rhinosinusitis | 5 | 10 reachable parts matched. |
+| RCGP Back-up/Delayed Antibiotic Prescriptions | 12 | Held. The selected author has an account-presence extension. |
+| RCGP Urinary Tract Infections, Applying Diagnostic Tools | 30 | Held. This page uses modern comments and a slide identifier anchor. |
+
+Across the three exports, the selected comment bytes and author attributes matched the sources, with zero navigation omissions. Each author list included only the selected author. After the exporter added notes and saved through python-pptx, Studio verified the comment text, timestamp, author and anchor again. The baseline rights decision for all three was purpose-limited. This check covers package fidelity. Desktop display for these comments remains unverified.
+
+When two source decks assign the same ID to different authors, the writer assigns a free ID and updates the affected comments. The canvas fitter preserves comment placement using PowerPoint’s eighth-point coordinate convention. Regression tests exercise author collisions, canvas resizing, changed text and authors, displaced anchors, missing authors, unsupported extensions and external dependencies. [Microsoft’s comment position implementation notes](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/34ada90e-9cb8-4efb-b20e-027eed8c75e3)
+
+To repeat the five-source-page checks and the synthetic cases, set `NATIVE_TEST_ORIGINALS` to the digest-pinned originals directory and run `python -m pytest -q tests/test_native_comments.py`. The baseline controlled coverage JSON had SHA-256 `9149955c5b5d4639f132210f9d915fff22d3148b9564330844bbec3094f1dafa`.
+
 ## Controlled demonstration compatibility review, 1 December 2026
 
 The previous release had 510 single-page copy failures. A new compatibility pass recovered 262 pages in 64 pinned editions. Each recovered page was exported on its own and compared against the original ZIP graph. All 262 comparisons passed, matching 3,551 reachable parts across the exports. The selected pages retained 92 native charts with 92 complete embedded workbooks, eight editable tables and 902 original speaker-note text runs. All 262 preserved their original navigation references. Desktop rendering and scientific review of this 262-page set remain separate checks.

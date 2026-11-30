@@ -36,6 +36,8 @@ class StudioSession:
     warnings: list = field(default_factory=list)
     reply: str = ""
     model_used: bool = False
+    agent_trace: list = field(default_factory=list)
+    artifact_result: dict = field(default_factory=dict)
     evidence_scope: set = field(default_factory=set)
     storyline: list = field(default_factory=list)
     pinned: bool = False
@@ -260,7 +262,7 @@ class StudioService:
                 slide["selection_type"] = "planned page" if slide["plan_position"] else "editable alternative"
         return {"reply": state.reply, "topic": state.topic, "settings": dict(state.settings), "slides": slides,
                 "versions": [{k: v for k, v in version.items() if k != "signature"} for version in state.versions],
-                "stats": stats, "model_used": state.model_used, "warnings": list(dict.fromkeys(warnings)),
+                "stats": stats, "model_used": state.model_used, "agentTrace":list(state.agent_trace), "artifactAction":dict(state.artifact_result), "warnings": list(dict.fromkeys(warnings)),
                 **({"evidence_mode": True} if self.evidence else {}),
                 **({"native_reuse":True, "storyline":storyline,
                     "ranking_strategy":getattr(self.evidence.index, "strategy", "lexical-and-controlled-vocabulary"),
@@ -439,7 +441,7 @@ class StudioService:
         return None
 
     def _adapt(self, state, reserve, feedback="", all_pages=True):
-        if state.settings["model"] == "offline":
+        if self._native(state) or state.settings["model"] == "offline":
             state.adaptations = {}
             return
         pending = [r for r in state.selected if all_pages or r["slide_id"] not in state.adaptations]
@@ -480,10 +482,8 @@ class StudioService:
                         "The planned pages require clearance or original-file verification before editable export.")
             return "请先准备有来源的大纲。" if zh else "Prepare an outline with at least one source slide first."
         slides = self._slides(state)
-        material = [state.topic, state.settings, slides, [r["source_hash"] for r in state.selected]]
-        if template_path and state.settings["template"] == "custom":
-            material.append(hashlib.sha256(Path(template_path).read_bytes()).hexdigest())
-        signature = hashlib.sha256(json.dumps(material, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        from .presentation_tools import presentation_signature
+        signature = presentation_signature(state,slides,template_path)
         if not state.versions or state.versions[-1]["signature"] != signature:
             if len(state.versions) >= 16:
                 raise ValueError("Download your existing versions and start another brief to generate more.")
@@ -508,13 +508,49 @@ class StudioService:
             output.replace(folder/"brief.pptx")
         return folder/"brief.pptx"
 
-    def turn(self, state, message, settings=None, *, action="chat", reserve_model=None, template_path=None, selection=None):
+    def _reason(self, state, message, agent_call, template_path, *, new=False):
+        from .native_agent import NativePlanner
+        if hasattr(agent_call,"check_request"):
+            agent_call.check_request()
+        if new:
+            state.topic=message[:500]
+            state.evidence_scope=self.evidence.edition_scope(state.topic)
+            state.storyline, state.selected, state.excluded, state.adaptations = [], [], set(), {}
+            state.pinned=False
+        planner=NativePlanner(self,state,message,template_path)
+        plan,gap=planner.run(agent_call)
+        state.agent_trace=planner.trace
+        state.model_used=bool(planner.trace)
+        state.storyline=plan
+        state.selected=self._search(state,state.topic,planner.remaining,state.excluded,storyline=plan,
+                                    alternatives=not state.pinned) if plan else []
+        if planner.artifact and state.selected:
+            from .presentation_tools import execute_presentation_tool
+            if planner.design:
+                state.settings["template"] = planner.design
+            state.artifact_result = execute_presentation_tool(
+                self,state,planner.artifact,{},authorized_action=planner.artifact,
+                template_path=template_path,zh=state.settings["language"]=="zh",unpublished=True)
+        if gap:
+            state.warnings.append("The retrieved sources cover only part of the requested brief.")
+        lang=state.settings["language"]
+        if lang=="zh":
+            return f"提纲包含 {len(plan)} 个带来源的原始页，已验证 {len(state.selected)} 个可编辑页。"
+        if lang=="ar":
+            return f"يتضمن المخطط {len(plan)} صفحات مصدرية، وتم التحقق من {len(state.selected)} صفحات قابلة للتحرير."
+        return f"Planned {len(plan)} source pages. Verified {len(state.selected)} editable pages."
+
+    def turn(self, state, message, settings=None, *, action="chat", reserve_model=None, template_path=None, selection=None,
+             agent_call=None):
         if action not in ("chat", "generate") or not isinstance(message, str) or len(message) > 1600:
             raise ValueError("Use a shorter message or a supported action.")
         candidate = deepcopy(state)
+        candidate.artifact_result = {}
+        candidate.agent_trace = []
         candidate.settings = _settings(state.settings, settings)
-        if self.evidence and candidate.settings["model"] != "offline":
-            raise ValueError("Verified original-page plans require offline mode.")
+        reasoning = self._native(candidate) and candidate.settings["model"] == "openai"
+        if self.evidence and candidate.settings["model"] != "offline" and not (reasoning and agent_call is not None):
+            raise ValueError("Verified original-page plans require offline mode or an authorized native agent session.")
         if selection is not None:
             if not self.evidence or action != "chat":
                 raise ValueError("Pinned page selection requires an original-page outline.")
@@ -538,6 +574,16 @@ class StudioService:
         candidate.model_used = False
         candidate.warnings = []
         text = normalize("NFKC", message).strip().rstrip("。！!？?").strip()
+        if self._native(candidate) and state.topic and action=="chat":
+            from .presentation_tools import parse_template_request, execute_presentation_tool
+            design=parse_template_request(text)
+            if design:
+                candidate.settings["template"]=design
+                result=execute_presentation_tool(self,candidate,"ApplyTemplate",{},authorized_action="ApplyTemplate",
+                                                 template_path=template_path,zh=candidate.settings["language"]=="zh")
+                candidate.reply=result["reply"]
+                state.__dict__.update(candidate.__dict__)
+                return self.snapshot(candidate)
         discovery = re.fullmatch(
             r"(?:(?:find|look up|search for|search) (?:original |source )?slides? (?:about|on|for)\s+"
             r"|(?:查找|搜索)(?:原始)?幻灯片[：:\s]*|ابحث عن شرائح (?:حول|عن)\s+)(.+)", text, re.I)
@@ -581,18 +627,25 @@ class StudioService:
                 self._adapt(candidate, reserve_model, all_pages=False)
 
         if action == "generate" or conversation._CONFIRM.fullmatch(text):
-            reply = self._generate(candidate, template_path, zh)
+            if self._native(candidate):
+                from .presentation_tools import execute_presentation_tool
+                reply=execute_presentation_tool(self,candidate,"GeneratePresentation",{},authorized_action="GeneratePresentation",
+                                                template_path=template_path,zh=zh)["reply"]
+            else:
+                reply = self._generate(candidate, template_path, zh)
         elif not text:
             reply = "设置已更新。" if zh else "Brief settings updated."
         elif not state.topic:
             topic, count = conversation._request(text)
             if count:
                 candidate.settings = _settings(candidate.settings, {"count": count})
-            reply = self._new_outline(candidate, topic, reserve_model, zh) if topic else (
+            reply = (self._reason(candidate,topic,agent_call,template_path,new=True) if reasoning else
+                     self._new_outline(candidate, topic, reserve_model, zh)) if topic else (
                 "你希望介绍什么主题？" if zh else "What topic should the slides cover?")
         elif conversation._TOPIC_CHANGE.fullmatch(text):
             topic = conversation._TOPIC_CHANGE.fullmatch(text)[1].strip()
-            reply = self._new_outline(candidate, topic, reserve_model, zh)
+            reply = (self._reason(candidate,topic,agent_call,template_path,new=True) if reasoning else
+                     self._new_outline(candidate, topic, reserve_model, zh))
         elif conversation._OVERVIEW.fullmatch(text):
             if candidate.storyline:
                 titles = [f"{c['pageTitle']} · {c['sourceTitle']} · {c['page']}" for c in candidate.storyline]
@@ -608,8 +661,10 @@ class StudioService:
                 reply, new_pages = edit
                 if new_pages:
                     self._adapt(candidate, reserve_model, all_pages=False)
-            elif changed and text.lower() in ("apply settings", "update settings", "应用设置"):
+            elif text.lower() in ("apply settings", "update settings", "应用设置"):
                 reply = "设置已更新。" if zh else "Brief settings updated."
+            elif reasoning:
+                reply = self._reason(candidate,text,agent_call,template_path)
             elif candidate.settings["model"] in ("ollama", "openai"):
                 intent, value = studio_model.interpret(text, state.topic, candidate.selected, reserve_model, candidate.settings["model"])
                 candidate.model_used = True

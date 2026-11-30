@@ -7,9 +7,10 @@ from collections import Counter
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from lxml import etree as ET
 from pptx import Presentation
 
-from .assembly import A, P, R, PRES, _Source, _dims, _parse, _xml, assemble_slides
+from .assembly import A, P, R, PRES, COMMENTS, _Source, _classic_comments, _dims, _parse, _xml, assemble_slides
 from .providers.base import read_bounded
 from .evidence_ingest import extract_pages
 from .reuse_eligibility import native_page_rights_flags
@@ -19,6 +20,7 @@ NOTE_SIZE = (6858000, 9144000)
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 P14 = "{http://schemas.microsoft.com/office/powerpoint/2010/main}"
 TRANSFORMS = (P+"spPr/"+A+"xfrm", P+"grpSpPr/"+A+"xfrm", P+"xfrm", P14+"xfrm")
+EMU_PER_EIGHTH_POINT = 12700 / 8
 
 
 def _canvas_shapes(container):
@@ -58,6 +60,19 @@ def fit_canvas(path, fitted, size):
                         elem.set("cy",str(dims[1]))
                         elem.attrib.pop("type",None)
                     data = _xml(src.root)
+                elif src.overrides.get(name, src.defaults.get(name.rsplit(".", 1)[-1].lower())) == COMMENTS:
+                    # The intermediate package still has every source page. Leave unsupported
+                    # comments for the selected-page validator, including any on unused pages.
+                    try:
+                        comments = _classic_comments(data)
+                    except (ValueError, ET.XMLSyntaxError):
+                        pass
+                    else:
+                        for pos in comments.iter(P+"pos"):
+                            for axis, shift in (("x", dx), ("y", dy)):
+                                # Desktop PowerPoint stores classic anchors in eighths of a point.
+                                pos.set(axis, str(round(int(pos.get(axis))*scale + shift/EMU_PER_EIGHTH_POINT)))
+                        data = _xml(comments)
                 elif name.endswith(".xml") and any(name.startswith("ppt/"+d+"/") for d in ("slides","slideLayouts","slideMasters")):
                     node = _parse(data)
                     tree = node.find(P+"cSld/"+P+"spTree")
@@ -143,12 +158,30 @@ def inventory(path, number):
         for color in tree.iter(A+"srgbClr"):
             items[("direct_color",color.get("val"))] += 1
         notes = []
+        anchors = _ink_anchors(src,part,tree)
         visited = set()
         def dependencies(owner):
             for rel, target, external in src.rels(owner).values():
                 kind = rel.rsplit("/",1)[-1]
                 if external:
                     items[(kind, target)] += 1
+                elif rel == R+"/comments" and src.mime(target) == COMMENTS:
+                    authors = src.comment_authors()
+                    width, height = _dims(src.root.find(P+"sldSz"))
+                    for comment in _classic_comments(archive.read(target)):
+                        author = authors.get(comment.attrib.pop("authorId"))
+                        if author is None:
+                            raise ValueError("Missing selected comment author.")
+                        identity = tuple(sorted((k, v) for k, v in author.attrib.items() if k != "id"))
+                        pos = comment.find(P+"pos")
+                        # Anchors remain at the same offset from the center when Studio
+                        # grows the canvas. PowerPoint rounds each to an eighth of a point.
+                        origin = (width / (2*EMU_PER_EIGHTH_POINT), height / (2*EMU_PER_EIGHTH_POINT))
+                        point = tuple(int(pos.get(k))-center for k, center in zip(("x", "y"), origin))
+                        comment.remove(pos)
+                        digest = hashlib.sha256(ET.tostring(comment, method="c14n", exclusive=True)).hexdigest()
+                        items[("comment", digest, identity)] += 1
+                        anchors.append(((digest, "comment", identity), point))
                 elif kind == "notesSlide":
                     note = _parse(archive.read(target))
                     for shape in note.iter(P+"sp"):
@@ -164,8 +197,7 @@ def inventory(path, number):
                     items[(kind, hashlib.sha256(blob).hexdigest())] += 1
                     dependencies(target)
         dependencies(part)
-        anchors = _ink_anchors(src,part,tree)
-    return items, notes, anchors
+    return items, notes, sorted(anchors)
 
 
 def verify_native(original, output, position):
@@ -177,7 +209,7 @@ def verify_native(original, output, position):
     if len(anchors)!=len(final_anchors) or any(
             name!=other or any(abs(u-v)>1 for u,v in zip(bounds,final))
             for (name,bounds),(other,final) in zip(anchors,final_anchors)):
-        raise ValueError("Native ink drawing or fallback changed position.")
+        raise ValueError("Native ink drawing, fallback or comment changed position.")
     remaining = iter(final_notes)
     if any(not any(value == excerpt for value in remaining) for excerpt in notes):
         raise ValueError("Original speaker notes changed")
@@ -186,7 +218,7 @@ def verify_native(original, output, position):
             "charts":sum(v for k,v in expected.items() if k[0]=="chart"),
             "images":sum(v for k,v in expected.items() if k[0]=="image"),
             "embedded_workbooks":sum(v for k,v in expected.items() if k[0]=="package"),
-            "ink_and_fallback_anchors":len(anchors),
+            "ink_and_fallback_anchors":sum(name[1] != "comment" for name, _ in anchors),
             "groups":expected[("shape","grpSp")],"original_notes_runs":len(notes)}
 
 

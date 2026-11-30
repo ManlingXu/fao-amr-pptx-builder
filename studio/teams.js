@@ -337,7 +337,8 @@
   function applyState(next) {
     current=next || {};
     settings={...defaults,...settings,...current.settings};
-    if (settings.model==='openai' && !session.modelAvailable) settings.model='offline';
+    if (session.nativeAgent) settings.model='openai';
+    else if (settings.model==='openai' && !session.modelAvailable) settings.model='offline';
     renderThread();
   }
   async function requestTurn(generate = false) {

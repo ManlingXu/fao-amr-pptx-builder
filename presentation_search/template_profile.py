@@ -204,6 +204,7 @@ class Choice:
     def public(self):
         name = self.layout[1].find(P + "cSld").get("name", self.layout[1].get("type", "Layout"))
         return {"status": "ambiguous" if self.ambiguous else "matched", "layout": name,
+                "designSource": "example-slide" if self.ordinal is not None else "master-layout",
                 "layoutPart": self.layout[0], "masterPart": self.layout[2], "exampleSlide": self.ordinal,
                 "artworkCount": len(self.artwork), "directBackground": self.background is not None}
 

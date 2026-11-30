@@ -1,5 +1,8 @@
 # Controlled Teams demonstration
 
+This page records the preceding 473-exportable-page release. The integrated agent release includes three technical recoveries and a corrected corporate-signature review. [Current counts and architecture](INTEGRATED_TEAMS_AGENT.md)
+
+
 The signed-in review candidate ranks every verified original slide when it builds a storyline. Each proposed page has a source title, edition SHA-256, original page number, and copying status. Presenters can see the evidence a brief calls for even when an original needs permission review or has an unsupported PowerPoint dependency. The public Render service was last verified on the Free Node runtime at commit `1342671da793`. Promotion is a separate operator decision. [Review PR](https://github.com/ManlingXu/fao-amr-pptx-builder/pull/13) · [Earlier hosting and template measurements](LEADERSHIP_READINESS.md)
 
 ## Inventory

@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import os
 import posixpath
+import re
 import tempfile
 import unicodedata
 from contextlib import ExitStack
@@ -87,6 +88,30 @@ def _layouts(source):
     return result
 
 
+def _master_themes(source, layouts):
+    results = []
+    for master in dict.fromkeys(item[2] for item in layouts):
+        for kind, part, external in source.rels(master).values():
+            if kind != R+"/theme" or external:
+                continue
+            theme = _parse(source.zip.read(part)).find(A+"themeElements")
+            if theme is None:
+                continue
+            colors = theme.find(A+"clrScheme")
+            palette = {}
+            for entry in colors if colors is not None else ():
+                if len(entry) == 1 and entry[0].tag in {A+"srgbClr", A+"sysClr"}:
+                    rgb = entry[0].get("lastClr") or entry[0].get("val", "")
+                    if re.fullmatch(r"[a-fA-F0-9]{6}", rgb):
+                        palette[ET.QName(entry).localname] = rgb.upper()
+            fonts = {}
+            for category in ("major", "minor"):
+                latin = theme.find(A+"fontScheme/"+A+category+"Font/"+A+"latin")
+                fonts[category+"Latin"] = latin.get("typeface") if latin is not None else None
+            results.append({"masterPart":master, "themePart":part, "palette":palette, **fonts})
+    return results
+
+
 def inspect_template(path: Path) -> dict:
     """Validate a template's design graph and return safe display metadata."""
     try:
@@ -104,6 +129,7 @@ def inspect_template(path: Path) -> dict:
                      for _, node, _, _ in layouts]
             profile = public_profile(profile_design(source, layouts))
             return {"slideWidth": width, "slideHeight": height, "layoutNames": names, "profile": profile,
+                    "themes": _master_themes(source, layouts),
                     "warnings": sorted({NOTICE, SAMPLES, *draft.warnings})}
     except (BadZipFile, ET.XMLSyntaxError, KeyError, TypeError, AttributeError,
             OSError, RuntimeError, EOFError) as exc:
@@ -588,7 +614,7 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
             choice = None
         reason = None
         if role and not explicit_layout:
-            if role in {"content", "alternative", "visual"} or node.find(".//"+P+"graphicFrame") is not None:
+            if role != "cover" or node.find(".//"+P+"graphicFrame") is not None:
                 reason = _preserve_reason(node, old_layout_node, old_master)
             if not reason and (choice is None or choice.ambiguous):
                 reason = "target role unavailable or ambiguous"

@@ -1,9 +1,8 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { createDatabase } from './db.mjs';
 import { nativeTeamsAdapter } from './native-teams.mjs';
 
 const libraryPath = /^\/(?:library\/?$|(?:sources|evidence|coverage|build|assets)(?:\/|$)|api\/(?:v1(?:\/|$)|health$|mcp$)|mcp$|openapi(?:-v2)?\.json$|mcp-connector\.swagger\.json$|robots\.txt$|sitemap\.xml$|404\.html$)/;
@@ -37,7 +36,7 @@ export function createBindings(config, database, migrations) {
   };
 }
 
-export function createWebServer({origin,studio,library,bindings,nativeTeams=null}) {
+export function createWebServer({origin,studio,library,bindings,nativeTeams=null,sealedCapsule=null}) {
   const canonical = new URL(origin);
   return http.createServer({headersTimeout:15_000, requestTimeout:90_000}, async (input, output) => {
     const fail = (code,message) => { output.writeHead(code,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}); output.end(message); };
@@ -49,6 +48,19 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
         return;
       }
       if (input.headers.host?.toLowerCase() !== canonical.host.toLowerCase()) return fail(421,'Unknown host');
+      if (sealedCapsule && input.url.startsWith('/stage-capsule/')) {
+        if (!['GET','HEAD'].includes(input.method) || input.url !== '/stage-capsule/'+sealedCapsule.sha) {
+          return fail(404,'Unknown staging capsule');
+        }
+        const file = await open(sealedCapsule.file);
+        try {
+          output.writeHead(200,{'content-length':(await file.stat()).size,
+            'content-type':'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
+          if (input.method === 'HEAD') output.end();
+          else await pipeline(file.createReadStream(),output);
+        } finally { await file.close(); }
+        return;
+      }
       if (!/^\/(?!\/)/.test(input.url) || input.url.includes('\\')) return fail(400,'Invalid request path');
       let u = new URL(input.url, canonical.origin);
       const studioEvidenceAsset = ['/evidence/notes.json','/evidence/knowledge.mjs'].includes(u.pathname);
@@ -59,6 +71,10 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
       for (const name of allowedHeaders) {
         const value = input.headers[name];
         if (typeof value === 'string') headers.set(name,value);
+      }
+      if (nativeTeams && !libraryRequest && u.pathname.startsWith('/api/evaluation/') &&
+          typeof input.headers['x-amr-evaluation'] === 'string') {
+        headers.set('x-amr-evaluation',input.headers['x-amr-evaluation']);
       }
       // Only the configured origin defines the public scheme/host. Address headers
       // supplied by the visitor never become trusted quota identities.
@@ -100,7 +116,12 @@ async function main(){
     return nativeFetch(input,init);
   };
   let database;
-  try { if (process.env.DATABASE_URL) database = createDatabase({connectionString:process.env.DATABASE_URL}); }
+  try {
+    if (process.env.DATABASE_URL) {
+      const {createDatabase} = await import('./db.mjs');
+      database = createDatabase({connectionString:process.env.DATABASE_URL});
+    }
+  }
   catch { console.warn('The request database is not configured. Live GPT is paused.'); }
   const migrations = await Promise.all(['0000_live_quota.sql','0001_recent_turns.sql'].map(name =>
     readFile(new URL('./vendor/studio/drizzle/'+name,import.meta.url),'utf8')));
@@ -109,7 +130,9 @@ async function main(){
       && !process.env.PPT_STUDIO_USER_PASSWORD && process.env.PPT_STUDIO_PUBLIC_GUESTS !== '1'){
     throw Error('Configure a guest password or explicitly enable public offline Teams sessions.');
   }
-  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migrations),nativeTeams});
+  const sealedSha = process.env.PPT_STAGE_SEALED_SHA256 || '';
+  const sealedCapsule = nativeTeams && /^[a-f0-9]{64}$/.test(sealedSha) ? {sha:sealedSha,file:'/app/staging.sealed'} : null;
+  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migrations),nativeTeams,sealedCapsule});
   server.listen(port,'0.0.0.0',()=>console.log(`Studio listening on port ${port}`));
   const stop = () => server.close(async ()=> { await database?.close(); });
   process.once('SIGTERM',stop);process.once('SIGINT',stop);
