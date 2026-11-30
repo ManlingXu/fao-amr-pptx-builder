@@ -6,6 +6,7 @@ import io
 import os
 import posixpath
 import re
+import struct
 import tempfile
 from collections import defaultdict
 from contextlib import ExitStack
@@ -28,6 +29,9 @@ SLIDE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
 XSHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_PART = 128 * 1024**2
 MAX_TOTAL = 512 * 1024**2
+CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+INK = "{http://www.w3.org/2003/InkML}"
+DRAWING_EXTENSIONS = {"chartUserShapes", "customXml", "hdphoto", "tags"}
 
 # Other selected-slide dependencies fail explicitly. A catch-all copy could import
 # embedded decks, comments, custom XML, or active content into a shared draft.
@@ -49,6 +53,75 @@ def _parse(blob):
 
 def _xml(node):
     return ET.tostring(node, encoding="UTF-8", xml_declaration=True, standalone=True)
+
+
+def _validate_drawing_extension(source, owner, owner_type, rid, kind, target, external):
+    """Recognize specific embedded publisher drawing formats and reject unknown payloads."""
+    name = kind.rsplit("/", 1)[-1]
+    drawing = "application/vnd.openxmlformats-officedocument.drawingml."
+    expected = {
+        "chartUserShapes": (R+"/chartUserShapes", drawing+"chart+xml", drawing+"chartshapes+xml"),
+        "customXml": (R+"/customXml", SLIDE, "application/inkml+xml"),
+        "hdphoto": ("http://schemas.microsoft.com/office/2007/relationships/hdphoto", SLIDE, "image/vnd.ms-photo"),
+        "tags": (R+"/tags", SLIDE, "application/vnd.openxmlformats-officedocument.presentationml.tags+xml"),
+    }
+    if external or (kind,owner_type,source.mime(target)) != expected[name]:
+        raise ValueError(f"Unsupported owner, source or content type for {name}.")
+    element,attribute={
+        "chartUserShapes":(CHART+"userShapes",RID),"customXml":(P+"contentPart",RID),
+        "hdphoto":("{http://schemas.microsoft.com/office/drawing/2010/main}imgLayer","{"+R+"}embed"),
+        "tags":(P+"tags",RID),
+    }[name]
+    if owner is None or not any(e.get(attribute)==rid for e in owner.iter(element)):
+        raise ValueError(f"Missing original {name} drawing reference.")
+    nested = source.rels(target)
+    if nested and (name!="chartUserShapes" or any(k!=R+"/image" or ext for k,_,ext in nested.values())):
+        raise ValueError(f"Unsupported nested {name} dependency.")
+    data = source.zip.read(target)
+    if name=="hdphoto":
+        if len(data)<20 or not data.startswith(b"II\xbc\x01"):
+            raise ValueError("Invalid embedded HD Photo image.")
+        ifd=struct.unpack_from("<I",data,4)[0]
+        if not 8<=ifd<=len(data)-6:
+            raise ValueError("Invalid embedded HD Photo directory.")
+        count=struct.unpack_from("<H",data,ifd)[0]
+        if ifd+6+count*12>len(data):
+            raise ValueError("Invalid embedded HD Photo directory length.")
+        fields={}
+        for i in range(count):
+            tag,dtype,num,value=struct.unpack_from("<HHII",data,ifd+2+12*i)
+            if dtype==4 and num==1:
+                fields[tag]=value
+        start,length=fields.get(0xbcc0,0),fields.get(0xbcc1,0)
+        if (not fields.get(0xbc80) or not fields.get(0xbc81) or not 8<=start<=len(data)-8
+                or not 8<=length<=len(data)-start or data[start:start+8]!=b"WMPHOTO\x00"):
+            raise ValueError("Invalid embedded HD Photo codestream.")
+        return
+    root = _parse(data)
+    if name=="tags":
+        if (root.tag!=P+"tagLst" or root.attrib or (root.text or "").strip() or len(root)>1024 or any(
+                tag.tag!=P+"tag" or len(tag) or set(tag.attrib)!={"name","val"}
+                or (tag.text or "").strip() or (tag.tail or "").strip()
+                or len(tag.get("name"))>256 or len(tag.get("val"))>4096 for tag in root)):
+            raise ValueError("Unsupported slide tag metadata.")
+    elif name=="customXml":
+        names={"ink","definitions","context","inkSource","traceFormat","channel","channelProperties",
+               "channelProperty","timestamp","brush","brushProperty","trace","traceGroup"}
+        attributes={"name","type","min","max","units","channel","value","timeString","contextRef","brushRef",
+                    "{http://www.w3.org/XML/1998/namespace}id"}
+        valid_tags={INK+n for n in names}
+        if root.tag!=INK+"ink" or any(
+                not isinstance(e.tag,str) or e.tag not in valid_tags or not set(e.attrib)<=attributes
+                or any(not re.fullmatch(r"#[\w.-]+",v) for k,v in e.attrib.items() if k.endswith("Ref"))
+                for e in root.iter()):
+            raise ValueError("Unsupported InkML elements, attributes or nonlocal references.")
+    else:
+        namespaces={CHART[1:-1],A[1:-1],"http://schemas.openxmlformats.org/drawingml/2006/chartDrawing",
+                    "http://schemas.microsoft.com/office/drawing/2014/main"}
+        if root.tag!=CHART+"userShapes" or any(
+                not isinstance(e.tag,str) or ET.QName(e).namespace not in namespaces
+                or e.get("macro") or e.get("textlink") or e.get("action") for e in root.iter()):
+            raise ValueError("Unsupported chart drawing, macro or linked text.")
 
 
 def _rels_name(part):
@@ -140,6 +213,19 @@ def _validate_workbook(z):
         R+"/custom-properties": office+"custom-properties+xml",
         core: "application/vnd.openxmlformats-package.core-properties+xml",
     }
+    chart_types={
+        R+"/drawing":(sheet+"worksheet+xml",office+"drawing+xml",
+                      "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}wsDr"),
+        R+"/chart":(office+"drawing+xml",office+"drawingml.chart+xml",CHART+"chartSpace"),
+        "http://schemas.microsoft.com/office/2011/relationships/chartStyle":(
+            office+"drawingml.chart+xml","application/vnd.ms-office.chartstyle+xml",
+            "{http://schemas.microsoft.com/office/drawing/2012/chartStyle}chartStyle"),
+        "http://schemas.microsoft.com/office/2011/relationships/chartColorStyle":(
+            office+"drawingml.chart+xml","application/vnd.ms-office.chartcolorstyle+xml",
+            "{http://schemas.microsoft.com/office/drawing/2012/chartStyle}colorStyle"),
+    }
+    def content_type(path):
+        return overrides.get(path,defaults.get(path.rsplit(".",1)[-1].lower()))
     forbidden = {"externalReference", "externalBook", "ddeLink", "oleLink", "oleObject",
                  "connections", "queryTable", "webPublishObject"}
     pending = [""]
@@ -164,16 +250,33 @@ def _validate_workbook(z):
             for el in node.iter():
                 if not isinstance(el.tag, str):
                     continue
-                if ET.QName(el).localname in forbidden:
+                if ET.QName(el).localname in forbidden or el.get("macro") or el.get("textlink") or el.get("action"):
                     raise ValueError("External data and embedded objects in chart workbooks are unsupported.")
                 for key, value in el.attrib.items():
                     if key.startswith("{"+R+"}") and value and value not in rels:
                         raise ValueError("An embedded worksheet part references a missing relationship.")
         for kind, target, external in rels.values():
+            if not part and not external and kind=="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail":
+                from PIL import Image
+                if (not target.startswith("docProps/") or content_type(target) not in {"image/jpeg","image/png"}
+                        or _read_rels(z,names,target)):
+                    raise ValueError("Unsupported chart workbook thumbnail.")
+                with z.open(target) as part_file, Image.open(part_file) as preview:
+                    if Image.MIME.get(preview.format)!=content_type(target) or preview.width*preview.height>16_000_000:
+                        raise ValueError("Unsupported chart workbook thumbnail format or dimensions.")
+                    preview.verify()
+                retained.add(target)
+                continue
+            if not external and kind in chart_types:
+                owner,mime,tag=chart_types[kind]
+                if (content_type(part)!=owner or content_type(target)!=mime or
+                        _parse(z.read(target)).tag!=tag):
+                    raise ValueError("Invalid nested chart or worksheet drawing in workbook.")
+                pending.append(target)
+                continue
             if external or kind not in allowed:
                 raise ValueError("External links, connections and attachments in chart workbooks are unsupported.")
-            ext = target.rsplit(".", 1)[-1].lower()
-            if overrides.get(target, defaults.get(ext)) != allowed[kind]:
+            if content_type(target) != allowed[kind]:
                 raise ValueError("Embedded workbook relationship has an incompatible part type.")
             pending.append(target)
     if retained != names:
@@ -360,7 +463,9 @@ class _Draft:
                                 "1dc0c8d7304c177ad0e74d3d2f1002eb773f4b180685a7df6bbe75ccc24b0164")
             if empty_chart_link:
                 self.warnings.add("An original chart includes cached values and an empty data container. The source has no embedded workbook.")
-            if short not in NATIVE and not empty_chart_link:
+            if short in DRAWING_EXTENSIONS:
+                _validate_drawing_extension(source,node,mime,rid,kind,target,external)
+            elif short not in NATIVE and not empty_chart_link:
                 raise ValueError(f"Unsupported selected-slide dependency: {short}.")
             if external:
                 if short != "hyperlink" or urlsplit(target).scheme.lower() not in {"http", "https", "mailto"}:

@@ -16,6 +16,19 @@ from .reuse_eligibility import assess_rights, native_page_rights_flags
 
 DEFAULT_SIZE = (12192000, 6858000)
 NOTE_SIZE = (6858000, 9144000)
+MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+P14 = "{http://schemas.microsoft.com/office/powerpoint/2010/main}"
+TRANSFORMS = (P+"spPr/"+A+"xfrm", P+"grpSpPr/"+A+"xfrm", P+"xfrm", P14+"xfrm")
+
+
+def _canvas_shapes(container):
+    """Choice and fallback drawings inherit the same slide or group coordinate space."""
+    for shape in container:
+        if shape.tag == MC+"AlternateContent":
+            for branch in shape:
+                yield from _canvas_shapes(branch)
+        else:
+            yield shape
 
 
 def _scale_attributes(node, ratio, specification):
@@ -51,10 +64,10 @@ def fit_canvas(path, fitted, size):
                     if tree is None:
                         target.writestr(name,data)
                         continue
-                    for shape in tree:
+                    for shape in _canvas_shapes(tree):
                         if shape.tag in {P+"nvGrpSpPr",P+"grpSpPr",P+"extLst"}:
                             continue
-                        for xp in (P+"spPr/"+A+"xfrm", P+"grpSpPr/"+A+"xfrm", P+"xfrm"):
+                        for xp in TRANSFORMS:
                             xf = shape.find(xp)
                             if xf is None:
                                 continue
@@ -73,6 +86,36 @@ def fit_canvas(path, fitted, size):
                     data = _xml(node)
                 target.writestr(name,data)
     return fitted
+
+
+def _ink_anchors(source, part, tree):
+    width,height = _dims(source.root.find(P+"sldSz"))
+    rels = source.rels(part)
+    anchors = []
+    for ink in tree.iter(P+"contentPart"):
+        ref = rels.get(ink.get("{"+R+"}id"))
+        if not ref or ref[2] or source.mime(ref[1]) != "application/inkml+xml":
+            continue
+        digest = hashlib.sha256(source.zip.read(ref[1])).hexdigest()
+        origin = (0,0) if any(parent.tag==P+"grpSp" for parent in ink.iterancestors()) else (width/2,height/2)
+        geometries = [("ink",ink.find(P14+"xfrm"))]
+        alternate = next((p for p in ink.iterancestors() if p.tag==MC+"AlternateContent"),None)
+        if alternate is not None:
+            fallback = alternate.find(MC+"Fallback")
+            if fallback is not None:
+                for shape in _canvas_shapes(fallback):
+                    for xp in TRANSFORMS:
+                        xf = shape.find(xp)
+                        if xf is not None:
+                            geometries.append(("ink fallback", xf))
+        for label,xf in geometries:
+            if xf is None:
+                continue
+            off, ext = xf.find(A+"off"), xf.find(A+"ext")
+            if off is not None and ext is not None:
+                anchors.append(((digest,label), (int(off.get("x"))-origin[0],int(off.get("y"))-origin[1],
+                                                 int(ext.get("cx")),int(ext.get("cy")))))
+    return sorted(anchors)
 
 
 def inventory(path, number):
@@ -121,15 +164,20 @@ def inventory(path, number):
                     items[(kind, hashlib.sha256(blob).hexdigest())] += 1
                     dependencies(target)
         dependencies(part)
-    return items, notes
+        anchors = _ink_anchors(src,part,tree)
+    return items, notes, anchors
 
 
 def verify_native(original, output, position):
-    expected, notes = original
-    actual, final_notes = inventory(output,position)
+    expected, notes, anchors = original
+    actual, final_notes, final_anchors = inventory(output,position)
     missing = expected - actual
     if missing:
         raise ValueError("Native slide payload changed: " + ", ".join(sorted({key[0] for key in missing})))
+    if len(anchors)!=len(final_anchors) or any(
+            name!=other or any(abs(u-v)>1 for u,v in zip(bounds,final))
+            for (name,bounds),(other,final) in zip(anchors,final_anchors)):
+        raise ValueError("Native ink drawing or fallback changed position.")
     remaining = iter(final_notes)
     if any(not any(value == excerpt for value in remaining) for excerpt in notes):
         raise ValueError("Original speaker notes changed")
@@ -138,6 +186,7 @@ def verify_native(original, output, position):
             "charts":sum(v for k,v in expected.items() if k[0]=="chart"),
             "images":sum(v for k,v in expected.items() if k[0]=="image"),
             "embedded_workbooks":sum(v for k,v in expected.items() if k[0]=="package"),
+            "ink_and_fallback_anchors":len(anchors),
             "groups":expected[("shape","grpSp")],"original_notes_runs":len(notes)}
 
 

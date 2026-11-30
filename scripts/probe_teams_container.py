@@ -50,6 +50,9 @@ def measure(image, originals):
 
     try:
         result["cold_ready_seconds"] = launch()
+        for path, marker in (("/", b"<html"), ("/templates/nsa.pptx", b"PK")):
+            page = httpx.get(ORIGIN + path, trust_env=False, timeout=30).raise_for_status()
+            assert marker in page.content[:1500].lower() if path == "/" else page.content.startswith(marker)
         result["memory_limit"] = int(cgroup("memory.max"))
         result["cpu_max"] = cgroup("cpu.max")
         assert result["memory_limit"] <= 512000000 and cgroup("memory.swap.max") == "0"

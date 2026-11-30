@@ -27,6 +27,23 @@ _INTENT = {
     "finance": r"\b(budget|funding|expenditure|appropriation|financ\w*|presupuesto)\b|预算|ميزاني",
     "minutes": r"\b(minutes|voting record|resolution number)\b|会议纪要",
 }
+_BRIEF_TOPICS = {
+    "governance": re.compile(r"\b(?:governance|policy|policies|action plans?)\b|治理|政策|حوكمة"),
+    "collection": re.compile(r"\b(?:data collection|collect(?:ing)? data|harmoni[sz]ation|questionnaires?)\b|数据收集|收集数据|جمع البيانات"),
+    "awareness": re.compile(r"\b(?:awareness|outreach|public education)\b|公众意识|宣传|توعية"),
+}
+_AUDIENCES = (
+    (re.compile(r"\b(?:senior (?:leaders?|officials?|policy)|decision[ -]makers?|ministr(?:y officials?|ers?)|programme directors?)\b|决策者|部委领导|صناع القرار"),
+     "recommendations outcomes priorities implications costs benefits policy decisions",
+     re.compile(r"\b(?:recommendations?|conclusions?|priorities|outcomes?|beneficiar(?:ies|y)|partners?|policy|implications|costs?|benefits?|trade[ -]offs?|next steps)\b|建议|结论|政策|优先事项")),
+    (re.compile(r"\b(?:analysts?|enumerators?|methodologists?|evaluation specialists?|research teams?)\b|研究人员|调查员|分析师|باحثين|محللي"),
+     "methods questionnaire survey follow up testing validation sampling data analysis",
+     re.compile(r"\b(?:methods?|methodology|questionnaires?|survey tool|follow[ -]?up|pilot|testing|validation|sampling|data analysis|denominators?)\b|问卷|抽样|方法|数据分析")),
+)
+
+
+def _brief_topics(text):
+    return {name for name, pattern in _BRIEF_TOPICS.items() if pattern.search(text)}
 
 
 def _words(text):
@@ -91,10 +108,12 @@ class Candidate:
     continued: bool
     quality: float
     score: float
+    brief_topics: set
+    audience_fit: float
     dependencies: tuple = ()
 
 
-def _describe(page, hit, source, audience_tokens):
+def _describe(page, hit, source, audience_tokens, audience_pattern):
     body = _visible(page)
     heading = _heading(page, body)
     objects = page["objects"]
@@ -124,9 +143,16 @@ def _describe(page, hit, source, audience_tokens):
     row["matched_objects"] = hit.get("matched_objects", [])
     markers = heading + " " + body[:140]
     needs_previous = bool(_CONTINUED.search(_fold(markers)) or _PART.search(_fold(markers)))
+    fit = 0.0
+    if audience_pattern:
+        if audience_pattern.search(_fold(heading)):
+            fit = 1.0
+        else:
+            fit = min(.45,.15*len(set(audience_pattern.findall(_fold(body)))))
+    useful_topics = _brief_topics(_fold(body)) if len(words) >= 5 and _fold(body.strip()) != _fold(heading.strip()) else set()
     return Candidate(row,role,source.get("publisher") or "",terms,words,
                      tuple(re.findall(r"(?<!\w)\d+(?:[.,]\d+)?%?",body)),pictures,basis,
-                     needs_previous,quality,relevance)
+                     needs_previous,quality,relevance,useful_topics,fit)
 
 
 def _similarity(a,b):
@@ -170,10 +196,13 @@ def curate_slides(index, brief, *, limit=8, audience="", purpose="", source_ids=
     sources = sources or {}
     request = _fold(brief)
     requested_roles = {role for role, pattern in _FRONT.items() if re.search(pattern, request)}
+    requested_topics = _brief_topics(request)
+    remaining_topics = set(requested_topics) if len(requested_topics) > 1 else set()
     topic_tokens = _words(brief)
     animal_scope = bool(topic_tokens & {"@animal","@poultry","@pigs","@cattle","@aquaculture",
                                         "@herd"}) and not topic_tokens & {"@human","@onehealth"}
     audience_tokens = _words(" ".join((str(audience), str(purpose))))
+    audience_profile = next(((query,pattern) for roles,query,pattern in _AUDIENCES if roles.search(_fold(audience))),None)
     locations = {}
     years = {}
     for row in index.locations():
@@ -207,11 +236,36 @@ def curate_slides(index, brief, *, limit=8, audience="", purpose="", source_ids=
         for hit in index.search(brief,limit=50,kind="pptx",source_id=sid,eligible_page_ids=allowed)["results"]:
             if hit["page_id"] in locations and hit["page_id"] not in blocked:
                 relevant[hit["page_id"]] = hit
+    topical_pages=set(relevant)
+    if audience_profile:
+        # A narrowly matched edition can contain a page with only a functional
+        # heading. Keep global hits available if the deck adds no useful pages.
+        topical_sources={h["source_id"] for h in relevant.values()}
+        focus_sources=topical_sources if scope is not None else set()
+        if scope is None and hasattr(index,"search_decks"):
+            query_terms=_terms(request)
+            broad={"amr","antimicrobial","antibiotic","antibiotics","animal","animals","livestock","veterinary"}
+            for deck in index.search_decks(brief,limit=5):
+                overlap=query_terms & _terms(_fold(deck["title"]))
+                if deck["source_id"] in topical_sources and len(overlap)>=2 and overlap-broad:
+                    focus_sources.add(deck["source_id"])
+                    break
+        for sid in sorted(focus_sources):
+            local_peak=max(h["score"] for h in relevant.values() if h["source_id"]==sid)
+            extra=index.search(audience_profile[0],limit=16,kind="pptx",source_id=sid,eligible_page_ids=allowed)["results"]
+            if extra:
+                for hit in extra:
+                    existing=relevant.get(hit["page_id"],hit)
+                    audience_score=.5*local_peak*hit["score"]/extra[0]["score"]
+                    previous=relevant.get(hit["page_id"],{}).get("score",0)
+                    relevant[hit["page_id"]]={**existing,"score":max(previous,audience_score),
+                        "matched_objects":existing["matched_objects"] or hit["matched_objects"]}
     descriptions = {}
     def describe(pid):
         if pid not in descriptions:
             page = index.get_page(pid)
-            descriptions[pid] = _describe(page,relevant.get(pid,{}),sources.get(page["source_id"],{}),audience_tokens)
+            descriptions[pid] = _describe(page,relevant.get(pid,{}),sources.get(page["source_id"],{}),audience_tokens,
+                                           audience_profile[1] if audience_profile else None)
         return descriptions[pid]
     safeguards = [re.compile(pattern) for pattern in _INTENT.values() if re.search(pattern,request)]
     candidates = []
@@ -262,15 +316,21 @@ def curate_slides(index, brief, *, limit=8, audience="", purpose="", source_ids=
                 continue
             variety = (.18 if item.publisher and not publishers[item.publisher] else 0)
             score = base + variety - .15*overlap - .07*min(3,source_counts[r["source_id"]])
+            if audience_profile:
+                score += (.82 if r["source_id"] in focus_sources else .35)*item.audience_fit
             if item.role in requested_roles:
                 score += 1.5
-            options.append((-score,_location_order(r),add))
+            # Cover each expressly requested subject with visible source material
+            # before spending more slots on another view of an existing subject.
+            has_new_topic = bool(remaining_topics & item.brief_topics)
+            options.append((not has_new_topic,-score,_location_order(r),add))
         if not options:
             break
-        _,_,addition = min(options)
+        *_,addition = min(options)
         for pid in addition:
             item = describe(pid)
             selected[pid] = item
+            remaining_topics.difference_update(item.brief_topics)
             publishers[item.publisher] += 1
             source_counts[item.row["source_id"]] += 1
 
@@ -283,8 +343,14 @@ def curate_slides(index, brief, *, limit=8, audience="", purpose="", source_ids=
     slides = []
     for group in ordered:
         for item in sorted(group,key=lambda c:c.row["page_number"]):
-            reason = ("Retained original context for an adjacent continuation" if item.row["page_id"] not in relevant
-                      else "Matched the requested topic")
+            if item.row["page_id"] not in relevant:
+                reason="Retained original context for an adjacent continuation"
+            elif item.row["page_id"] not in topical_pages:
+                reason="Matched the requested audience within a relevant source edition"
+            elif audience_profile and item.audience_fit:
+                reason="Matched the topic and an audience-relevant heading or passage"
+            else:
+                reason="Matched the requested topic"
             slides.append({**item.row,"role":item.role,"score":item.score,
                            "selection_reason":reason+"; "+item.basis+".",
                            "dependency_page_ids":list(item.dependencies)})

@@ -1,15 +1,103 @@
 """Render authorized presentation snapshots for a session-local Teams preview."""
 import hashlib
+import io
 import os
 from pathlib import Path
+import posixpath
 import shutil
 import subprocess
 import sys
 import tempfile
 from threading import Lock
+from urllib.parse import quote, unquote
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from lxml import etree as ET
+from PIL import Image, ImageCms, ImageOps
+
+from .assembly import CT, _Source, _parse, _resolve, _xml
 
 
 _render_lock = Lock()
+MAX_TIFF_PIXELS = 32_000_000
+MAX_TIFF_DECK_PIXELS = 80_000_000
+
+
+def _tiff_appearance(image):
+    oriented = ImageOps.exif_transpose(image)
+    if oriented.mode in {"1", "L", "LA", "P", "RGB", "RGBA", "I;16"}:
+        return oriented
+    if oriented.mode in {"I;16L", "I;16B", "I;16N"}:
+        return oriented.convert("I;16")
+    if oriented.mode == "CMYK":
+        profile = oriented.info.get("icc_profile")
+        if profile:
+            try:
+                return ImageCms.profileToProfile(oriented, io.BytesIO(profile), ImageCms.createProfile("sRGB"), outputMode="RGB")
+            except ImageCms.PyCMSError as exc:
+                raise ValueError("The TIFF color profile could not be interpreted by the preview renderer.") from exc
+        return oriented.convert("RGB")
+    raise ValueError(f"TIFF mode {oriented.mode!r} requires a native renderer.")
+
+
+def tiff_preview_source(source, destination):
+    """Make a disposable rendering copy when the rasterizer needs PNG surrogates."""
+    with ZipFile(source) as incoming:
+        deck = _Source(incoming)
+        tiffs = [name for name in incoming.namelist()
+                 if name.startswith("ppt/media/") and not name.endswith("/")
+                 and deck.mime(name).casefold() in {"image/tiff", "image/tif", "image/x-tiff"}]
+        if not tiffs:
+            return source
+        replacements = {}
+        taken = {name.casefold() for name in deck.names}
+        total_pixels = 0
+        for original in tiffs:
+            name = posixpath.splitext(original)[0] + "-preview.png"
+            while name.casefold() in taken:
+                name = name[:-4] + "-preview.png"
+            taken.add(name.casefold())
+            replacements[original] = name
+        with ZipFile(destination, "w", compression=ZIP_DEFLATED) as out:
+            for name in incoming.namelist():
+                if name in replacements:
+                    with incoming.open(name) as part, Image.open(part) as pic:
+                        pixels = pic.width * pic.height
+                        total_pixels += pixels
+                        if pic.format != "TIFF" or pixels > MAX_TIFF_PIXELS or total_pixels > MAX_TIFF_DECK_PIXELS:
+                            raise ValueError("Unsupported TIFF format or preview image dimensions.")
+                        with out.open(replacements[name], "w") as png:
+                            _tiff_appearance(pic).save(png, format="PNG")
+                    continue
+                if name != "[Content_Types].xml" and not name.endswith(".rels"):
+                    with incoming.open(name) as original, out.open(name, "w") as copied:
+                        shutil.copyfileobj(original, copied, length=1024 * 1024)
+                    continue
+                data = incoming.read(name)
+                root = _parse(data)
+                if name == "[Content_Types].xml":
+                    for child in list(root):
+                        old = unquote(child.get("PartName", "")).lstrip("/")
+                        if child.tag == CT+"Override" and old in replacements:
+                            root.remove(child)
+                    for new in replacements.values():
+                        ET.SubElement(root, CT+"Override", PartName="/"+quote(new, safe="/"), ContentType="image/png")
+                    data = _xml(root)
+                else:
+                    owner = posixpath.join(posixpath.dirname(posixpath.dirname(name)), posixpath.basename(name)[:-5])
+                    changed = False
+                    for rel in root:
+                        if rel.get("TargetMode") == "External":
+                            continue
+                        old = _resolve(owner, rel.get("Target"), deck.names)
+                        if old in replacements:
+                            relative = posixpath.relpath(replacements[old], posixpath.dirname(owner))
+                            rel.set("Target", quote(relative, safe="/"))
+                            changed = True
+                    if changed:
+                        data = _xml(root)
+                out.writestr(name, data)
+    return destination
 
 
 def renderer():
@@ -30,7 +118,13 @@ def renderer():
 def rendered_page(source, cache, number, command):
     if not command or not 1 <= number <= 20:
         raise ValueError("Rendered page unavailable.")
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    fingerprint = hashlib.sha256(b"native-preview-v2\0")
+    for arg in command:
+        fingerprint.update(os.fsencode(arg) + b"\0")
+    with source.open("rb") as package:
+        for chunk in iter(lambda: package.read(1024 * 1024), b""):
+            fingerprint.update(chunk)
+    digest = fingerprint.hexdigest()
     cache.mkdir(exist_ok=True)
     folder = cache / digest
     with _render_lock:
@@ -42,7 +136,9 @@ def rendered_page(source, cache, number, command):
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
             images = Path(tmp) / "pages"
             images.mkdir()
-            subprocess.run([*command, str(source.resolve()), str(images.resolve())], timeout=100,
+            native_impress = len(command) > 1 and Path(command[1]).name == "render_impress_preview.py"
+            render_source = source if native_impress else tiff_preview_source(source, Path(tmp) / "appearance-preview.pptx")
+            subprocess.run([*command, str(render_source.resolve()), str(images.resolve())], timeout=100,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            check=True)
             if not (images / "1.png").is_file():

@@ -8,12 +8,12 @@
     "verifiedDocuments": 179,
     "unknownPageCountDocuments": 0,
     "knownCataloguePages": 4708,
-    "nativeEligiblePages": 413,
-    "technicallySupportedPages": 4025,
-    "rightsPermittedPages": 506,
-    "nativeEligibleWithoutEditorialNote": 375,
-    "rightsPermittedButTechnicallyUnavailable": 93,
-    "technicallySupportedButRightsHeld": 3612,
+    "nativeEligiblePages": 467,
+    "technicallySupportedPages": 4111,
+    "rightsPermittedPages": 544,
+    "nativeEligibleWithoutEditorialNote": 423,
+    "rightsPermittedButTechnicallyUnavailable": 77,
+    "technicallySupportedButRightsHeld": 3644,
     "documentedHumanRightsDecisions": 0,
     "normalizedOutsideHistoricalPack": 11,
     "editorialNotePages": 65,
@@ -22,25 +22,35 @@
     "historicalLocatorsMissingVerifiedBytes": 87
   },
   "pageExclusionReasons": {
-    "missing-terms": 2836,
-    "native-copy-unsupported": 596,
-    "purpose-limited": 1013,
-    "individual-terms": 185,
+    "missing-terms": 2553,
+    "native-copy-unsupported": 510,
+    "commission-corporate-logo": 16,
+    "page-rights-notice": 1,
+    "purpose-limited": 1252,
+    "separately-credited-consultancy-figure": 1,
+    "separately-credited-research-figure": 1,
+    "journal-page-reproduction": 1,
+    "journal-page-reproductions": 1,
+    "partner-branding-and-graphics": 3,
+    "campaign-mark": 2,
+    "identifiable-private-person": 1,
+    "separately-attributed-quotation": 1,
     "original-bytes-unverified": 87,
-    "asset-only": 168
+    "asset-only": 168,
+    "individual-terms": 164
   },
   "technicalPageCounts": {
-    "native-copy-supported": 4025,
-    "native-copy-unsupported": 596,
+    "native-copy-supported": 4111,
+    "native-copy-unsupported": 510,
     "original-bytes-unverified": 87
   },
   "rightsPageCounts": {
-    "missing-terms": 2836,
-    "purpose-limited": 1013,
-    "cc-by-4.0": 356,
+    "missing-terms": 2553,
+    "cc-by-4.0": 421,
+    "purpose-limited": 1252,
     "ogl-v3": 150,
-    "individual-terms": 185,
-    "asset-only": 168
+    "asset-only": 168,
+    "individual-terms": 164
   },
   "inputs": {
     "catalog": "1bf3f5f4ae557ede342483558df3510f70af75407c0455d29c7ff8abbca212cb",
@@ -50,37 +60,22 @@
     "locators": "33b43c61dd433139add2b931fb55ce73f362bdde1bda6ece1ba1e785701e000b",
     "editorialNotes": "858c4e352ff4d4b9fbb1af6e2072ea7c56331448413721ab656a171d0434de50"
   },
-  "eligibleSourceEditions": 24,
+  "eligibleSourceEditions": 27,
   "technicalCompatibleEditions": 176,
   "verifiedOriginalBytes": 1151990150,
   "releaseFiles": {
     "coverage.json": {
-      "sha256": "28b06026c9e284235cc0b6c871dd8c7c8e8dfc869a919f8396d263359d3e32f5",
-      "bytes": 1482246
-    },
-    "search.sqlite": {
-      "sha256": "d0f3dfdc925acce31300680849ae9c2788193650e9f6272dcdbab353e367275d",
-      "bytes": 14241792
+      "sha256": "177c4400abbcf30783bdbc0810dcc0af3fb1b707bcc2102aaec83fc8fc6ee97d",
+      "bytes": 1483800
     },
     "verified.csv": {
       "sha256": "c2e100a2081b43a63e073d0fde88cacbf551412bfdfa5d554f5e95a7e5fa86d4",
       "bytes": 100020
+    },
+    "search.sqlite": {
+      "sha256": "d0f3dfdc925acce31300680849ae9c2788193650e9f6272dcdbab353e367275d",
+      "bytes": 14241792
     }
-  },
-  "technicalExclusions": {
-    "External links, connections and attachments in chart workbooks are unsupported.": 71,
-    "Unsupported selected-slide dependency: oleObject.": 166,
-    "Linked media, external data and non-web hyperlink targets are unsupported.": 128,
-    "Unsupported selected-slide dependency: hdphoto.": 33,
-    "Unsupported selected-slide dependency: model3d.": 18,
-    "Unsupported selected-slide dependency: tags.": 26,
-    "Unsupported selected-slide dependency: chartUserShapes.": 76,
-    "External data and embedded objects in chart workbooks are unsupported.": 5,
-    "Office relationship resolves outside the package or to a missing part.": 1,
-    "Unsupported selected-slide dependency: customXml.": 17,
-    "Unsupported selected-slide dependency: vmlDrawing.": 1,
-    "Unsupported selected-slide dependency: comments.": 5,
-    "Macro-enabled or active Office content is unsupported.": 49
   },
   "unavailable": {
     "amr-antimicrobial-stewardship-for-nursing-practice-antimicrobial-23060129": {
@@ -160,5 +155,19 @@
     "bytes": 20199647,
     "cold_seconds": 31.266,
     "warm_seconds": 0.11
+  },
+  "priorPerformanceMeasurementRevision": "9157558ab32cc2ebb5bdd283a7bc2d5dc3c8f49e",
+  "technicalExclusions": {
+    "External links, connections and attachments in chart workbooks are unsupported.": 110,
+    "Unsupported selected-slide dependency: oleObject.": 176,
+    "Linked media, external data and non-web hyperlink targets are unsupported.": 128,
+    "Unsupported selected-slide dependency: model3d.": 18,
+    "External data and embedded objects in chart workbooks are unsupported.": 9,
+    "Unsupported selected-slide dependency: vmlDrawing.": 4,
+    "Office relationship resolves outside the package or to a missing part.": 1,
+    "Unsupported selected-slide dependency: comments.": 5,
+    "Unsupported owner, source or content type for hdphoto.": 4,
+    "Unsupported chart drawing, macro or linked text.": 6,
+    "Macro-enabled or active Office content is unsupported.": 49
   }
 }

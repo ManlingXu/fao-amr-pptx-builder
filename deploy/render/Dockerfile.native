@@ -11,7 +11,8 @@ RUN python3 -m venv /opt/engine && /opt/engine/bin/pip install --no-cache-dir .
 COPY scripts ./scripts
 COPY examples/public_corpus/amr/catalog.csv ./examples/public_corpus/amr/catalog.csv
 COPY deploy/render ./deploy/render
-COPY --from=corpus --chmod=0444 /search.sqlite /verified.csv /coverage.json /release/
+COPY --from=corpus /search.sqlite /verified.csv /coverage.json /release/
+RUN chmod 0555 /release && chmod 0444 /release/search.sqlite /release/verified.csv /release/coverage.json
 ENV MALLOC_ARENA_MAX=2 OMP_NUM_THREADS=1 SAL_USE_VCLPLUGIN=svp PATH=/opt/engine/bin:$PATH PYTHON=/opt/engine/bin/python \
     PPT_NATIVE_TEAMS_UPSTREAM=http://127.0.0.1:8768 PPT_STUDIO_ENABLE_OPENAI=0 \
     PPT_STUDIO_PUBLIC_CATALOGUE=/app/examples/public_corpus/amr/catalog.csv \
@@ -26,4 +27,5 @@ RUN test -n "$REVIEW_ORIGIN" && npm ci && PUBLIC_ORIGIN="$REVIEW_ORIGIN" node bu
 WORKDIR /app
 RUN mkdir -p /app/.local/studio && chown -R node:node /app/.local
 USER node
+RUN test -s /release/search.sqlite && test -r /release/verified.csv && test -r /release/coverage.json
 CMD ["bash", "/app/deploy/render/start-native.sh"]

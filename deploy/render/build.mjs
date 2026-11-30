@@ -53,8 +53,16 @@ async function buildStudio(origin, output, searchNotes) {
     binary:false, etag:'"'+createHash('sha256').update(publicConfig).digest('hex').slice(0,24)+'"',
   };
   if(process.env.PPT_NATIVE_TEAMS_UPSTREAM){
-    const module="import {staticResponse} from '../vendor/studio/scripts/static-response.mjs';\n"+
-      "const assets="+JSON.stringify(assets)+";\nexport default {fetch:request=>staticResponse(assets,request)};\n";
+    const manifest = Object.fromEntries(Object.entries(assets).map(([key, {body, ...metadata}]) =>
+      [key, key === '/public-origins.js' ? {...metadata, body} : {...metadata, file:key}]));
+    const module = [
+      "import {staticResponse} from '../vendor/studio/scripts/static-response.mjs';",
+      "import {createReadStream} from 'node:fs';",
+      "import {Readable} from 'node:stream';",
+      "const assets = " + JSON.stringify(manifest) + ";",
+      "const bodyFor = asset => asset.file ? Readable.toWeb(createReadStream(new URL('../vendor/studio/dist'+asset.file, import.meta.url))) : asset.body;",
+      "export default {fetch:request=>staticResponse(assets,request,request,bodyFor)};",
+    ].join("\n");
     await writeFile(output,module);
     return;
   }

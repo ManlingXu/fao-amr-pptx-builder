@@ -7,11 +7,61 @@ from pathlib import Path
 
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
+from lxml import etree as ET
 
 
 def _fingerprint(slide):
     features = Counter()
     bounds = {}
+    def drawing_parts(part):
+        types={"chartUserShapes":"editable_chart_drawing", "hdphoto":"hd_photo",
+               "tags":"slide_tags","customXml":"ink"}
+        for rel in part.rels.values():
+            kind=rel.reltype.rsplit("/",1)[-1]
+            if rel.is_external or kind not in types:
+                continue
+            child=rel.target_part
+            if kind=="customXml" and child.content_type!="application/inkml+xml":
+                continue
+            features[types[kind],hashlib.sha256(child.blob).hexdigest()]+=1
+    drawing_parts(slide.part)
+    # python-pptx's shapes collection does not expose Office AlternateContent.
+    # Measure both the modern ink object and the older-client fallback picture.
+    ns = {"p":"http://schemas.openxmlformats.org/presentationml/2006/main",
+          "p14":"http://schemas.microsoft.com/office/powerpoint/2010/main",
+          "mc":"http://schemas.openxmlformats.org/markup-compatibility/2006",
+          "r":"http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+          "a":"http://schemas.openxmlformats.org/drawingml/2006/main"}
+    root = ET.fromstring(slide.part.blob)
+    seen_anchors = Counter()
+    for ink in root.xpath(".//p:contentPart",namespaces=ns):
+        rid=ink.get("{"+ns["r"]+"}id")
+        if not rid or rid not in slide.part.rels:
+            continue
+        rel=slide.part.rels[rid]
+        if rel.is_external or rel.target_part.content_type!="application/inkml+xml":
+            continue
+        digest=hashlib.sha256(rel.target_part.blob).hexdigest()
+        positions=[("ink_anchor",n) for n in ink.xpath("./p14:xfrm",namespaces=ns)]
+        for n in ink.xpath("ancestor::mc:AlternateContent[1]/mc:Fallback/p:pic/p:spPr/a:xfrm",namespaces=ns):
+            positions.append(("ink_fallback_anchor",n))
+        for kind,n in positions:
+            off,ext=n.find("a:off",ns),n.find("a:ext",ns)
+            if off is None or ext is None:
+                continue
+            x,y,w,h=int(off.get("x")),int(off.get("y")),int(ext.get("cx")),int(ext.get("cy"))
+            for group in n.iterancestors("{"+ns["p"]+"}grpSp"):
+                transform=group.find("p:grpSpPr/a:xfrm",ns)
+                if transform is None:
+                    continue
+                origin=transform.find("a:off",ns); extent=transform.find("a:ext",ns)
+                child=transform.find("a:chOff",ns); area=transform.find("a:chExt",ns)
+                sx=int(extent.get("cx"))/int(area.get("cx")); sy=int(extent.get("cy"))/int(area.get("cy"))
+                x=int(origin.get("x"))+sx*(x-int(child.get("x"))); y=int(origin.get("y"))+sy*(y-int(child.get("y")))
+                w*=sx;h*=sy
+            key=(kind,digest)
+            seen_anchors[key]+=1
+            bounds[(key,seen_anchors[key])]=(x,y,w,h)
     def visit(shapes, sx=1.0, sy=1.0, dx=0., dy=0.):
         for shape in shapes:
             if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
@@ -31,6 +81,7 @@ def _fingerprint(slide):
                 keys.append(("table",tuple(tuple(c.text for c in row.cells) for row in shape.table.rows)))
             if shape.has_chart:
                 chart = shape.chart
+                drawing_parts(chart.part)
                 structure = []
                 for n in chart._chartSpace.iter():
                     # Preserve data-point indices, labels, units, axis associations, styles and colors.

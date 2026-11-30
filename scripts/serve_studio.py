@@ -118,6 +118,7 @@ class StudioHost:
                                  "evidence_catalogue": evidence_catalogue} if evidence_manifest else {})
         self.lock = threading.RLock()
         self.native_worker = threading.BoundedSemaphore(1)
+        self.native_capacity = threading.BoundedSemaphore(2)
         self.sessions = {}
         self.events = deque(maxlen=80)
         self.timestamps = {}
@@ -142,12 +143,18 @@ class StudioHost:
         if not needed:
             yield
             return
-        if not self.native_worker.acquire(timeout=15):
-            raise HTTPException(503, "Another presentation is processing. Retry shortly.", headers={"Retry-After": "5"})
+        busy = HTTPException(503, "Another presentation is processing. Retry shortly.", headers={"Retry-After": "5"})
+        if not self.native_capacity.acquire(blocking=False):
+            raise busy
         try:
-            yield
+            if not self.native_worker.acquire(timeout=45):
+                raise busy
+            try:
+                yield
+            finally:
+                self.native_worker.release()
         finally:
-            self.native_worker.release()
+            self.native_capacity.release()
 
     def enabled(self, role):
         return bool(not self.evidence_config and os.getenv("PPT_STUDIO_ENABLE_OPENAI") == "1" and os.getenv("OPENAI_API_KEY")

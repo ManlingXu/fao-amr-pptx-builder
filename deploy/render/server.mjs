@@ -82,7 +82,12 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
 async function main(){
   const port = Number(process.env.PORT || 10000);
   const origin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${port}`;
-  const [{default:studio},{default:library}] = await Promise.all([import('./built/studio.mjs'),import('./built/library.mjs')]);
+  const {default:studio} = await import('./built/studio.mjs');
+  // The standalone evidence library is large. Teams native sessions can start
+  // and render a PowerPoint before any visitor opens the library.
+  const library = process.env.PPT_NATIVE_TEAMS_UPSTREAM
+    ? {async fetch(request) { return (await import('./built/library.mjs')).default.fetch(request); }}
+    : (await import('./built/library.mjs')).default;
   const canonical = new URL(origin).origin;
   // Both tools are in this process. Use the same published API without sending
   // publisher lookups through the hosting provider's external ingress.

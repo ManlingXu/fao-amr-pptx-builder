@@ -25,6 +25,10 @@ _ARABIC_TERMS = {
     "المضادات الحيوية": "antibiotics", "مضادات الميكروبات": "antimicrobial",
     "الدواجن": "poultry", "الأبقار": "cattle", "الخنازير": "pigs", "المزارع": "farms",
     "المملكة المتحدة": "United Kingdom", "المقاومة": "resistance", "مقاومة": "resistance",
+    "حوكمة": "governance", "تنسيق": "coordination", "جمع البيانات": "data collection",
+    "مواءمة البيانات": "data harmonisation", "توحيد البيانات": "data harmonisation",
+    "توعية": "awareness outreach", "الصحة الواحدة": "One Health",
+    "الماشية": "livestock", "بيطري": "veterinary",
 }
 _YEAR = r"(?:19|20)\d{2}"
 _VARSS = r"(?:UK[\s‐‑–—-]*)?VARSS"
@@ -60,7 +64,11 @@ def _supports_request(query, claims):
 
 def _expanded(query):
     normalized = query.translate(_AR_DIGITS)
-    return " ".join([normalized, *(english for ar, english in _ARABIC_TERMS.items() if ar in normalized)]).strip()
+    # Keep the authored query intact and accept optional vowel marks on the same
+    # Arabic terms. The English pivots use words already stored in the FTS index.
+    arabic = re.sub(r"[\u0640\u064b-\u0652\u0670]", "", normalized)
+    pivots = dict.fromkeys(english for ar, english in _ARABIC_TERMS.items() if ar in arabic)
+    return " ".join([normalized, *pivots]).strip()
 
 
 def _ref(obj, field, value, start=0, end=None):

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from .publisher_rights import CHECKED, reviewed_terms
+
 CC_BY = "https://creativecommons.org/licenses/by/4.0/"
 OGL = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
 _NOTICE = re.compile(
@@ -31,8 +33,8 @@ def has_rights_notice(text, catalog_row=None):
 
 
 def native_page_rights_flags(source, original_page, memo=None, *, catalog_row=None):
-    """Scan original text and separate marks in slide, notes, charts, layout and master."""
-    from .assembly import A, P, R, _parse
+    """Scan original text, chart drawings, passive annotations and inherited designs."""
+    from .assembly import A, P, _parse
     if type(original_page) is not int or not 1 <= original_page <= len(source.slides):
         raise ValueError("Invalid original page for rights screen.")
     if memo is None:
@@ -50,8 +52,18 @@ def native_page_rights_flags(source, original_page, memo=None, *, catalog_row=No
                 text_bodies.setdefault(paragraph.getparent(), []).append(text)
             if any(has_rights_notice(" ".join(paragraphs), catalog_row) for paragraphs in text_bodies.values()):
                 found.add("page-rights-notice")
-            for n in node.iter(P+"cNvPr"):
-                label = " ".join(n.get(k,"") for k in ("name","descr","title"))
+            for n in node.iter():
+                if not isinstance(n.tag, str):
+                    continue
+                local = n.tag.rsplit("}",1)[-1]
+                if local == "cNvPr":  # presentation, chart drawing, or diagram drawing
+                    label = " ".join(n.get(k,"") for k in ("name","descr","title"))
+                elif n.tag == P+"tag":
+                    label = " ".join(n.get(k,"") for k in ("name","val"))
+                elif n.tag == "{http://www.w3.org/2003/InkML}annotation":
+                    label = "".join(n.itertext())
+                else:
+                    continue
                 if has_rights_notice(label, catalog_row):
                     found.add("page-rights-notice")
                 if re.search(r"third.party (?:logo|mark|photo|map)|sponsor logo|partner logo", label, re.I):
@@ -60,15 +72,24 @@ def native_page_rights_flags(source, original_page, memo=None, *, catalog_row=No
         return memo[part]
 
     part = source.slides[original_page-1]
-    flags = set(part_flags(part))
-    for kind, target, external in source.rels(part).values():
-        if external or kind.rsplit("/",1)[-1] not in {"slideLayout","notesSlide","chart","diagramData"}:
+    allowed = {"slideLayout","slideMaster","notesSlide","notesMaster","chart",
+               "chartUserShapes","diagramData","diagramDrawing","tags","customXml"}
+    flags, seen, pending = set(), set(), [part]
+    while pending:
+        part = pending.pop()
+        if part in seen:
             continue
-        flags.update(part_flags(target))
-        if kind == R+"/slideLayout":
-            for link, master, ext in source.rels(target).values():
-                if link == R+"/slideMaster" and not ext:
-                    flags.update(part_flags(master))
+        seen.add(part)
+        flags.update(part_flags(part))
+        for kind, target, external in source.rels(part).values():
+            short = kind.rsplit("/",1)[-1]
+            if external or short not in allowed:
+                continue
+            # A master can link every layout in the deck, including pages that
+            # this particular slide never uses.
+            if short == "slideLayout" and part != source.slides[original_page-1]:
+                continue
+            pending.append(target)
     return sorted(flags)
 
 
@@ -120,9 +141,12 @@ def _screen(row, page, record):
 
 def assess_rights(catalog_row, *, original_page, approval=None, page_record=None):
     kind, url = _classification(catalog_row.get("license"))
+    review = reviewed_terms(catalog_row)
+    if review:
+        kind, url = review.status, review.license_url
     flags = _screen(catalog_row, original_page, page_record)
     matched = _approval_matches(catalog_row, original_page, approval)
-    permitted, basis = False, "catalogue-terms"
+    permitted, basis = False, "publisher-edition-terms" if review else "catalogue-terms"
     reasons = []
     if matched:
         permitted = approval["decision"] == "allow"
@@ -131,28 +155,36 @@ def assess_rights(catalog_row, *, original_page, approval=None, page_record=None
     else:
         status = kind
         if kind in {"cc-by-4.0", "ogl-v3"}:
-            if flags is None:
+            if review and (type(original_page) is not int or not 1 <= original_page <= review.page_count):
+                reasons.append("page-outside-reviewed-edition")
+            elif review and original_page in review.exclusions:
+                reasons.append(review.exclusions[original_page])
+            if flags is None and not reasons:
                 reasons.append("page-exceptions-unchecked")
             elif flags:
                 reasons.extend(flags)
-            else:
-                permitted = True
+            permitted = not reasons
         if not permitted and not reasons:
             reasons.append(kind)
         if permitted:
-            basis = "catalogue-grant-and-machine-page-screen"
+            basis = "publisher-edition-grant-and-machine-page-screen" if review else "catalogue-grant-and-machine-page-screen"
     if matched and not permitted:
         reasons.append("documented-denial")
-    if kind == "cc-by-4.0":
+    if review:
+        notice = review.notice
+    elif kind == "cc-by-4.0":
         notice = "Credit the author and publisher, link CC BY 4.0, retain supplied notices and identify design changes."
     elif kind == "ogl-v3":
         notice = "Contains public sector information licensed under the Open Government Licence v3.0. Retain publisher attribution and indicate design changes."
     else:
         notice = catalog_row.get("license") or "Whole-slide reuse terms have not been recorded."
-    return {"permitted": permitted, "rightsStatus": status, "rightsBasis": basis, "reasonCodes": reasons,
+    result = {"permitted": permitted, "rightsStatus": status, "rightsBasis": basis, "reasonCodes": reasons,
             "licenseUrl": url, "rightsNotice": notice, "sourceNotice": catalog_row.get("license") or "",
             "attribution": {k:catalog_row.get(k) or "" for k in ("author", "publisher", "title", "issued", "source_page")},
             "approvalReference": approval["reference"] if matched else None}
+    if review:
+        result["publisherReview"] = {"checked":CHECKED, "scope":review.scope, "evidence":list(review.evidence)}
+    return result
 
 
 def assess_reuse(catalog_row, *, byte_verified, original_page, page_count, native_supported, approval=None, page_record=None):

@@ -181,6 +181,8 @@ def build(catalog_path, verified_path, fetch_report, index_path, originals=None,
                                            ("source_id","source_sha256","pages","scope","decision","reviewer","reference")}
             if "rightsNotice" not in doc:
                 doc.update(rightsNotice=status["rightsNotice"],licenseUrl=status["licenseUrl"],attribution=status["attribution"])
+                if "publisherReview" in status:
+                    doc["publisherReview"] = status["publisherReview"]
             doc["pages"].append(result)
             totals["nativeEligiblePages"] += status["nativeReuse"]
             totals["technicallySupportedPages"] += ok is True

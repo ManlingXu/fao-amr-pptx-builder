@@ -104,3 +104,63 @@ def test_source_title_and_numbered_affiliations_are_cover_evidence():
     sources={s:{"title":title} for s in ("office","other","forum","meeting")}
     plan=curate_slides(EvidenceIndex([cover,acronyms,speakers,substantive]),"livestock stewardship reporting",sources=sources)
     assert [r["source_id"] for r in plan["slides"]]==["other"]
+
+
+def test_arabic_multisector_brief_recovers_its_governance_data_and_awareness_topics():
+    from presentation_search.studio_evidence import _expanded
+    data=[
+        slide("regulator",2,"Sales of antibiotics","Annual antibiotics sales in the United Kingdom."),
+        slide("forum",2,"AMR governance","One Health governance and coordination across sectors."),
+        slide("survey",3,"Livestock data collection","Harmonisation of data collection among veterinary officers."),
+        slide("extension",3,"Veterinary public awareness","Community outreach, awareness and veterinary education."),
+    ]
+    idx=EvidenceIndex(data)
+    brief="حوكمة استخدام المضادات الحيوية في الماشية وتنسيق جمع البيانات والتوعية البيطرية في نهج الصحة الواحدة"
+    expanded=_expanded(brief)
+    rows=curate_slides(idx,expanded,limit=3)["slides"]
+    assert {r["source_id"] for r in rows}=={"forum","survey","extension"}
+    assert "harmonisation" in _expanded("مواءمة البيانات")
+    for query in ("مبيعات المضادات الحيوية في المملكة المتحدة","英国兽用抗菌药物销售","UK veterinary antibiotic sales"):
+        scoped=curate_slides(idx,_expanded(query),limit=2,source_ids=["regulator"])
+        assert [r["source_id"] for r in scoped["slides"]]==["regulator"]
+
+
+def test_explicit_multitopic_brief_covers_visible_fields_before_repeating():
+    policy=[slide("policy",n,"Governance and coordination of livestock data collection",
+                  f"Governance and coordination of livestock data collection across {n} districts.")
+            for n in range(2,7)]
+    outreach=slide("extension",3,"Community meetings","The public awareness campaign trained local volunteers.")
+    heading=slide("visual",2,"Public awareness governance","Public awareness governance",media="c"*64)
+    idx=EvidenceIndex([*policy,outreach,heading])
+    q="Governance and coordination of livestock data collection, with public awareness"
+    assert {r["source_id"] for r in curate_slides(idx,q,limit=2)["slides"]}=={"policy","extension"}
+
+
+def test_stated_audience_changes_the_selected_evidence_within_the_same_edition():
+    idx=EvidenceIndex([slide("report",2,"District reporting","District reporting programme reviews annual reporting."),
+                       slide("report",3,"Pilot testing and validation","A small sample tested the questionnaire before wider field use."),
+                       slide("report",4,"Recommendations and next steps","Decision makers should phase the programme and review its costs.")])
+    opts=dict(source_ids=["report"],limit=1)
+    assert curate_slides(idx,"district reporting programme",audience="Survey enumerators",**opts)["slides"][0]["page_number"]==3
+    assert curate_slides(idx,"district reporting programme",audience="Senior decision makers",**opts)["slides"][0]["page_number"]==4
+    assert curate_slides(idx,"district reporting programme",**opts)["slides"][0]["page_number"]==2
+
+
+def test_source_id_metadata_hit_keeps_audience_search_object_attribution():
+    idx=EvidenceIndex([slide("district",2,"District reporting","Annual district reporting was discussed."),
+                       slide("district",3,"Validation","Pilot testing verified the field questionnaire.")])
+    rows=curate_slides(idx,"district reporting",audience="Survey enumerators",source_ids=["district"],limit=1)["slides"]
+    assert rows[0]["page_number"]==3 and rows[0]["matched_objects"]
+    assert "audience" in rows[0]["selection_reason"].lower()
+
+
+def test_thematically_matched_deck_can_supply_a_technical_page_for_an_unscoped_brief():
+    class WithDecks(EvidenceIndex):
+        def search_decks(self,query,*,limit):
+            return [{"source_id":"annual","title":"District farm reporting"}]
+    idx=WithDecks([slide("annual",2,"District farm reporting","The district farm reporting records were reviewed."),
+                   slide("annual",3,"Validation methods","Enumerator pilot testing checked the field questionnaire."),
+                   slide("local",3,"District farm reporting","District farm reporting was approved by community councils.")])
+    rows=curate_slides(idx,"district farm reporting",audience="Survey enumerators",limit=3)["slides"]
+    assert any(r["source_id"]=="annual" and r["page_number"]==3 for r in rows)
+    assert any(r["source_id"]=="local" for r in rows)

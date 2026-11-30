@@ -3,7 +3,7 @@ const pages = new Map([
   ["/index", "/index.html"],
 ]);
 
-export function staticResponse(assets, request, selected = request) {
+export function staticResponse(assets, request, selected = request, bodyFor) {
   const method = selected instanceof Request ? selected.method : request.method;
   if (method !== "GET" && method !== "HEAD") {
     return new Response("Method not allowed", {status: 405, headers: {Allow: "GET, HEAD"}});
@@ -39,7 +39,7 @@ export function staticResponse(assets, request, selected = request) {
     return new Response(null, {status: 304, headers});
   }
   headers.set("Content-Length", String(asset.size));
-  const bytes = method === "HEAD" ? null : asset.binary
+  const bytes = method === "HEAD" ? null : bodyFor ? bodyFor(asset) : asset.binary
     ? Uint8Array.from(atob(asset.body), char => char.charCodeAt(0))
     : asset.body;
   return new Response(bytes, {headers});

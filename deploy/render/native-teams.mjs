@@ -33,7 +33,7 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
       const response=await fetchImpl(new URL(url.pathname+url.search,local.origin),
         {method,headers,redirect:'error',signal:AbortSignal.timeout(150000),...(!get?{body:request.body,duplex:'half'}:{})});
       const out=new Headers({'cache-control':'private, no-store','x-content-type-options':'nosniff'});
-      for(const name of ['content-type','content-disposition']){
+      for(const name of ['content-type','content-disposition','retry-after']){
         if(response.headers.has(name))out.set(name,response.headers.get(name));
       }
       for(const value of response.headers.getSetCookie()){
