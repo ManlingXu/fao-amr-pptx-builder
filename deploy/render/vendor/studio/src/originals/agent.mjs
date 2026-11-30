@@ -178,6 +178,7 @@ export async function originalTurn({body,env,fetcher,visitor}){
   }
   const query=[research,...(plan.queries||[]).map(q=>q.terms),message].join(' ');
   let candidates,slots=[],unchanged=[],jobs=[],requested=count;
+  let preferCurrentSource=false;
   const search=limit=>lib.search(research,plan,limit,settings.min_year);
   let extraEvidence=[];
   const rebuiltPositions=[],replacementOptions=new Map();
@@ -207,7 +208,23 @@ export async function originalTurn({body,env,fetcher,visitor}){
       if(!requested)return deliver(prior,'revise',true);
       unchanged=prior.filter((_,i)=>!repeated.has(i));
       const reserved=new Set(unchanged.map(p=>p.evidenceId));
-      const additions=extra?(plan.scope==='last_sources'?scopedRows:search(Math.max(26,count*3))):[];
+      const limit=Math.max(26,count*3);
+      let additions=[];
+      if(extra&&plan.scope==='last_sources')additions=scopedRows;
+      else if(extra){
+        const documents=new Set(locked.map(p=>'S'+(p.s+1)));
+        const current=documents.size===1?[...documents][0]:null;
+        // Older planners did not return broadenSources; keep explicitly named source IDs working.
+        const broaden=plan.broadenSources??(plan.sourceIds||[]).some(s=>s!==current);
+        if(current&&!fixedReport&&!broaden){
+          const queries=(plan.queries||[]).map(q=>({...q,source:current}));
+          if(!queries.some(q=>q.page>0))queries.unshift({terms:message,source:current,page:0});
+          const local=lib.search(message,{...plan,sourceIds:[current],timeScope:'historical',queries},limit,settings.min_year)
+            .filter(p=>'S'+(p.s+1)===current&&!reserved.has(p.key));
+          if(local.length){additions=local;preferCurrentSource=true;}
+        }
+        if(!preferCurrentSource)additions=search(limit);
+      }
       const replacements=[];
       for(const [index,position] of repeats.entries()){
         // Re-author a legacy duplicate from its own edition; its previous copy stays in place.
@@ -287,6 +304,7 @@ export async function originalTurn({body,env,fetcher,visitor}){
   }
   const fields=plan.editFields?.length?plan.editFields:['title','body','notes'];
   const writeInput={request:message,subject:research,intent,edit:edit?plan.edit:'none',editFields:fields,
+    ...(preferCurrentSource?{continuation:'Preserve the scope and country of the existing draft. Write about the requested new aspect using relevant evidence. Do not attribute general lessons from a different source to the original programme.'}:{}),
     scope:plan.scope||'library',selection:plan.selection||'pages',outputLanguage:state.language,audience:settings.audience||'',
     ...(plan.scope==='current_draft'&&!edit?{currentDraft:atPositions(prior,plan.targets).map(s=>({position:prior.indexOf(s)+1,...slim(s)}))}:{})};
   const combinedPositions=new Set(plan.combinedSourceSlides||[]);
@@ -364,7 +382,9 @@ export async function originalTurn({body,env,fetcher,visitor}){
     const used=new Set([...unchanged.map(row=>row.evidenceId),...accepted.map(a=>a.row.evidenceId)]);
     const sameSource=finding&&plan.selection==='one_presentation'&&accepted[0]?.row;
     const seedPlan=sameSource?{...plan,sourceIds:['S'+(lib.pages.get(sameSource.evidenceId).s+1)]}:plan;
-    const extra=scopedRows!==null||edit&&!rebuild?[]:usable(lib.neighbors(candidates,seedPlan,Math.min(28,12+missing.length*3)));
+    // Search beyond the current source only after its pages could not support the continuation.
+    const repairLimit=Math.min(28,12+missing.length*3);
+    const extra=scopedRows!==null||edit&&!rebuild?[]:preferCurrentSource?search(repairLimit):usable(lib.neighbors(candidates,seedPlan,repairLimit));
     const additional=lib.context(extra,query,1400);
     const locked=edit&&!rebuild?new Set(missing.flatMap(i=>editJobs[i]?.allowedSourceIds||[])):null;
     const candidatesById=new Map([...context,...additional].map(c=>[c.id,c]));

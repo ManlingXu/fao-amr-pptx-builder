@@ -87,3 +87,50 @@ test('an explicit total takes precedence over a stale plan count, relative expan
   assert.equal(tooOld.availableCount,0);
   assert.deepEqual(tooOld.slides,[]);
 });
+
+test('a new aspect of a country briefing uses a relevant unused page from the same presentation; explicit broadening can use other sources', {skip:!lib}, async()=>{
+  const sourceIndex=lib.sources.findIndex(s=>s.id.endsWith('ed21ba02'));
+  const same='S'+(sourceIndex+1), trainingSource=lib.matchSources('farmer exercises',1)[0].id;
+  assert.notEqual(same,trainingSource);
+  const env={PPT_ORIGINALS:async()=>lib,LIVE_STATE_SECRET:'test-expansion'};
+  const visitor='zambia-continuation';
+  const {draftSigner,richRow}=await import('../src/originals/draft.mjs');
+  const signer=await draftSigner(env,visitor);
+  const prior=[];
+  for(const n of [6,8,10]){
+    const p=lib.at(sourceIndex,n),summary=p.fields.reviewed[0];
+    const row=richRow(lib,{evidenceId:p.key,sourceKeys:[p.key],title:'Zambia slide '+n,summary,notes:summary,evidenceFields:['reviewed source note']});
+    row.proof=await signer.sign(row);prior.push(row);
+  }
+  let mode='continue',seen=[];
+  async function provider(_url,options){
+    const req=JSON.parse(options.body),data=JSON.parse(req.input);let out;
+    if(req.text.format.name==='original_page_work'){
+      const named=mode==='named'?[trainingSource]:[];
+      out={intent:'edit',edit:'expand',scope:'library',subject:'Training or farm visits',count:4,
+        broadenSources:mode!=='continue',newEvidence:true,sourceIds:named,timeScope:'any',
+        queries:[{source:named[0]||'',terms:'training farm visits',page:0}],groups:[],targets:[],language:'en'};
+    }else if(req.text.format.name==='write_from_originals'){
+      seen=data.originalPages;
+      const options=seen.filter(p=>p.material.some(f=>['slide text','reviewed source note','speaker notes'].includes(f.field)));
+      const chosen=mode==='continue'?options[0]:options.find(p=>p.source!==same);
+      const field=chosen.material.find(f=>f.field==='reviewed source note')||chosen.material.find(f=>f.field==='slide text'||f.field==='speaker notes');
+      out={topic:'Training',gap:'',items:[{title:'Training and farm visits',body:field.text,notes:'',refs:[{id:chosen.id,field:field.key,quote:field.text.slice(0,60)}]}]};
+    }else{out={accepted:data.items.map(s=>s.index),supportedComparisons:[],reason:''};}
+    return Response.json({status:'completed',model:'fixture',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(out)}]}]});
+  }
+  const run=message=>originalTurn({body:{message,brief:'A Zambia field-officer briefing',language:'en',slides:prior},env,fetcher:provider,visitor});
+  const normal=await run('Add one slide about training or farm visits.');
+  assert.ok(seen.length&&seen.every(p=>p.source===same));
+  assert.ok([11,12].includes(normal.slides[3].page));
+  assert.equal(normal.slides[3].sourceId,lib.sources[sourceIndex].id);
+  assert.deepEqual(normal.slides.slice(0,3).map(s=>s.proof),prior.map(s=>s.proof));
+  mode='named';
+  const named=await run('Add one slide from the farmer exercises presentation.');
+  assert.ok(seen.every(p=>p.source===trainingSource));
+  assert.notEqual(named.slides[3].sourceId,normal.slides[3].sourceId);
+  mode='broader';
+  const broad=await run('Add one slide using broader sources in the library on farm training.');
+  assert.ok(seen.some(p=>p.source!==same));
+  assert.notEqual(broad.slides[3].sourceId,normal.slides[3].sourceId);
+});
