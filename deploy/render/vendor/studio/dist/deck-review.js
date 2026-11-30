@@ -80,6 +80,15 @@
           if(sourceLink)container.dataset.source=sourceLink;
           const label=node('div','review-pagenum','Slide '+(i+1)+' of '+next.count);
           container.append(label);pages.append(container);papers.push(container);
+          if (window.NATIVE_WORKSTATION_RENDERER && v.rows?.[i]?.kind === 'cover' && /\p{Script=Arabic}/u.test(title)) {
+            const note=node('div','review-rtl-caption');
+            note.append(node('small','','This workstation preview can reverse Arabic words. The title below follows the PowerPoint reading order.'));
+            const actualTitle=node('p','',title);
+            actualTitle.dir='rtl';
+            actualTitle.lang='ar';
+            note.append(actualTitle);
+            container.append(note);
+          }
           const jump=btn('',()=>goto(i),'review-jump');jump.append(node('span','review-num',String(i+1).padStart(2,'0')),node('span','',title));
           jump.setAttribute('aria-label','Slide '+(i+1)+': '+title);navs.push(jump);toc.append(jump);
         }

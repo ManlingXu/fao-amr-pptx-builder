@@ -40,6 +40,15 @@ try{
  await page.locator('dialog.deck-review').waitFor();
  await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});
  const imgs=page.locator('.review-page img');r.rendered=await imgs.evaluateAll(es=>es.map(e=>({w:e.naturalWidth,h:e.naturalHeight,alt:e.alt})));
+ if(lang==='ar' && await page.evaluate(()=>window.NATIVE_WORKSTATION_RENDERER)){
+   const caption=page.locator('.review-rtl-caption p[dir="rtl"]');
+   const title=await caption.innerText();
+   if(title!==r.plan.topic)throw Error('Arabic preview caption differs from the planned cover');
+   r.rtlCaption=title;
+   await caption.scrollIntoViewIfNeeded();
+   await snap('03-workstation-reading-order');
+   await page.locator('.review-jump').first().click();
+ }
  await snap('03-preview-cover');
  await page.locator('.review-jump').nth(1).click();await snap('04-original-slide');
  const src=page.locator('.review-controls button').filter({hasText:/Source · slide/}).first();await src.click();

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import subprocess
 import time
+import unicodedata
+from xml.etree import ElementTree
 from uuid import uuid4
 
 import httpx
@@ -133,6 +135,29 @@ def measure(image, originals):
                 timed("nsa_export_after_refill",lambda:turn(visitor,"export",template="nsa")).raise_for_status()
             result["publisher_cache_kib"] = int(docker("exec",name,"du","-sk","/tmp/teams-cache").split()[0])
             result["refill_peak_bytes"] = int(cgroup("memory.peak"))
+        # Check visual reading order in LibreOffice's actual cover PDF. RTL flags
+        # in a PPTX alone cannot detect a renderer that reverses whole words.
+        with httpx.Client(**kwargs) as visitor:
+            visitor.get("/api/session").raise_for_status()
+            brief = "حوكمة استخدام المضادات UK-VARSS 2022"
+            mix = turn(visitor, "chat", message=brief, settings={"count":2,"language":"ar","mode":"compilation","model":"offline"})
+            mix.raise_for_status()
+            version = turn(visitor,"export",template="nsa").raise_for_status().json()["versions"][-1]
+            visitor.get(f"/api/rendered/{version['id']}/1.png").raise_for_status()
+            pdfs = docker("exec",name,"find","/app/.local/studio","-name","preview.pdf").splitlines()
+            assert len(pdfs) == 1
+            xml = docker("exec",name,"pdftotext","-f","1","-l","1","-bbox",pdfs[0],"-")
+            tokens = {}
+            for word in ElementTree.fromstring(xml).findall(".//{*}word"):
+                text = "".join(c for c in unicodedata.normalize("NFKC",word.text or "") if unicodedata.category(c) != "Cf")
+                tokens[text] = [float(word.attrib["xMin"]),float(word.attrib["yMin"])]
+            result["mixed_arabic_cover_words"] = tokens
+            def coords(token):
+                return tokens.get(token) or tokens[token[::-1]]
+            first, second = coords("حوكمة"), coords("استخدام")
+            assert abs(first[1] - second[1]) < 5 and first[0] > second[0], "Arabic cover word order"
+            assert any("VARSS" in t for t in tokens) and any("2022" in t for t in tokens)
+            result["arabic_word_order"] = "First Arabic word right of second on the same line"
         print("HOSTING_PROBE " + json.dumps(result, sort_keys=True), flush=True)
         return result
     finally:

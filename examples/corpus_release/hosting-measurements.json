@@ -270,6 +270,67 @@
       "missing": [
         "ec-amr-teaching-materials"
       ]
+    },
+    "refill_instrumented": {
+      "job": 142175705489,
+      "stats": {
+        "cache_after_plan_kib": 3788,
+        "cache_before_plan_kib": 4,
+        "cached_render": {
+          "seconds": 0.1,
+          "status": 200
+        },
+        "cold_ready_seconds": 11.27,
+        "cold_render": {
+          "seconds": 19.8,
+          "status": 200
+        },
+        "cpu_max": "10000 100000",
+        "cpu_stat": "usage_usec 4359292\nuser_usec 3475576\nsystem_usec 883716\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 436\nnr_throttled 436\nthrottled_usec 47958508\nnr_bursts 0\nburst_usec 0",
+        "editable_preview": {
+          "seconds": 3.9,
+          "status": 200
+        },
+        "empty_cache_plan": {
+          "seconds": 4.29,
+          "status": 200
+        },
+        "index": {
+          "decks": 1,
+          "failed_decks": 0,
+          "slides": 19
+        },
+        "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory_limit": 512000000,
+        "nsa_export_after_refill": {
+          "seconds": 8.6,
+          "status": 200
+        },
+        "original_export_after_refill": {
+          "seconds": 4.4,
+          "status": 200
+        },
+        "overlapping_export": {
+          "seconds": 24.1,
+          "status": 200
+        },
+        "peak_bytes": 307396608,
+        "plan_0": {
+          "seconds": 2.2,
+          "status": 200
+        },
+        "plan_1": {
+          "seconds": 1.5,
+          "status": 200
+        },
+        "prior_active_session_http_status": 401,
+        "publisher_cache_kib": 3788,
+        "recreate_ready_seconds": 6.89,
+        "refill_peak_bytes": 128757760,
+        "stale_file_http_status": 401,
+        "workspace_after_logout_kib": 20,
+        "workspace_before_logout_kib": 3768
+      }
     }
   },
   "windows": {

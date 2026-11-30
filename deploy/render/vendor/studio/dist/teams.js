@@ -360,7 +360,7 @@
   async function previewCurrent(){
     if(busy)return;
     if(nativeTeams&&current.preview_pptx_url){
-      const rows=current.cover?[{},...current.slides]:current.slides;
+      const rows=current.cover?[{kind:"cover",title:current.topic},...current.slides]:current.slides;
       try{await previewVersion({id:'preview',template:'original',rows,slide_count:rows.length,
         filename:'Source-format-preview.pptx',files:{pptx:current.preview_pptx_url}});}
       catch(error){info(error.message);}

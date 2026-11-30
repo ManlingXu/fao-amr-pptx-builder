@@ -327,7 +327,8 @@ def create_app(host: StudioHost, *, render_teams=False):
         @app.get("/edition.js")
         def native_edition():
             return Response("window.BROWSER_EDITION=false;window.NATIVE_TEAMS=true;"
-                            + "window.NATIVE_RENDERED_PAGES=" + json.dumps(bool(preview_command)) + ";",
+                            + "window.NATIVE_RENDERED_PAGES=" + json.dumps(bool(preview_command)) + ";"
+                            + "window.NATIVE_WORKSTATION_RENDERER=" + json.dumps(bool(os.getenv("PPT_STUDIO_PREVIEW_ARTIFACT_MODULE"))) + ";",
                             media_type="text/javascript", headers={"Cache-Control": "no-store"})
 
         @app.get("/public-origins.js")
