@@ -1,16 +1,20 @@
-# Teams PowerPoint Assistant
+# AMR PowerPoint Builder
 
-Find approved existing slides, use a constrained Copilot decision layer to plan and rerank them, choose real template layouts, confirm the latest plan revision, and assemble an editable PowerPoint draft for Teams.
+The leadership demo helps presenters find public antimicrobial resistance evidence, draft a briefing and export an editable PowerPoint with original slide references. A future FAO Teams and Copilot Studio pilot is under consideration. Enterprise approvals, licences and permissions are pending.
 
-**中文：** 从批准的共享 PPTX 中选页，核对来源、版本和数据时间；确认顺序后生成可编辑初稿。也可以在对话中上传 PPT 模板，为新初稿或已完成的初稿更换模板，并返回有访问权限控制的 SharePoint 链接。
+**[Open the Render demo](https://amr-studio-demo.onrender.com/)** · [Browse the public Evidence Library](https://amr-studio-demo.onrender.com/library/) · [Project context and verified inventory](docs/PROJECT_CONTEXT.md) · [Instructions for contributors and agents](AGENTS.md)
 
-[中文开始](docs/START_HERE_CN.md) · [Start here](docs/START_HERE_EN.md) · **[V2 Storyline workflow](docs/V2_WORKFLOW_EN.md)** · **[V2 中文流程](docs/V2_WORKFLOW_CN.md)** · [Copilot setup](docs/COPILOT_STUDIO_EN.md) · [CSI handoff](docs/CSI_HANDOFF_EN.md)
+**中文：** Render 领导层演示提供 Teams 风格的对话体验，可从公共 AMR 课件检索证据并导出带原始页码的可编辑简报。FAO 的 Teams/Copilot Studio 试点仍需组织审批和租户验证。[中文入门](docs/START_HERE_CN.md) · [中文 V2 流程](docs/V2_WORKFLOW_CN.md)
 
-## PPT Builder Studio
+## Choose a workflow
 
-[Open the live browser demo](https://ppt-builder-studio.light-sun-3036.chatgpt.site) to try Teams Mode and inspect Developer Mode. The browser edition works with 40 bilingual summaries linked to pages in six public decks. To run the full workflow locally, use `.\start-studio.cmd` on Windows or `./start-studio.sh` on macOS/Linux, then open `http://127.0.0.1:8768/`. Python 3.11 or later is required.
+| Workflow | Entry point |
+|---|---|
+| Hosted leadership demo and public export | Teams-style chat at `/` and public source search/export at `/library/`. See [known issues](docs/KNOWN_ISSUES.md) for the offline chat fallback and [deployment](docs/DEPLOYMENT.md) for operating dependencies. |
+| Local Studio and developer configuration | Run `start-studio.cmd` on Windows or `./start-studio.sh` on macOS/Linux, then open `http://127.0.0.1:8768/`. Python 3.11+ is required. [Studio installation and developer guides](docs/studio/README.md) |
+| Python backend and Microsoft integration | Start with the [local API guide](docs/START_HERE_EN.md), [V2 storyline workflow](docs/V2_WORKFLOW_EN.md), [Copilot setup](docs/COPILOT_STUDIO_EN.md) and [CSI handoff](docs/CSI_HANDOFF_EN.md). Tenant configuration and acceptance are separate work. |
 
-For the original slide collection, run `.\.venv\Scripts\python.exe scripts\prepare_amr_corpus.py` after the first Windows launch, then relaunch Studio. The 28 November 2026 refresh verified 183 original decks and 4,697 slides. Public-source availability can change between downloads. [Installation, user and developer guides, architecture, Copilot Studio migration and CSI handoff](docs/studio/README.md)
+For local original-slide search, prepare the AMR corpus after the first local launch and relaunch Studio. The launcher and source links may resolve different numbers of available originals over time. [Local installation](docs/studio/USER_INSTALLATION.md) · [Current corpus baseline](docs/PROJECT_CONTEXT.md#inventory-at-the-audited-release)
 
 ## 本地 AMR 演示工作台
 
@@ -20,7 +24,7 @@ For the original slide collection, run `.\.venv\Scripts\python.exe scripts\prepa
 
 选页使用本地逐页索引，检索标题、正文、备注，以及与国家、物种和专题相关的线索。选择 Ollama 时，本机模型从候选页中挑选证据。PowerPoint 备注与 `source_map.json` 记录原文件、页码和发布者链接。统一编排模式可以把证据重新排成简报页。证据不足时，界面显示缺少的页数。每次生成会创建独立的输出文件夹。
 
-## One workflow
+## Python backend and intended Copilot workflow
 
 1. **Understand:** Copilot Studio supplies the conversational LLM and collects the request.
 2. **Expand, search and rerank:** Copilot can generate complementary lexical queries. The backend returns real source pages; a grounded prompt may rerank only those candidates and must preserve copied evidence and gaps.
@@ -73,7 +77,7 @@ On Windows, substitute `.venv/Scripts/python.exe` for `.venv/bin/python`. The V1
 
 For the local API, run `start-local.cmd` on Windows or `bash start-local.sh` on macOS/Linux, then open <http://127.0.0.1:8000/docs>.
 
-## Connect the twelve tools
+## Configure the twelve Python connector tools
 
 | Copilot tool | Purpose |
 |---|---|
@@ -90,13 +94,13 @@ For the local API, run `start-local.cmd` on Windows or `bash start-local.sh` on 
 | `AnalyzeSlides` | Inspect selected pages structurally before making a layout decision |
 | `GetLayoutReport` | Review heuristic layout risks in a completed output |
 
-Production uses Entra user authentication and a separately authorized Graph service identity. The API-key definition is for a local or controlled pilot. `flow-design.json` is a configuration blueprint, not an importable agent or solution. Follow the [Chinese](docs/COPILOT_STUDIO_CN.md) or [English](docs/COPILOT_STUDIO_EN.md) setup guide.
+The proposed organizational setup uses Entra user authentication and a separately authorized Graph service identity. The API-key definition is for a local or controlled pilot. `flow-design.json` is a configuration blueprint, not an importable agent or solution. Follow the [Chinese](docs/COPILOT_STUDIO_CN.md) or [English](docs/COPILOT_STUDIO_EN.md) setup guide.
 
 **V3 is backend code plus Copilot prompt/topic blueprints, not an already-published Teams agent.** The LLM plans, expands queries, reranks and chooses allowed layouts only after the four prompt actions have been configured in Copilot Studio. The local demos remain deterministic and do not call a model.
 
-## Operating boundary
+## Operating boundary for the Python pilot design
 
-The pilot uses one approved source library whose entire contents are accessible to the same authorized audience. App-only Graph indexing does not apply each user's individual SharePoint file permissions. Entra scopes API job access to the requester; saved output files follow the destination folder's SharePoint permissions. API-key users share one identity.
+The pilot design requires one approved source library whose entire contents are accessible to the same authorized audience. App-only Graph indexing does not apply each user's individual SharePoint file permissions. Entra scopes API job access to the requester; saved output files follow the destination folder's SharePoint permissions. API-key users share one identity.
 
 Run one service process on one instance with persistent storage. Dates and version grouping contain heuristics; supported native slides retain their formatting, but representative files still need final PowerPoint checks. See [acceptance](docs/ACCEPTANCE.md) and [verification](docs/VERIFICATION.md).
 
@@ -108,10 +112,11 @@ Live tenant OAuth, Graph grants, hosting, connector import and Teams publication
 
 | Path | Contents |
 |---|---|
+| `deploy/render/`, `render.yaml` | Hosted Studio, Evidence Library, runtime adapter and Render Blueprint |
 | `presentation_search/` | Search, dates, identity, structural analysis, jobs, layout checks, original-slide assembly and SharePoint provider |
 | `integrations/copilot-studio/` | Two connector templates, agent instructions, workflow and four AI prompt blueprints |
 | `scripts/`, `deploy/` | Local run, connector export, packaging and host setup |
 | `data/presentations/`, `examples/output/` | Synthetic sources and demo result |
 | `examples/public_corpus/` | Verified public download catalogue, walkthrough and worked PowerPoint example |
 | `docs/`, `tests/` | Bilingual setup, acceptance and focused regression tests |
-| `.github/workflows/tests.yml` | Proposed test-only CI; no deployment or tenant credentials |
+| `.github/workflows/tests.yml` | Python workflow and local launcher checks |
