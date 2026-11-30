@@ -4,12 +4,22 @@ import json
 from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
+import pytest
 from pptx import Presentation
 from pptx.util import Inches
 
 from presentation_search.evidence_ingest import extract_pages
 from scripts.serve_studio import StudioHost, create_app
 from test_assembly import source_deck
+from test_studio_evidence import library
+
+
+def test_original_media_extension_case_across_publishers_is_unique():
+    from presentation_search.assembly import _Draft
+    with ZipFile(io.BytesIO(),"w") as archive:
+        draft=_Draft(archive,native_reuse=True)
+        parts=[draft.allocate("ppt/media/image1."+ext) for ext in ("PNG","png","Png")]
+    assert len(set(p.casefold() for p in parts))==3
 
 
 def test_default_plan_presents_complete_native_pages_from_different_canvases_before_template(tmp_path, monkeypatch):
@@ -78,3 +88,39 @@ def test_default_plan_presents_complete_native_pages_from_different_canvases_bef
         user.get("/api/session")
         refusal=user.post("/api/chat",json={"message":"Review","selection":picks[:1]})
         assert refusal.status_code == 400 and "reuse" in refusal.json()["detail"]
+
+
+def test_release_page_decisions_apply_to_discovery_pin_and_final_export(tmp_path,monkeypatch):
+    from presentation_search.studio_service import StudioService
+    config,pages,_=library(tmp_path)
+    entries=json.loads(config["evidence_catalogue"].read_text(encoding="utf-8"))
+    sid=entries[0]["source_id"]
+    def decision(n,allowed,rights,basis,reasons):
+        return {"page":n,"nativeReuse":allowed,"technicalStatus":"native-copy-supported","rightsStatus":rights,
+                "rightsBasis":basis,"reasonCodes":reasons}
+    approved=decision(1,True,"approved-whole-slide","documented-human-decision",[])
+    approved["approvalReference"]="Fixture author decision A"
+    held=decision(2,False,"cc-by-4.0","catalogue-terms",["page-rights-notice"])
+    coverage=tmp_path/"coverage.json"
+    coverage.write_text(json.dumps({"schemaVersion":1,"sources":{sid:{"sourceSha256":entries[0]["sha256"],
+        "byteVerified":True,"pageCount":3,"pages":[approved,held],"sourceNotice":"Per-page permission",
+        "attribution":{"title":"Survey reports"},"licenseUrl":"","rightsNotice":"Retain source credit"}}}),encoding="utf-8")
+    monkeypatch.setenv("PPT_STUDIO_REUSE_COVERAGE",str(coverage))
+    # A release is an exclusion ledger. The original, scoped, operator-owned
+    # decision authorizes reuse; an "approved" bit and reference alone cannot.
+    unsigned=StudioService(tmp_path,tmp_path/"unapproved",**config)
+    assert pages[0]["page_id"] in unsigned.evidence.blocked_native
+    entries[0]["reuse_approval"]={"source_id":sid,"source_sha256":entries[0]["sha256"],"scope":"whole-slide",
+        "pages":[1],"reviewer":"Fixture creator","decision":"allow","reference":approved["approvalReference"]}
+    config["evidence_catalogue"].write_text(json.dumps(entries),encoding="utf-8")
+    svc=StudioService(tmp_path,tmp_path/"exports",**config)
+    ref=lambda p:{k:p[k] for k in ("source_id","source_sha256","page_number")}
+    assert pages[0]["page_id"] not in svc.evidence.blocked_native
+    state=svc.new_session()
+    result=svc.turn(state,"Annual survey",selection=[ref(pages[0])])
+    assert result["slides"][0]["reuse_eligibility"]["approvalReference"]=="Fixture author decision A"
+    assert svc.turn(state,"confirm")["versions"]
+    for p in (pages[1],pages[2]):
+        assert p["page_id"] in svc.evidence.blocked_native
+        with pytest.raises(ValueError,match="reuse"):
+            svc.turn(state,"Annual survey",selection=[ref(p)])

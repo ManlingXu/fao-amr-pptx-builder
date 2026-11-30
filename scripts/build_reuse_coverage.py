@@ -7,14 +7,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import tempfile
 from zipfile import BadZipFile, ZipFile
 
 from lxml import etree as ET
 
-from presentation_search.assembly import A, P, R, _Draft, _Source, _parse
-from presentation_search.reuse_eligibility import has_rights_notice, assess_reuse
+from presentation_search.assembly import _Draft, _Source
+from presentation_search.reuse_eligibility import has_rights_notice, assess_reuse, native_page_rights_flags
 
 
 def read_json(path):
@@ -48,25 +47,7 @@ def _native_pass(source, numbers):
     source.faces.clear()
     source.default_table = False
     picks = [(source, source.select(n)) for n in numbers]
-    _Draft(_MeasureOutput()).finish(picks, [source])
-
-
-def _raw_flags(source, part, memo):
-    if part in memo:
-        return memo[part]
-    node = _parse(source.zip.read(part))
-    text = " ".join(n.text or "" for n in node.iter(A+"t"))
-    flags = set()
-    if has_rights_notice(text):
-        flags.add("page-rights-notice")
-    for n in node.iter(P+"cNvPr"):
-        labels = " ".join(n.get(k,"") for k in ("name","descr","title"))
-        if has_rights_notice(labels):
-            flags.add("page-rights-notice")
-        if re.search(r"third.party (?:logo|mark|photo|map)|sponsor logo|partner logo", labels, re.I):
-            flags.add("separate-identified-mark")
-    memo[part] = flags
-    return flags
+    _Draft(_MeasureOutput(), native_reuse=True).finish(picks, [source])
 
 
 def probe(path, row):
@@ -80,29 +61,18 @@ def probe(path, row):
             source = _Source(archive)
             if len(source.slides) != count:
                 return False, {}, {}, "original-slide-count-mismatch"
-            try:
-                _native_pass(source, range(1, count+1))
-                outcomes = {n:(True, None) for n in range(1, count+1)}
-            except PROBE_ERRORS:
-                for n in range(1, count+1):
-                    try:
-                        _native_pass(source, (n,))
-                        outcomes[n] = True, None
-                    except PROBE_ERRORS as exc:
-                        outcomes[n] = False, str(exc)[:180]
-            memo = {}
-            for n, part in enumerate(source.slides, 1):
+            # A whole-deck graph can contain links that are invalid for a single
+            # selected page. Probe the actual selectable unit, including its notes.
+            for n in range(1, count+1):
                 try:
-                    observed = set(_raw_flags(source, part, memo))
-                    for kind, target, ext in source.rels(part).values():
-                        if ext or kind.rsplit("/",1)[-1] not in {"slideLayout","notesSlide","chart","diagramData"}:
-                            continue
-                        observed.update(_raw_flags(source, target, memo))
-                        if kind == R+"/slideLayout":
-                            for k, m, external in source.rels(target).values():
-                                if k == R+"/slideMaster" and not external:
-                                    observed.update(_raw_flags(source, m, memo))
-                    flags[n] = sorted(observed)
+                    _native_pass(source, (n,))
+                    outcomes[n] = True, None
+                except PROBE_ERRORS as exc:
+                    outcomes[n] = False, str(exc)[:180]
+            memo = {}
+            for n in range(1, count+1):
+                try:
+                    flags[n] = native_page_rights_flags(source, n, memo, catalog_row=row)
                 except PROBE_ERRORS:
                     flags[n] = ["page-rights-screen-incomplete"]
     except PROBE_ERRORS as exc:
@@ -120,10 +90,10 @@ def _page_indices(index_path, catalog):
         if (sid,num) in records:
             raise ValueError(f"Duplicate normalized locator: {sid} {num}")
         flags = set()
-        if has_rights_notice(p.get("title")):
+        if has_rights_notice(p.get("title"),catalog[sid]):
             flags.add("page-rights-notice")
         for obj in p.get("objects",[]):
-            if has_rights_notice(obj.get("text")):
+            if has_rights_notice(obj.get("text"),catalog[sid]):
                 flags.add("page-rights-notice")
         records[sid,num] = {"source_id":sid, "source_sha256":p["source_sha256"], "page_number":num,
                             "kind":p.get("kind"), "rights_flags":sorted(flags)}
@@ -210,6 +180,12 @@ def build(catalog_path, verified_path, fetch_report, index_path, originals=None,
             doc["pages"].append(result)
             totals["nativeEligiblePages"] += status["nativeReuse"]
             totals["technicallySupportedPages"] += ok is True
+            totals["rightsPermittedPages"] += status["permitted"]
+            totals["nativeEligibleWithoutEditorialNote"] += status["nativeReuse"] and key not in editorial
+            totals["rightsPermittedButTechnicallyUnavailable"] += status["permitted"] and ok is not True
+            totals["technicallySupportedButRightsHeld"] += ok is True and not status["permitted"]
+            totals["documentedHumanRightsDecisions"] += status["rightsBasis"] == "documented-human-decision"
+            totals["normalizedOutsideHistoricalPack"] += key in indices and key not in packed
             totals["editorialNotePages"] += key in editorial
             totals["documentedHumanReviewPages"] += key in human
             totals["historicalLocatorsMissingCurrentNormalizedPage"] += key in packed and key not in indices
@@ -221,7 +197,7 @@ def build(catalog_path, verified_path, fetch_report, index_path, originals=None,
     outside = (set(indices)|set(packed))-known
     if outside:
         raise ValueError(f"Page locators outside accounted catalogue or verified bounds: {len(outside)}")
-    return {"schemaVersion":1, "totals":dict(totals), "pageExclusionReasons":dict(reason_counts),
+    return {"schemaVersion":1, "nativeProbe":"single-page assembly._Draft(native_reuse=True)", "totals":dict(totals), "pageExclusionReasons":dict(reason_counts),
             "technicalPageCounts":dict(technical_counts),"rightsPageCounts":dict(rights_counts),
             "inputs":{k:file_hash(v) for k,v in {"catalog":catalog_path,"verified":verified_path,"fetchReport":fetch_report,
                        "index":index_path,"locators":locators,"approvals":approvals,"editorialNotes":notes,"humanReviews":reviews}.items() if v},

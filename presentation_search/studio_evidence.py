@@ -15,7 +15,7 @@ from .brief_index import read_verified_manifest
 from .evidence_ingest import extract_pages, read_visual_asset
 from .evidence_metadata import publication_year, validate_source_uri
 from .evidence_disk import open_evidence_index
-from .reuse_eligibility import assess_reuse, assess_rights
+from .reuse_eligibility import assess_reuse, assess_rights, native_page_rights_flags
 from .assembly import _Source, _Draft
 
 
@@ -242,12 +242,18 @@ class StudioEvidence:
         self.pages = {}
         self.blocked_native=set()
         self.coverage={}
+        self.release_active=bool(coverage_path)
         if coverage_path:
             coverage=json.loads(Path(coverage_path).read_text(encoding="utf-8"))
+            if coverage.get("schemaVersion")!=1:
+                raise ValueError("Unsupported native reuse coverage manifest.")
             for sid,doc in coverage["sources"].items():
                 if self.sources.get(sid,{}).get("sha256")==doc.get("sourceSha256"):
                     for entry in doc["pages"]:
-                        self.coverage[(sid,entry["page"])]=entry
+                        key=(sid,entry["page"])
+                        if key in self.coverage:
+                            raise ValueError("Duplicate original page in native reuse coverage.")
+                        self.coverage[key]=(doc,entry)
         for page in self.index.locations():
             key = (page["source_id"], page["source_sha256"], page["page_number"])
             if key in self.pages or self.sources.get(key[0], {}).get("sha256") != key[1]:
@@ -255,9 +261,9 @@ class StudioEvidence:
             self.pages[key] = page["page_id"]
             rec=self.sources[key[0]]
             base=assess_rights(rec,original_page=key[2],approval=rec.get("reuse_approval"))
-            covered=self.coverage.get((key[0],key[2]))
-            if (not base["permitted"] and "page-exceptions-unchecked" not in base["reasonCodes"]) or (
-                    covered and not covered["nativeReuse"] and not base["permitted"]):
+            decision=self.release_decision(key[0],key[2])
+            if ((decision is not None and not decision["nativeReuse"]) or
+                (decision is None and not base["permitted"] and "page-exceptions-unchecked" not in base["reasonCodes"])):
                 self.blocked_native.add(page["page_id"])
         self.stats = {"decks": len({k[0] for k in self.pages}), "slides": len(self.pages), "failures": []}
         self.check_current()
@@ -276,6 +282,41 @@ class StudioEvidence:
         if not self.is_current():
             raise ValueError("The evidence collection changed. Start a new session and review the source selection.")
 
+    def release_decision(self, source, n):
+        """One edition/page decision for curation, explicit pins, preview and export."""
+        if not self.release_active:
+            return None
+        meta=self.sources[source]
+        local=assess_rights(meta,original_page=n,approval=meta.get("reuse_approval"))
+        matched=self.coverage.get((source,n))
+        if not matched:
+            return dict(local,nativeReuse=False,searchable=True,technicalStatus="coverage-unavailable",
+                        reasonCodes=["page-coverage-unavailable"])
+        doc,entry=matched
+        technical=entry["technicalStatus"]
+        supported=(doc.get("byteVerified") is True and type(doc.get("pageCount")) is int
+                   and 1<=n<=doc["pageCount"] and technical=="native-copy-supported")
+        status=entry["rightsStatus"]
+        # A local, scoped human decision can release an ordinary review hold.
+        # A recorded denial, missing technical coverage or failed copy is binding.
+        if local["rightsStatus"]=="denied-whole-slide":
+            result=dict(local)
+            allowed=False
+        elif local["rightsStatus"]=="approved-whole-slide" and status!="denied-whole-slide":
+            result=dict(local)
+            allowed=True
+        else:
+            result={**local, **{k:doc[k] for k in ("attribution","sourceNotice","licenseUrl","rightsNotice") if k in doc},
+                    **{k:entry[k] for k in ("rightsStatus","rightsBasis","reasonCodes","approvalReference") if k in entry}}
+            allowed=entry["nativeReuse"] is True and status!="denied-whole-slide"
+            if status=="approved-whole-slide" and not entry.get("approvalReference"):
+                allowed=False
+                result["reasonCodes"]=["missing-page-approval-reference"]
+        result.update(nativeReuse=allowed and supported,permitted=allowed,searchable=True,technicalStatus=technical)
+        if not supported and technical not in result["reasonCodes"]:
+            result["reasonCodes"]=[*result["reasonCodes"],technical]
+        return result
+
     def path(self, source_id):
         self.check_current()
         name = self.sources[source_id]["file"]
@@ -293,6 +334,28 @@ class StudioEvidence:
                 raise ValueError("The pinned original file is unavailable.") from None
             return self.original_cache.open(source_id, self.sources[source_id]["sha256"])
 
+    def discover(self, query, min_year=None):
+        self.check_current()
+        scope = self.edition_scope(query)
+        allowed = {pid for (sid, _, _), pid in self.pages.items() if sid in scope} if scope else None
+        hits = self.index.search(_expanded(query), limit=5, min_year=min_year, eligible_page_ids=allowed)
+        citations = []
+        for page in hits["results"]:
+            sid, ordinal = page["source_id"], page["page_number"]
+            meta = self.sources[sid]
+            coverage = self.coverage.get((sid, ordinal))
+            if coverage:
+                decision = coverage[1]
+                status = "eligible for reuse" if decision["nativeReuse"] else ", ".join(decision["reasonCodes"])
+            elif page["page_id"] in self.blocked_native:
+                status = "rights review required"
+            else:
+                status = "reuse verification required"
+            citations.append({"sourceTitle":meta["title"], "sourceUrl":meta.get("source_uri"), "page":ordinal,
+                              "pageTitle":page["title"], "sourceId":sid, "sourceSha256":page["source_sha256"],
+                              "evidenceId":page["page_id"], "reuseStatus":status})
+        return citations
+
     def edition_scope(self, query):
         query = query.translate(_AR_DIGITS)
         scope = {k for k in self.sources if re.search(r"(?<![\w-])"+re.escape(k)+r"(?![\w-])", query, re.I)}
@@ -309,26 +372,26 @@ class StudioEvidence:
             if native and path.suffix.casefold()==".pptx":
                 with ZipFile(path) as archive:
                     probe=_Source(archive)
+                    flags_memo={}
                     for row in rows:
                         n=row["page_number"]
+                        release=self.release_decision(source,n)
+                        if release is not None:
+                            row["reuse_eligibility"]=release
+                            continue
                         approval=meta.get("reuse_approval")
+                        row["rights_flags"]=native_page_rights_flags(probe,n,flags_memo,catalog_row=meta)
                         rights=assess_rights(meta,original_page=n,approval=approval,page_record=row)
                         support=None
                         if rights["permitted"]:
-                            covered=self.coverage.get((source,n),{})
-                            status=covered.get("technicalStatus")
-                            if status in {"native-copy-supported","native-copy-unsupported"}:
-                                support=status=="native-copy-supported"
-                            else:
-                                # Exercise the same dependency-checked native copier that exports the slide.
-                                try:
-                                    single=_Source(archive)
-                                    selected=single.select(n)
-                                    with ZipFile(BytesIO(),"w",compression=ZIP_DEFLATED) as output:
-                                        _Draft(output,native_reuse=True).finish([(single,selected)],[single])
-                                    support=True
-                                except (ValueError,KeyError,TypeError):
-                                    support=False
+                            try:
+                                single=_Source(archive)
+                                selected=single.select(n)
+                                with ZipFile(BytesIO(),"w",compression=ZIP_DEFLATED) as output:
+                                    _Draft(output,native_reuse=True).finish([(single,selected)],[single])
+                                support=True
+                            except (ValueError,KeyError,TypeError):
+                                support=False
                         row["reuse_eligibility"]=assess_reuse(meta,byte_verified=True,original_page=n,
                             page_count=len(probe.slides),native_supported=support,approval=approval,page_record=row)
         for row in rows:
@@ -373,6 +436,10 @@ class StudioEvidence:
             if (not all(isinstance(k, str) for k in key[:2]) or type(key[2]) is not int
                     or key in keys or key not in self.pages):
                 raise ValueError("Unknown, repeated or mismatched edition and original page.")
+            if strict and native and self.pages[key] in self.blocked_native:
+                release=self.release_decision(key[0],key[2])
+                reason=", ".join(release["reasonCodes"]) if release else "catalogue rights"
+                raise ValueError("Whole-slide reuse unavailable for this page: "+reason)
             if min_year is not None:
                 issued = self.sources[key[0]].get("issued") or self.index.get_page(self.pages[key]).get("issued")
                 if not issued or publication_year(issued) < min_year:

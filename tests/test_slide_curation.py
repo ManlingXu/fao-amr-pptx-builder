@@ -83,3 +83,22 @@ def test_source_title_with_brand_image_navigation_page_and_footer_variant():
     result=curate_slides(EvidenceIndex([a,b,cover,navigation]),"quarterly reporting",limit=4,
                          sources={"report":{"title":"Quarterly district reporting"}})
     assert len(result["slides"])==1 and result["slides"][0]["page_number"] in (3,4)
+
+
+def test_sector_scope_excludes_unrelated_hospital_training_but_allows_cross_sector_briefs():
+    animal=slide("farm",3,"Farm stewardship","Livestock farm stewardship reporting and education.")
+    human=slide("clinic",5,"Antibiotic stewardship","Hospital antibiotic stewardship governance and prescribing audit.")
+    meta={"farm":{"sector":"animal"},"clinic":{"sector":"human"}}
+    idx=EvidenceIndex([animal,human])
+    assert [r["source_id"] for r in curate_slides(idx,"antibiotic stewardship in livestock farming",sources=meta)["slides"]]==["farm"]
+    both=curate_slides(idx,"compare human health and livestock antibiotic stewardship",sources=meta)["slides"]
+    assert {r["source_id"] for r in both}==set(meta)
+
+
+def test_source_title_and_numbered_affiliations_are_cover_evidence():
+    title="Community reporting of livestock stewardship surveys"
+    cover=slide("office",1,title,title+"\nJane Ames1,2, Alex Rana3\n1Department of Research, University of Example")
+    substantive=slide("other",1,title,title+"\nUniversity and district teams received 64 completed questionnaires from participating farms.")
+    sources={s:{"title":title} for s in ("office","other")}
+    plan=curate_slides(EvidenceIndex([cover,substantive]),"livestock stewardship reporting",sources=sources)
+    assert [r["source_id"] for r in plan["slides"]]==["other"]

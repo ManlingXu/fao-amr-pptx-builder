@@ -59,7 +59,11 @@ def _role(page, heading, body, kinds, source_title):
     if page["page_number"] == 1 and not kinds & {"table","chart"}:
         title_only = not (_words(body) - _words(heading)) and (
             "image" not in kinds or _words(source_title) == _words(heading))
-        if _COVER.search(opening) or title_only:
+        # A first-page author list and numbered institutional affiliations are
+        # common on research decks whose heading repeats their catalogue title.
+        has_affiliations = _words(source_title) == _words(heading) and re.search(
+            r"(?m)^\s*\d+[ .)]*\s*(?:department|university|institute|faculty|centre|center)\b", _fold(body))
+        if _COVER.search(opening) or title_only or has_affiliations:
             return "cover"
     if re.search(_FRONT["cover"], heading):
         return "cover"
@@ -162,12 +166,16 @@ def curate_slides(index, brief, *, limit=8, audience="", purpose="", source_ids=
     request = _fold(brief)
     requested_roles = {role for role, pattern in _FRONT.items() if re.search(pattern, request)}
     topic_tokens = _words(brief)
+    animal_scope = bool(topic_tokens & {"@animal","@poultry","@pigs","@cattle","@aquaculture",
+                                        "@herd"}) and not topic_tokens & {"@human","@onehealth"}
     audience_tokens = _words(" ".join((str(audience), str(purpose))))
     locations = {}
     years = {}
     for row in index.locations():
         sid = row["source_id"]
         if row["kind"] != "pptx" or (scope is not None and sid not in scope):
+            continue
+        if animal_scope and sources.get(sid,{}).get("sector") == "human":
             continue
         year = publication_year(row["issued"]) if row.get("issued") else None
         if (min_year is not None and (year is None or year < min_year)

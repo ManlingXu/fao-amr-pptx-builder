@@ -25,8 +25,8 @@ from .template_profile import ROLES, direct_bounds, marginal_artwork, profile_de
 
 POTX_MAIN = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml"
 NOTICE = (
-    "Applied the template's master, layout, theme and page size. Explicit source "
-    "fonts, colours and object formatting are retained. Review text fit and layout in PowerPoint."
+    "The template supplies master, layout, theme and page size. Check per-slide outcomes, "
+    "text fit and layout in PowerPoint."
 )
 SAMPLES = "Example slide text and scientific objects are excluded. Role-aware exports can use identified title styling, solid backgrounds and vetted marginal artwork."
 
@@ -436,6 +436,10 @@ def _available_artwork(slide, layout, master, candidates, width, height):
                 return []
     accepted = []
     for shape, part in candidates:
+        # A vector painted with the destination theme would change colour on a
+        # preserved source master. Retain only self-contained marginal artwork.
+        if shape.tag != P+"pic" and any(n.tag in {A+"schemeClr", A+"fillRef", A+"lnRef", A+"effectRef"} for n in shape.iter()):
+            continue
         box = direct_bounds(shape)
         if not box:
             continue
@@ -563,7 +567,7 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
             choice = None
         reason = None
         if role and not explicit_layout:
-            if role in {"content", "alternative", "visual"}:
+            if role in {"content", "alternative", "visual"} or node.find(".//"+P+"graphicFrame") is not None:
                 reason = _preserve_reason(node, old_layout_node, old_master)
             if not reason and (choice is None or choice.ambiguous):
                 reason = "target role unavailable or ambiguous"

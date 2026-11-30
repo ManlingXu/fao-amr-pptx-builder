@@ -14,11 +14,62 @@ _NOTICE = re.compile(
 )
 
 
-def has_rights_notice(text):
+def has_rights_notice(text, catalog_row=None):
     # Crown copyright is the usual licensor notice in the VMD OGL editions.
     # Keep it in the source, and continue detecting separate notices on the page.
-    text = re.sub(r"©\s*(?:the\s+)?crown copyright(?:\s+\d{4})?", "", str(text or ""), flags=re.I)
+    text = str(text or "")
+    ogl = catalog_row and _classification(catalog_row.get("license"))[0] == "ogl-v3"
+    if ogl:
+        text = re.sub(r"©\s*(?:the\s+)?crown copyright(?:\s+\d{4})?\s*(?=$|[;|\n\r])", "", text, flags=re.I)
+    if ogl and (
+            catalog_row.get("publisher","").strip().casefold() in {"uk veterinary medicines directorate", "veterinary medicines directorate"}):
+        # This is the licensor's own footer in the inspected UK-VARSS layouts.
+        # Require a complete credit; a joint copyright remains reviewable.
+        text = re.sub(r"©\s*(?:copyright\s*)?(?:\d{4}\s+)?(?:VMD|(?:UK )?Veterinary Medicines Directorate)"
+                      r"(?:\s+\d{4})?\s*(?=$|[;|\n\r])", "", text, flags=re.I)
     return bool(_NOTICE.search(text))
+
+
+def native_page_rights_flags(source, original_page, memo=None, *, catalog_row=None):
+    """Scan original text and separate marks in slide, notes, charts, layout and master."""
+    from .assembly import A, P, R, _parse
+    if type(original_page) is not int or not 1 <= original_page <= len(source.slides):
+        raise ValueError("Invalid original page for rights screen.")
+    if memo is None:
+        memo = {}
+
+    def part_flags(part):
+        if part not in memo:
+            node = _parse(source.zip.read(part))
+            found = set()
+            # A copyright credit and a different text box's scientific heading
+            # are separate statements. Runs within one paragraph can split words.
+            text_bodies = {}
+            for paragraph in node.iter(A+"p"):
+                text = "".join(n.text or "" for n in paragraph.iter(A+"t"))
+                text_bodies.setdefault(paragraph.getparent(), []).append(text)
+            if any(has_rights_notice(" ".join(paragraphs), catalog_row) for paragraphs in text_bodies.values()):
+                found.add("page-rights-notice")
+            for n in node.iter(P+"cNvPr"):
+                label = " ".join(n.get(k,"") for k in ("name","descr","title"))
+                if has_rights_notice(label, catalog_row):
+                    found.add("page-rights-notice")
+                if re.search(r"third.party (?:logo|mark|photo|map)|sponsor logo|partner logo", label, re.I):
+                    found.add("separate-identified-mark")
+            memo[part] = found
+        return memo[part]
+
+    part = source.slides[original_page-1]
+    flags = set(part_flags(part))
+    for kind, target, external in source.rels(part).values():
+        if external or kind.rsplit("/",1)[-1] not in {"slideLayout","notesSlide","chart","diagramData"}:
+            continue
+        flags.update(part_flags(target))
+        if kind == R+"/slideLayout":
+            for link, master, ext in source.rels(target).values():
+                if link == R+"/slideMaster" and not ext:
+                    flags.update(part_flags(master))
+    return sorted(flags)
 
 
 def _approval_matches(row, page, approval):
@@ -60,9 +111,9 @@ def _screen(row, page, record):
     if record.get("kind") != "pptx":
         flags.add("non-native-source")
     for obj in record.get("objects", []):
-        if has_rights_notice(obj.get("text")):
+        if has_rights_notice(obj.get("text"), row):
             flags.add("page-rights-notice")
-    if has_rights_notice(record.get("title")):
+    if has_rights_notice(record.get("title"), row):
         flags.add("page-rights-notice")
     return sorted(flags)
 

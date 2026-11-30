@@ -410,6 +410,16 @@ class StudioService:
         candidate.model_used = False
         candidate.warnings = []
         text = normalize("NFKC", message).strip().rstrip("。！!？?").strip()
+        discovery = re.fullmatch(
+            r"(?:(?:find|look up|search for|search) (?:original |source )?slides? (?:about|on|for)\s+"
+            r"|(?:查找|搜索)(?:原始)?幻灯片[：:\s]*|ابحث عن شرائح (?:حول|عن)\s+)(.+)", text, re.I)
+        if self.evidence and action == "chat" and discovery:
+            citations = self.evidence.discover(discovery[1].strip(), candidate.settings["min_year"])
+            result = self.snapshot(state)
+            result["citations"] = citations
+            result["reply"] = "\n".join(f"{r['sourceTitle']} · {r['page']} · {r['pageTitle']} ({r['reuseStatus']})"
+                                         for r in citations) or "No indexed slide matched this search."
+            return result
         zh = _is_zh(text) or (not text and candidate.settings["language"] == "zh")
         changed = {k for k, val in candidate.settings.items() if state.settings[k] != val}
         # A form change takes effect on export as well as on chat.

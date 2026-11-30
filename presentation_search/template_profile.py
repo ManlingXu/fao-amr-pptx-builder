@@ -70,12 +70,17 @@ def _named_role(value):
     return next((r for r, pattern in NAMES.items() if re.search(pattern, value, re.I)), None)
 
 
-def _layout_role(layout):
+def _layout_role(layout, width=None, height=None):
     _, node, _, _ = layout
     name = node.find(P + "cSld").get("name", "")
     role = _named_role(name)
     if role:
         return role, 65
+    if width and height:
+        for shape in tree(node):
+            bounds = direct_bounds(shape)
+            if ph_role(shape) == "pic" and bounds and bounds[2] >= width*.82 and bounds[3] >= height*.5:
+                return "visual", 63
     kind = node.get("type")
     types = {"title":"cover", "secHead":"divider", "twoObj":"alternative", "twoTxTwoObj":"alternative",
              "obj":"content", "tx":"content"}
@@ -97,7 +102,7 @@ def _example_role(node, layout, ordinal, width, height):
     marked = _named_role(text)
     if marked:
         return marked, 96
-    role, score = _layout_role(layout)
+    role, score = _layout_role(layout, width, height)
     if ordinal == 1 and title is not None and role == "cover":
         return "cover", 91
     labels = [s for s in tree(node) if s.tag == P + "sp" and shape_text(s)]
@@ -217,7 +222,7 @@ def profile_design(source, layouts):
             current.ambiguous = True
 
     for layout in layouts:
-        role, score = _layout_role(layout)
+        role, score = _layout_role(layout, width, height)
         offer(role, Choice(layout, score))
     examples, repeated = [], Counter()
     for ordinal, part in enumerate(source.slides, 1):

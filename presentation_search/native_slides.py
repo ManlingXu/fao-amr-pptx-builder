@@ -189,8 +189,10 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
         if any(actual[k]!=row[k] for k in ("slide_id","source_hash","claims","title","title_reference")):
             raise ValueError("Original-page identity, title or selected source passages changed.")
         meta=evidence.sources[source]
-        rights=assess_rights(meta,original_page=n,approval=meta.get("reuse_approval"),page_record=originals[source][n])
-        if not rights["permitted"] or not row.get("reuse_eligibility",{}).get("nativeReuse"):
+        release=evidence.release_decision(source,n)
+        rights=release or assess_rights(meta,original_page=n,approval=meta.get("reuse_approval"),page_record=originals[source][n])
+        if (not rights["permitted"] or (release is not None and not release["nativeReuse"])
+                or not row.get("reuse_eligibility",{}).get("nativeReuse")):
             raise ValueError("Whole-slide reuse could not be verified for this original page.")
         fingerprints.append(inventory(snapshots[source],n))
         picks.append((paths[source],n))

@@ -1,6 +1,10 @@
 import io
+import hashlib
+import os
+from pathlib import Path
 from zipfile import ZipFile
 
+import pytest
 from PIL import Image
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
@@ -75,3 +79,39 @@ def test_layout_role_detection_without_examples(tmp_path):
     assert roles['alternative']['layout'] in {'Two Content', 'Comparison'}
     assert roles['divider']['layout'] == 'Section Header'
     assert roles['closing']['status'] == 'unavailable'
+
+
+def test_pinned_nsa_cover_and_source_credit_clearance(tmp_path):
+    template = Path(os.getenv("AMR_TEST_NSA_TEMPLATE", "deploy/render/vendor/studio/dist/templates/nsa.pptx"))
+    if not template.is_file():
+        pytest.skip("Prepare the approved NSA binary or set AMR_TEST_NSA_TEMPLATE.")
+    assert hashlib.sha256(template.read_bytes()).hexdigest() == "685e6cfee7f400af831b696724706af20159804275ee5c29f74210a9606048eb"
+    roles = inspect_template(template)["profile"]["roles"]
+    assert roles["cover"]["layoutPart"] == "ppt/slideLayouts/slideLayout1.xml"
+    assert roles["alternative"]["exampleSlide"] == 2 and roles["closing"]["exampleSlide"] == 3
+    design, source = Presentation(template), Presentation()
+    source.slide_width, source.slide_height = design.slide_width, design.slide_height
+    for i in range(3):
+        slide = source.slides.add_slide(source.slide_layouts[5])
+        slide.shapes.title.text = "Original title"
+        slide.notes_slide.notes_text_frame.text = "Original notes"
+        if i:
+            data = CategoryChartData()
+            data.categories = ["A"]
+            data.add_series("Series", [7])
+            slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(4), Inches(3), data)
+        if i == 2:
+            textbox(slide, "Source credit", "Original source credit", .1, 7.15, 9, .25)
+    original, output = tmp_path/"source.pptx", tmp_path/"styled.pptx"
+    source.save(original)
+    report = apply_template(original,template,output,slide_roles={1:"cover",2:"content",3:"visual"},
+                            presentation_title="Requested institutional title")
+    deck = Presentation(output)
+    assert deck.slides[0].shapes.title.text == "Requested institutional title"
+    assert deck.slides[0].shapes.title.left == design.slides[0].shapes[0].left
+    assert deck.slides[0].shapes.title.top == design.slides[0].shapes[0].top
+    assert [r["directArtwork"] for r in report["template"]["slideDesigns"]] == [0,1,0]
+    for slide in list(deck.slides)[1:]:
+        assert slide.notes_slide.notes_text_frame.text == "Original notes"
+        assert next(s.chart for s in slide.shapes if s.has_chart).series[0].values == (7.0,)
+    assert any(getattr(s,"text","") == "Original source credit" for s in deck.slides[2].shapes)

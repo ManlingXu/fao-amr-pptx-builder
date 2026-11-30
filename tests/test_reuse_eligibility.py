@@ -4,8 +4,11 @@ import json
 from pathlib import Path
 
 from pptx import Presentation
+from pptx.util import Inches
+from zipfile import ZipFile
 
-from presentation_search.reuse_eligibility import assess_reuse, assess_rights
+from presentation_search.assembly import _Source
+from presentation_search.reuse_eligibility import assess_reuse, assess_rights, native_page_rights_flags
 from scripts.build_reuse_coverage import build
 
 
@@ -38,6 +41,32 @@ def test_documented_whole_slide_grant_exceptions_and_human_decisions():
     assert not assess_rights(restricted,original_page=1,approval=approval)["permitted"]
     assert not assess_rights(restricted,original_page=2,approval={**approval,"reviewer":""})["permitted"]
     assert not assess_rights(ROW,original_page=2,approval={**approval,"decision":"deny"},page_record=PAGE)["permitted"]
+
+
+def test_publisher_own_ogl_copyright_is_retained_and_separate_claims_require_review():
+    vmd = {**ROW,"publisher":"UK Veterinary Medicines Directorate","license":"Open Government Licence v3.0 except where otherwise stated"}
+    for own in ("© 2025 VMD","© Crown copyright 2025"):
+        page = {**PAGE,"objects":[{"kind":"text","text":own}]}
+        assert assess_rights(vmd,original_page=2,page_record=page)["permitted"]
+        assert not assess_rights(ROW,original_page=2,page_record=page)["permitted"]
+    for external in ("© 2025 VMD and Third Party","© Another publisher","© 2025 VMD; Map used with permission"):
+        page = {**PAGE,"objects":[{"kind":"text","text":external}]}
+        assert not assess_rights(vmd,original_page=2,page_record=page)["permitted"]
+
+
+def test_original_copyright_text_box_is_independent_of_unrelated_later_boxes(tmp_path):
+    p = Presentation()
+    row = {**ROW,"publisher":"UK Veterinary Medicines Directorate","license":"Open Government Licence v3.0"}
+    for extra in ("", "\nand Third Party"):
+        s = p.slides.add_slide(p.slide_layouts[6])
+        s.shapes.add_textbox(Inches(1), Inches(5), Inches(2), Inches(1)).text = "© 2021 VMD"+extra
+        s.shapes.add_textbox(Inches(1), Inches(1), Inches(7), Inches(1)).text = "Antibiotic sales"
+    path = tmp_path/"footer.pptx"
+    p.save(path)
+    with ZipFile(path) as archive:
+        original = _Source(archive)
+        assert native_page_rights_flags(original, 1, catalog_row=row) == []
+        assert native_page_rights_flags(original, 2, catalog_row=row) == ["page-rights-notice"]
 
 
 def _csv(path, rows):
