@@ -15,6 +15,8 @@ The signed-in review candidate ranks every verified original slide when it build
 
 Of the 473 exportable pages, 429 have no curated editorial note. The preceding snapshot had 4,111 technically supported pages and 467 exportable pages. Six previously permitted pages became exportable. The other technical recoveries remain available for evidence planning and for copying once permission applies.
 
+Among the 3,900 compatible slides held for the demonstration, 2,381 lack recorded terms, 1,206 carry purpose-limited terms, 148 require individual terms review, 139 grant reuse only of specified assets, and 26 carry a CC BY source grant with a page-specific exception or unresolved credit. These are mutually exclusive page counts for this release. Recording a valid scoped grant can change the demonstration count without changing the technical or search totals.
+
 Among the 248 unsupported pages, 181 first encounter OLE dependencies, including 174 charts pointing to absent external workbooks. A chart cache cannot reconstruct the original workbook. Other first failures comprise 38 workbook dependencies, 17 external media or unsupported links, five comment graphs, four VML drawings, two macro-enabled or unsupported embedded workbook packages, and one missing package target. These are counts of distinct pages by first blocker. The per-page ledger preserves both copying and permission reasons.
 
 A curated reading note is optional. Its presence does not confer permission, and its absence does not prevent native copying. The technical test exercises each slide's package dependency graph independently of its licence. A source reviewed for the internal demonstration can have a blank or nonstandard catalogue licence. Its granting authority, edition, covered pages, conditions and intended use belong in the operator's private permission register. No real private grants accompanied this snapshot. Five additional catalogue editions, representing 87 positions, lacked verifiable publisher bytes. [Release receipt](../examples/corpus_release/receipt.json) · [Public terms and reviewed publisher evidence](PUBLISHER_RIGHTS_REVIEW.md) · [Private register contract and example](SLIDE_REUSE_ELIGIBILITY.md)
@@ -43,6 +45,14 @@ python -m scripts.compare_leadership_curation --planning \
   --catalogue "$RELEASE/verified.csv" --coverage "$RELEASE/coverage.json" \
   --out demo-retrieval.json
 ```
+
+## Teams and hosting acceptance
+
+Five signed-in briefs produced all 28 requested slides across the five decks. Each brief was revised and exported with original, NSA and custom templates. All 15 exports passed native object and source checks. The layout checker flagged overlapping elements and objects outside the canvas. Comparing each output slide with the corresponding original found no additional flags in the 15 exports. The Arabic ten-slide case needed six permitted alternatives. The plan displayed those substitutions. An edition whose matching pages all required review retained its storyline and blocked native preview and export. A separate export verified all six newly permitted-and-compatible pages against the originals. [Acceptance receipt and file digests](../examples/corpus_release/controlled-teams-acceptance.json)
+
+Three Edge sessions completed sign-in, discovery, preview, source inspection, template switching and downloads in English, Chinese and Arabic. Together they displayed 20 rendered pages, including the Arabic right-to-left cover. The browser exercises recorded zero JavaScript errors and zero external requests. These results cover the native Render application running on loopback. No production service was changed.
+
+The Linux container rehearsal enforced a 512,000,000-byte memory cap and 0.1 CPU. The same container served Node, Python and LibreOffice. It reached readiness in 11.21 seconds, peaked at 394,981,376 bytes (377 MiB), and recorded no out-of-memory events. The first uncached rendered page took 15.1 seconds and an overlapping export succeeded. The runner fetched 178 of 179 publisher editions, yielding 4,600 rehearsal pages. The European Commission teaching deck was unavailable on that fresh fetch. The complete local release and local acceptance used all 179 checksum-verified editions. [Constrained hosting job](https://github.com/ManlingXu/fao-amr-pptx-builder/actions/runs/46526184155/job/142227713192)
 
 ## Operating the review candidate
 

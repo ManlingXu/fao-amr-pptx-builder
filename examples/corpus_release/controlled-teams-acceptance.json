@@ -1,0 +1,387 @@
+{
+  "releaseCoverageSha256": "9149955c5b5d4639f132210f9d915fff22d3148b9564330844bbec3094f1dafa",
+  "runtime": "Signed-in Render Node front door and loopback Python service on Windows, offline local model",
+  "cases": {
+    "analysts-four": {
+      "outputSlides": 4,
+      "verifiedAlternatives": 0,
+      "exports": {
+        "original": {
+          "sha256": "7631213d4dcefed2d3b502d83fe2b4548af202c3b8fc7114c76fad2c7ff4bc2c",
+          "nativeSourcePages": 3,
+          "layout": {
+            "slides": 4,
+            "issues": 9,
+            "errors": 2,
+            "warnings": 7,
+            "slidesNeedingReview": 3
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 11,
+            "picture": 11
+          }
+        },
+        "nsa": {
+          "sha256": "417a362c60e581d34039d4424e31712407bc5c481eee7634d15cf8c83709dc96",
+          "nativeSourcePages": 3,
+          "layout": {
+            "slides": 4,
+            "issues": 9,
+            "errors": 2,
+            "warnings": 7,
+            "slidesNeedingReview": 3
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 11,
+            "picture": 11
+          }
+        },
+        "custom": {
+          "sha256": "6b385964bbfc990a64fafd68e5be715b3b0f4e975ad7baaf1cde8fb48f4a5f7c",
+          "nativeSourcePages": 3,
+          "layout": {
+            "slides": 4,
+            "issues": 9,
+            "errors": 2,
+            "warnings": 7,
+            "slidesNeedingReview": 3
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 11,
+            "picture": 11
+          }
+        }
+      }
+    },
+    "animal-five": {
+      "outputSlides": 5,
+      "verifiedAlternatives": 3,
+      "exports": {
+        "original": {
+          "sha256": "cd901db82a5a37cc6be52a0814f60848415d9a0a2ee2afe9ffefd069ff5b138e",
+          "nativeSourcePages": 4,
+          "layout": {
+            "slides": 5,
+            "issues": 7,
+            "errors": 1,
+            "warnings": 6,
+            "slidesNeedingReview": 2
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 14,
+            "group": 1,
+            "picture": 4,
+            "original_page_with_notes": 2
+          }
+        },
+        "nsa": {
+          "sha256": "e9e80e7fba4879139f928c9f473ba37470a16a74b5554043c7f8c6b90799e98e",
+          "nativeSourcePages": 4,
+          "layout": {
+            "slides": 5,
+            "issues": 7,
+            "errors": 1,
+            "warnings": 6,
+            "slidesNeedingReview": 2
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 14,
+            "group": 1,
+            "picture": 4,
+            "original_page_with_notes": 2
+          }
+        },
+        "custom": {
+          "sha256": "fd7eaecf96538750b267874af149b6d8b9747f6451c31a831f753aa53616cb88",
+          "nativeSourcePages": 4,
+          "layout": {
+            "slides": 5,
+            "issues": 7,
+            "errors": 1,
+            "warnings": 6,
+            "slidesNeedingReview": 2
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 14,
+            "group": 1,
+            "picture": 4,
+            "original_page_with_notes": 2
+          }
+        }
+      }
+    },
+    "arabic-ten": {
+      "outputSlides": 10,
+      "verifiedAlternatives": 6,
+      "exports": {
+        "original": {
+          "sha256": "9deec733540bdaea8dbda24ba0852d308f8ca5fea5e6408e9b46cc9ccd724c41",
+          "nativeSourcePages": 9,
+          "layout": {
+            "slides": 10,
+            "issues": 9,
+            "errors": 4,
+            "warnings": 5,
+            "slidesNeedingReview": 5
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 26,
+            "picture": 14,
+            "original_page_with_notes": 1,
+            "chart": 1,
+            "workbook": 1
+          }
+        },
+        "nsa": {
+          "sha256": "0b3cc9154de60336002ee909d79f13792c2b9e8a2b19d072b4e1d8312eaabf41",
+          "nativeSourcePages": 9,
+          "layout": {
+            "slides": 10,
+            "issues": 9,
+            "errors": 4,
+            "warnings": 5,
+            "slidesNeedingReview": 5
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 26,
+            "picture": 14,
+            "original_page_with_notes": 1,
+            "chart": 1,
+            "workbook": 1
+          }
+        },
+        "custom": {
+          "sha256": "f1ec1b5a56ae666e84464a2b77000240f700e535160dd57ba44b3c621b737d56",
+          "nativeSourcePages": 9,
+          "layout": {
+            "slides": 10,
+            "issues": 9,
+            "errors": 4,
+            "warnings": 5,
+            "slidesNeedingReview": 5
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 26,
+            "picture": 14,
+            "original_page_with_notes": 1,
+            "chart": 1,
+            "workbook": 1
+          }
+        }
+      }
+    },
+    "chinese-five": {
+      "outputSlides": 5,
+      "verifiedAlternatives": 0,
+      "exports": {
+        "original": {
+          "sha256": "c8da45dde6c252d5acacc3802a2854702ea5189d4d9aef9321145edf4cd29287",
+          "nativeSourcePages": 4,
+          "layout": {
+            "slides": 5,
+            "issues": 22,
+            "errors": 5,
+            "warnings": 17,
+            "slidesNeedingReview": 4
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 21,
+            "chart": 1,
+            "chart_data_container": 1,
+            "picture": 4,
+            "group": 4
+          }
+        },
+        "nsa": {
+          "sha256": "619b5b1ae3de0cdc31217c09b367643fc4edc4f7967b401d5c3519fb9a7dd4b6",
+          "nativeSourcePages": 4,
+          "layout": {
+            "slides": 5,
+            "issues": 22,
+            "errors": 5,
+            "warnings": 17,
+            "slidesNeedingReview": 4
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 21,
+            "chart": 1,
+            "chart_data_container": 1,
+            "picture": 4,
+            "group": 4
+          }
+        },
+        "custom": {
+          "sha256": "ef6aec3940c7c3361d1f44cdc157a7fe4cc7d0b1b44894583feda43282a2da60",
+          "nativeSourcePages": 4,
+          "layout": {
+            "slides": 5,
+            "issues": 22,
+            "errors": 5,
+            "warnings": 17,
+            "slidesNeedingReview": 4
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 21,
+            "chart": 1,
+            "chart_data_container": 1,
+            "picture": 4,
+            "group": 4
+          }
+        }
+      }
+    },
+    "leadership-four": {
+      "outputSlides": 4,
+      "verifiedAlternatives": 1,
+      "exports": {
+        "original": {
+          "sha256": "4e3e4c76b3dc005660149a9f2e72ae60c5386eb9759fc9cf101ed356ffb23e48",
+          "nativeSourcePages": 3,
+          "layout": {
+            "slides": 4,
+            "issues": 2,
+            "errors": 1,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 8,
+            "picture": 5,
+            "original_page_with_notes": 1
+          }
+        },
+        "nsa": {
+          "sha256": "0dfe507b6175dc4f53ea3bb60ad4cd43f3ce4f998b8dd060d95f774964185688",
+          "nativeSourcePages": 3,
+          "layout": {
+            "slides": 4,
+            "issues": 2,
+            "errors": 1,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 8,
+            "picture": 5,
+            "original_page_with_notes": 1
+          }
+        },
+        "custom": {
+          "sha256": "891a70e445795a5833b7e0159dc176a63973d5297b8d96b31512e36be78afd33",
+          "nativeSourcePages": 3,
+          "layout": {
+            "slides": 4,
+            "issues": 2,
+            "errors": 1,
+            "warnings": 1,
+            "slidesNeedingReview": 1
+          },
+          "additionalLayoutFlagsRelativeToOriginals": {},
+          "sourceContentVerified": {
+            "text": 8,
+            "picture": 5,
+            "original_page_with_notes": 1
+          }
+        }
+      }
+    }
+  },
+  "browser": {
+    "animal-five": {
+      "edgeVersion": "158.0.4370.45",
+      "authenticated": true,
+      "renderedPages": 5,
+      "customPreview": true,
+      "browserErrors": 0,
+      "externalRequests": 0,
+      "rtlCaptionPresent": false,
+      "downloadedTemplates": [
+        "NSA",
+        "custom",
+        "source-format"
+      ]
+    },
+    "arabic-ten": {
+      "edgeVersion": "158.0.4370.45",
+      "authenticated": true,
+      "renderedPages": 10,
+      "customPreview": true,
+      "browserErrors": 0,
+      "externalRequests": 0,
+      "rtlCaptionPresent": true,
+      "downloadedTemplates": [
+        "NSA",
+        "custom",
+        "source-format"
+      ]
+    },
+    "chinese-five": {
+      "edgeVersion": "158.0.4370.45",
+      "authenticated": true,
+      "renderedPages": 5,
+      "customPreview": true,
+      "browserErrors": 0,
+      "externalRequests": 0,
+      "rtlCaptionPresent": false,
+      "downloadedTemplates": [
+        "NSA",
+        "custom",
+        "source-format"
+      ]
+    }
+  },
+  "sixRecoveredPages": [
+    [
+      "amr-assessing-antimicrobial-resistance-and-antibiotic-use-in-agr-3f814048",
+      "3f8140480bf9f7b16e07b964ba6f815b79e772c9e3da62c76d726c883958f17a",
+      17
+    ],
+    [
+      "amr-cgiar-strategy-on-antimicrobial-resistance-ilri-s-position-o-608d9d72",
+      "608d9d72312a08f2991647f71300738fab84a4449176081020b7badf9240296a",
+      14
+    ],
+    [
+      "cgiar-antimicrobial-use-in-smallholder-livestock-systems-in-3b653332",
+      "8e500c7f937a41413ed6b1270eb3d4685cca4f5f741ed27e9fb57476bb3349d3",
+      27
+    ],
+    [
+      "cgiar-boosting-uganda-s-investments-in-livestock-developmen-f82941b1",
+      "110404564c14454635e3e19c7316b9dfa3fcd882eb5c2a127c0138ecc93f38aa",
+      11
+    ],
+    [
+      "cgiar-harmonisation-of-data-collection-on-antimicrobial-use-364cd610",
+      "ed7522191281639acc0f445a5ae76af30d016a67517bd14cd81966f46002b79d",
+      19
+    ],
+    [
+      "meded-10726-1",
+      "923c041e1f4afdfa1aa0fcbfb580323e133d37bc7672fc4af138376fb3fc3833",
+      7
+    ]
+  ],
+  "reviewOnlyCase": {
+    "scope": "amr-antibiotics-reduction-in-the-italian-poultry-sector-77d99106",
+    "heldPreviewStatus": 409,
+    "heldPinStatus": 400,
+    "heldExportVersions": 0,
+    "reorderAndChineseResize": true,
+    "rankingStrategy": "fts5-lsa-rerank-v1"
+  }
+}

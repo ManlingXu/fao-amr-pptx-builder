@@ -14,8 +14,9 @@ if(process.env.STUDIO_BENCH_AUDIENCE) testCase.audience=process.env.STUDIO_BENCH
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname)) throw Error('Use a loopback candidate');
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,args:['--disable-background-networking','--disable-sync','--no-first-run']});
-const ctx=await browser.newContext({viewport:{width:1440,height:960},deviceScaleFactor:1,acceptDownloads:true});
+const profileRoot=path.resolve(process.env.STUDIO_BROWSER_PROFILE_ROOT||require('node:os').tmpdir());
+const profile=fs.mkdtempSync(path.join(profileRoot,'amr-teams-edge-'));
+const ctx=await chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',timeout:45000,headless:true,viewport:{width:1440,height:960},deviceScaleFactor:1,acceptDownloads:true,args:['--disable-background-networking','--disable-sync','--no-first-run','--disable-gpu']});
 const page=ctx.pages()[0],r={responses:[],errors:[],external:[]};page.setDefaultTimeout(45000);
 page.on('pageerror',e=>r.errors.push(String(e)));
 page.on('response',x=>{const p=new URL(x.url()).pathname;if(p.startsWith('/api/'))r.responses.push([x.request().method(),p,x.status()])});
@@ -24,7 +25,7 @@ const snap=async n=>page.screenshot({path:path.join(out,n+'.png'),animations:'di
 const state=async()=>await (await page.request.get(origin+'/api/history')).json();
 const save=()=>fs.writeFileSync(path.join(out,'browser.json'),JSON.stringify(r,null,2));
 try{
- await page.goto(origin+'/',{waitUntil:'networkidle'});r.browser=ctx.browser().version();
+ await page.goto(origin+'/',{waitUntil:'domcontentloaded'});r.browser=ctx.browser().version();save();
  if(process.env.PPT_STUDIO_USER_PASSWORD){
    const gate=await page.request.get(origin+'/api/history');
    if(gate.status()!==401)throw Error('Unsigned visitor reached session history');
@@ -32,7 +33,7 @@ try{
    await page.getByRole('button',{name:'Sign in',exact:true}).click();
    await page.getByLabel('Access password').waitFor({state:'hidden'});
    if((await (await page.request.get(origin+'/api/session')).json()).role!=='user') throw Error('Participant login failed');
-   r.participantGate=true;
+   r.participantGate=true;save();
  }
  r.start=await state();await snap('01-chat');
  await page.locator('#message').fill('Find original slides about veterinary antibiotic sales');
@@ -96,5 +97,11 @@ try{
  if (r.errors.length || r.external.length || r.rendered.length!==testCase.count || r.rendered.some(x=>x.w!==1280||x.h!==720)) throw Error('Review browser.json for preview dimensions or browser errors');
  r.ok=true;
 }catch(e){r.ok=false;r.problem=String(e);r.visible=(await page.locator('body').innerText()).slice(-1800);await snap('browser-unfinished');process.exitCode=1}
-finally{save();console.log(JSON.stringify({ok:r.ok,error:r.problem,rendered:r.rendered?.length,slides:r.plan?.slides?.length}));await browser.close()}
+finally{
+ save();console.log(JSON.stringify({ok:r.ok,error:r.problem,rendered:r.rendered?.length,slides:r.plan?.slides?.length}));
+ await ctx.close();
+ if(path.dirname(profile)===profileRoot&&path.basename(profile).startsWith('amr-teams-edge-')){
+   fs.rmSync(profile,{recursive:true,force:true,maxRetries:4,retryDelay:200});
+ }
+}
 })().catch(e=>{console.error(e);process.exitCode=1});

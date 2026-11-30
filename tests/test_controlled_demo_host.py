@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 from pptx import Presentation
+from presentation_search.evidence_ingest import extract_pages
 
 from test_studio_evidence import library
 
@@ -37,8 +38,18 @@ def stale():
 
 def test_private_grant_reaches_pin_preview_export_and_revocation(tmp_path, monkeypatch):
     cfg, pages, _ = library(tmp_path)
-    page = pages[1]
-    sid, digest = page["source_id"], page["source_sha256"]
+    sid = pages[1]["source_id"]
+    catalogue = json.loads(cfg["evidence_catalogue"].read_bytes())
+    owner = catalogue[0]["publisher"] = "Fixture author"
+    path = cfg["originals_dir"] / catalogue[0]["file"]
+    deck = Presentation(path)
+    deck.slides[1].notes_slide.notes_text_frame.text = "© 2021 " + owner
+    deck.save(path)
+    scanned = extract_pages(path, sid, source_uri=catalogue[0]["source_uri"], language="en")
+    page = scanned[1]
+    digest = catalogue[0]["sha256"] = page["source_sha256"]
+    cfg["evidence_catalogue"].write_text(json.dumps(catalogue))
+    cfg["evidence_manifest"].write_text(json.dumps({"schema_version":1,"pages":scanned+pages[3:]}))
     decision = {"version":1,"decisions":[{"source_id":sid,"source_sha256":digest,"pages":[2],
         "scope":"whole-slide","decision":"allow","intended_use":"fao-internal-noncommercial-demo",
         "authority":"Fixture author","reviewer":"Fixture reviewer","reference":"Fixture decision 12",
@@ -48,7 +59,7 @@ def test_private_grant_reaches_pin_preview_export_and_revocation(tmp_path, monke
     coverage = tmp_path / "coverage.json"
     coverage.write_text(json.dumps({"schemaVersion":1,"sources":{sid:{"sourceSha256":digest,
         "byteVerified":True,"pageCount":3,"pages":[{"page":2,"nativeReuse":False,
-        "rightsFlags":[],"technicalStatus":"native-copy-supported","rightsStatus":"missing-terms",
+        "rightsFlags":["source-publisher-ownership"],"technicalStatus":"native-copy-supported","rightsStatus":"missing-terms",
         "reasonCodes":["missing-terms"]}]}}}))
     monkeypatch.setenv("PPT_STUDIO_DEMO_PERMISSIONS",str(register))
     monkeypatch.setenv("PPT_STUDIO_REUSE_COVERAGE",str(coverage))
@@ -65,6 +76,8 @@ def test_private_grant_reaches_pin_preview_export_and_revocation(tmp_path, monke
         plan = client.post("/api/chat",json=payload)
         assert plan.is_success, plan.text
         assert plan.json()["slides"][0]["id"] == page["page_id"]
+        stats = client.get("/api/history").json()["stats"]
+        assert (stats["planningCandidates"],stats["technicallyCopyable"],stats["nativeEligible"]) == (6,1,1)
         response = client.post("/api/export",json={})
         assert response.is_success, response.text
         files = response.json()["versions"][-1]["files"]
@@ -72,7 +85,8 @@ def test_private_grant_reaches_pin_preview_export_and_revocation(tmp_path, monke
         assert source["reuse_eligibility"]["approvalReference"] == "Fixture decision 12"
         original = Presentation(io.BytesIO(client.get(files["pptx"]).content))
         assert original.slides[-1].shapes[-1].has_table
-        assert "Internal review only." in original.slides[-1].notes_slide.notes_text_frame.text
+        notes = original.slides[-1].notes_slide.notes_text_frame.text
+        assert "Internal review only." in notes and "© 2021 Fixture author" in notes
         decision["decisions"][0]["decision"] = "deny"
         register.write_text(json.dumps(decision))
         assert client.get(files["pptx"]).status_code == 409

@@ -75,6 +75,19 @@ def has_rights_notice(text, catalog_row=None):
     return bool(_NOTICE.search(text) or _PAGE_RESTRICTION.search(text))
 
 
+def page_notice_flag(text, row):
+    """Distinguish a simple ownership credit from separate rights or conditions."""
+    if not has_rights_notice(text, row):
+        return None
+    credit = " ".join(str(text).split()).casefold()
+    for field in ("publisher", "author"):
+        owner = " ".join(((row or {}).get(field) or "").split()).casefold()
+        if owner and re.fullmatch(r"(?:copyright\s*)?©\s*(?:\d{4}\s+)?" + re.escape(owner)
+                                  + r"(?:\s+\d{4})?\.?", credit):
+            return "source-" + field + "-ownership"
+    return "page-rights-notice"
+
+
 def native_page_rights_flags(source, original_page, memo=None, *, catalog_row=None):
     """Scan original text, chart drawings, passive annotations and inherited designs."""
     from .assembly import A, P, _parse
@@ -93,8 +106,9 @@ def native_page_rights_flags(source, original_page, memo=None, *, catalog_row=No
             for paragraph in node.iter(A+"p"):
                 text = "".join(n.text or "" for n in paragraph.iter(A+"t"))
                 text_bodies.setdefault(paragraph.getparent(), []).append(text)
-            if any(has_rights_notice(" ".join(paragraphs), catalog_row) for paragraphs in text_bodies.values()):
-                found.add("page-rights-notice")
+            for paragraphs in text_bodies.values():
+                if flag := page_notice_flag(" ".join(paragraphs), catalog_row):
+                    found.add(flag)
             for n in node.iter():
                 if not isinstance(n.tag, str):
                     continue
@@ -107,8 +121,8 @@ def native_page_rights_flags(source, original_page, memo=None, *, catalog_row=No
                     label = "".join(n.itertext())
                 else:
                     continue
-                if has_rights_notice(label, catalog_row):
-                    found.add("page-rights-notice")
+                if flag := page_notice_flag(label, catalog_row):
+                    found.add(flag)
                 if re.search(r"third.party (?:logo|mark|photo|map)|sponsor logo|partner logo", label, re.I):
                     found.add("separate-identified-mark")
             memo[part] = found
@@ -178,10 +192,10 @@ def _screen(row, page, record):
     if record.get("kind") != "pptx":
         flags.add("non-native-source")
     for obj in record.get("objects", []):
-        if has_rights_notice(obj.get("text"), row):
-            flags.add("page-rights-notice")
-    if has_rights_notice(record.get("title"), row):
-        flags.add("page-rights-notice")
+        if flag := page_notice_flag(obj.get("text"), row):
+            flags.add(flag)
+    if flag := page_notice_flag(record.get("title"), row):
+        flags.add(flag)
     return sorted(flags)
 
 
@@ -268,6 +282,13 @@ def _apply_demo_decision(result, row, page, kind, review, flags, register):
         holds = ["page-exceptions-unchecked"]
     else:
         holds = list(flags)
+        if active and entry.decision == "allow":
+            authority = " ".join(entry.authority.split()).casefold()
+            for field in ("publisher", "author"):
+                owner = " ".join((row.get(field) or "").split()).casefold()
+                marker = "source-" + field + "-ownership"
+                if marker in holds and owner and owner == authority:
+                    holds.remove(marker)
     if holds:
         result.update(permitted=False, reviewStatus="review-required",
                       reasonCodes=list(dict.fromkeys([*result["reasonCodes"], *holds])))

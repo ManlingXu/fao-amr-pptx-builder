@@ -238,7 +238,8 @@ class StudioService:
                 warnings.append("Offline mode retains the original evidence language. Select Ollama or OpenAI for translated slide prose.")
             if any(row["method"] == "compilation" for row in slides):
                 warnings.append("Compiled original slides and visual labels retain the source language.")
-        stats = {k: index.stats[k] for k in ("decks", "slides")}
+        stats = {key:index.stats[key] for key in ("decks","slides","planningCandidates","technicallyCopyable",
+                                                 "nativeEligible","intendedUse","retrievalStrategy") if key in index.stats}
         stats["failed_decks"] = len(index.stats["failures"])
         storyline = []
         if self._native(state):

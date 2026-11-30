@@ -14,7 +14,7 @@ from lxml import etree as ET
 
 from presentation_search.assembly import _Draft, _Source
 from presentation_search.demo_permissions import CONTROLLED_DEMO, load_demo_register
-from presentation_search.reuse_eligibility import has_rights_notice, assess_reuse, native_page_rights_flags
+from presentation_search.reuse_eligibility import page_notice_flag, assess_reuse, native_page_rights_flags
 
 
 def read_json(path):
@@ -91,11 +91,11 @@ def _page_indices(index_path, catalog):
         if (sid,num) in records:
             raise ValueError(f"Duplicate normalized locator: {sid} {num}")
         flags = set()
-        if has_rights_notice(p.get("title"),catalog[sid]):
-            flags.add("page-rights-notice")
+        if flag := page_notice_flag(p.get("title"),catalog[sid]):
+            flags.add(flag)
         for obj in p.get("objects",[]):
-            if has_rights_notice(obj.get("text"),catalog[sid]):
-                flags.add("page-rights-notice")
+            if flag := page_notice_flag(obj.get("text"),catalog[sid]):
+                flags.add(flag)
         records[sid,num] = {"source_id":sid, "source_sha256":p["source_sha256"], "page_number":num,
                             "kind":p.get("kind"), "rights_flags":sorted(flags)}
     return records

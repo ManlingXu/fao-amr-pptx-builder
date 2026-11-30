@@ -294,6 +294,11 @@ class StudioEvidence:
                       "retrievalStrategy":getattr(self.index,"strategy","hybrid-lexical-concept"),
                       "planningCandidates":len(self.pages), "intendedUse":self.intended_use}
         if self.release_active:
+            self.stats["technicallyCopyable"] = sum(
+                doc.get("byteVerified") is True and type(doc.get("pageCount")) is int
+                and 1 <= page <= doc["pageCount"] and entry["technicalStatus"] == "native-copy-supported"
+                for (source,page), (doc,entry) in self.coverage.items()
+                if (source,doc["sourceSha256"],page) in self.pages)
             self.stats["nativeEligible"] = len(self.pages) - len(self.blocked_native)
         self.check_current()
 

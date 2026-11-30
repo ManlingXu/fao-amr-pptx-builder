@@ -118,3 +118,16 @@ def test_register_rejects_malformed_and_ambiguous_evidence(tmp_path):
         register(tmp_path, {**sealed, "evidence_sha256": "f" * 64})
     with pytest.raises(ValueError, match="inside"):
         register(tmp_path, {**sealed, "evidence_file": "../record.txt"})
+
+def test_original_owner_footer_requires_the_credited_authority(tmp_path):
+    grant = register(tmp_path, {**GRANT, "authority":SOURCE["publisher"]})
+    def page(text):
+        return {**PAGE, "objects":[{"text":text}]}
+    original = page("© 2021 Fixture publisher")
+    assert reuse(grant, page=original)["nativeReuse"]
+    assert not reuse(None, page=original)["nativeReuse"]
+    assert not reuse(register(tmp_path, GRANT), page=original)["nativeReuse"]
+    assert not reuse(grant, page=original, intended_use=PUBLIC_USE)["nativeReuse"]
+    for notice in ("© 2021 Fixture publisher and partners", "Photo credit: Fixture publisher",
+                   "© Fixture publisher. No redistribution.", "© Different publisher"):
+        assert not reuse(grant, page=page(notice))["nativeReuse"]
