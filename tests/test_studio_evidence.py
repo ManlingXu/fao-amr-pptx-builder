@@ -137,12 +137,17 @@ def test_requested_unreported_outcome_cannot_be_filled_by_related_survey_text(tm
     assert result["warnings"]
 
 
-def test_explicit_replacement_changes_only_requested_page_and_respects_min_year_on_pins(tmp_path):
+@pytest.mark.parametrize("request_text", [
+    "replace slide 1 with UK-VARSS 2024 surveillance",
+    "请将第1页替换为 UK-VARSS 2024 surveillance",
+    "استبدل الشريحة ١ بشريحة عن UK-VARSS 2024 surveillance",
+])
+def test_explicit_replacement_changes_only_requested_page_and_respects_min_year_on_pins(tmp_path, request_text):
     kw,pages,_=library(tmp_path)
     service=StudioService(tmp_path, tmp_path / "exports", **kw)
     state=service.new_session()
     first=service.turn(state, "UK-VARSS 2022 surveillance", {"count":2,"mode":"reconstruction"})
-    changed=service.turn(state, "replace slide 1 with UK-VARSS 2024 surveillance")
+    changed=service.turn(state, request_text)
     assert changed["slides"][0]["source_id"].endswith("2024")
     assert changed["slides"][1]==first["slides"][1]
     before=service.snapshot(state)

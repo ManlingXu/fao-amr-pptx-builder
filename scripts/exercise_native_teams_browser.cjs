@@ -21,22 +21,53 @@ fs.mkdirSync(out,{recursive:true});
 const profileRoot=path.resolve(process.env.STUDIO_BROWSER_PROFILE_ROOT||require('node:os').tmpdir());
 const profile=fs.mkdtempSync(path.join(profileRoot,'amr-teams-edge-'));
 const ctx=await chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',timeout:45000,headless:true,viewport:{width:1440,height:960},deviceScaleFactor:1,acceptDownloads:true,args:['--disable-background-networking','--disable-sync','--no-first-run','--disable-gpu']});
-const page=ctx.pages()[0],r={responses:[],errors:[],external:[]};page.setDefaultTimeout(45000);
+const page=ctx.pages()[0],r={responses:[],errors:[],external:[],networkFailures:[]};page.setDefaultTimeout(45000);
+page.on('requestfailed',req=>r.networkFailures.push({method:req.method(),path:new URL(req.url()).pathname,error:req.failure()?.errorText}));
 page.on('pageerror',e=>r.errors.push(String(e)));
 page.on('response',x=>{const p=new URL(x.url()).pathname;if(p.startsWith('/api/'))r.responses.push([x.request().method(),p,x.status()])});
 await ctx.route('**/*',route=>{const u=new URL(route.request().url());if(!['blob:','data:'].includes(u.protocol)&&u.origin!==origin){r.external.push(u.origin);return route.abort()}return route.continue()});
 const snap=async n=>page.screenshot({path:path.join(out,n+'.png'),animations:'disabled'});
-const state=async()=>await (await page.request.get(origin+'/api/history')).json();
+const read=pathname=>page.request.get(origin+pathname,{maxRetries:5});
+const state=async()=>await (await read('/api/history')).json();
 const save=()=>fs.writeFileSync(path.join(out,'browser.json'),JSON.stringify(r,null,2));
+async function saveReports(label,publish=false) {
+ let history=await state();
+ if(publish){
+   const response=await page.request.post(origin+'/api/export',{data:{template:history.settings.template},timeout:150000});
+   if(!response.ok())throw Error('Could not export '+label+' for source verification: '+response.status());
+   history=await response.json();
+ }
+ const files=history.versions.at(-1)?.files;
+ for(const key of ['sources','qa']){
+   if(!files?.[key]?.startsWith('/api/files/'))throw Error('Missing versioned '+key+' report');
+   const response=await read(files[key]);
+   if(!response.ok())throw Error('Could not read '+key+' report');
+   fs.writeFileSync(path.join(out,label+'-'+key+'.json'),JSON.stringify(await response.json(),null,2));
+ }
+}
+async function openDraftPreview(){
+ for(let attempt=0;attempt<3;attempt++){
+   await page.getByRole('button',{name:'Preview full PowerPoint',exact:true}).last().click();
+   await page.locator('dialog.deck-review').waitFor();
+   const result=await Promise.race([
+     page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000}).then(()=>true),
+     page.locator('.review-status').filter({hasText:/failed to fetch|could not be opened|unavailable|could not be loaded|cannot be decoded/i}).waitFor({timeout:240000}).then(()=>false)
+   ]);
+   if(result)return;
+   save();
+   if(attempt===2)throw Error('Could not open draft preview: '+await page.locator('.review-status').innerText());
+   await page.getByRole('button',{name:'Close full preview'}).click();
+ }
+}
 try{
  await page.goto(origin+'/',{waitUntil:'domcontentloaded'});r.browser=ctx.browser().version();save();
  if(process.env.PPT_STUDIO_USER_PASSWORD){
-   const gate=await page.request.get(origin+'/api/history');
+   const gate=await read('/api/history');
    if(gate.status()!==401)throw Error('Unsigned visitor reached session history');
    await page.getByLabel('Access password').fill(process.env.PPT_STUDIO_USER_PASSWORD);
    await page.getByRole('button',{name:'Sign in',exact:true}).click();
    await page.getByLabel('Access password').waitFor({state:'hidden'});
-   const participant=await (await page.request.get(origin+'/api/session')).json();
+   const participant=await (await read('/api/session')).json();
    if(participant.role!=='user'||(staging&&participant.modelAvailable)) throw Error('Expected the zero-spend participant role');
    r.participantGate=true;save();
  }
@@ -47,11 +78,11 @@ try{
  const discovered=await (await search).json();
  if(!discovered.citations?.length||discovered.slides.length)throw Error('Discovery did not return standalone page citations');
  r.discovered=discovered.citations.map(c=>[c.sourceId,c.sourceSha256,c.page,c.reuseStatus]);
- if(lang!=='en'||testCase.audience){
+ if(lang!=='en'||testCase.audience||testCase.count!==5){
    await page.getByRole('button',{name:'Deck settings',exact:true}).last().click();
    await page.getByLabel('Number of slides').fill(String(testCase.count));
    await page.getByLabel('Output language').selectOption(lang);
-   await page.getByLabel('Audience',{exact:true}).fill(testCase.audience);
+   if(testCase.audience)await page.getByLabel('Audience',{exact:true}).fill(testCase.audience);
    await page.getByRole('button',{name:'Save settings',exact:true}).click();
  }
  const prompt=process.env.STUDIO_BRIEF || testCase.topic;
@@ -59,9 +90,23 @@ try{
  await page.getByRole('button',{name:'Preview full PowerPoint',exact:true}).last().waitFor();r.plan=await state();
  await page.getByRole('heading',{name:'Planned source pages'}).waitFor();
  await snap('02-native-plan');save();
- await page.getByRole('button',{name:'Preview full PowerPoint',exact:true}).last().click();
- await page.locator('dialog.deck-review').waitFor();
- await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});
+ if(process.env.STUDIO_REPLACE_SLIDE_3){
+   const before=(await state()).slides.map(s=>s.id);
+   const reply=page.waitForResponse(x=>new URL(x.url()).pathname==='/api/chat' && x.ok());
+   await page.locator('#message').fill(process.env.STUDIO_REPLACE_SLIDE_3);
+   await page.locator('#send').click();
+   const edited=await (await reply).json();
+   const after=edited.slides.map(s=>s.id);
+   r.replacement={before,after,reply:edited.reply};save();
+   // The editable array contains source slides only. Output slide 3 follows the cover and first source slide.
+   if(before.length!==after.length||before[1]===after[1]||before.some((id,i)=>i!==1&&after[i]!==id)||new Set(after).size!==after.length){
+     throw Error('Replacement did not change exactly output slide 3');
+   }
+   r.initialPlan=r.plan;
+   r.plan=await state();
+   save();
+ }
+ await openDraftPreview();
  const imgs=page.locator('.review-page img');r.rendered=await imgs.evaluateAll(es=>es.map(e=>({w:e.naturalWidth,h:e.naturalHeight,alt:e.alt})));
  if(lang==='ar' && await page.evaluate(()=>window.NATIVE_WORKSTATION_RENDERER)){
    const caption=page.locator('.review-rtl-caption p[dir="rtl"]');
@@ -78,6 +123,7 @@ try{
  r.sourceDrawer=await page.locator('.review-drawer').innerText();await snap('05-source');
  await page.getByRole('button',{name:'Back to preview'}).click();
  const dlWait=page.waitForEvent('download');await page.locator('a.review-download').click();await (await dlWait).saveAs(path.join(out,'source-format.pptx'));
+ await saveReports('source-format',true);
  await page.getByRole('button',{name:'Change template',exact:true}).click();
  await page.locator('.review-drawer select').selectOption('nsa');await snap('06-template');
  const exportReady=page.waitForResponse(x=>new URL(x.url()).pathname==='/api/export'&&x.status()===200,{timeout:160000});
@@ -85,6 +131,7 @@ try{
  await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});r.restyled=await state();
  await snap('07-nsa-preview');save();
  const nextWait=page.waitForEvent('download');await page.locator('a.review-download').click();await (await nextWait).saveAs(path.join(out,'NSA.pptx'));
+ await saveReports('NSA');
  if(process.env.STUDIO_CUSTOM_TEMPLATE){
    await page.getByRole('button',{name:'Change template',exact:true}).click();
    await page.locator('.review-drawer select').selectOption('custom');
@@ -95,13 +142,14 @@ try{
    if((await state()).versions.at(-1)?.template!=='custom')throw Error('Custom design was not applied');
    const customDownload=page.waitForEvent('download');
    await page.locator('a.review-download').click();await (await customDownload).saveAs(path.join(out,'custom.pptx'));
+   await saveReports('custom');
    await snap('08-custom-preview');r.customPreview=true;
  }
  await page.getByRole('button',{name:'Close full preview'}).click();
  await page.getByRole('button',{name:'Shared files',exact:true}).last().click();await snap('08-files');
  if (r.errors.length || r.external.length || r.rendered.length!==testCase.count || r.rendered.some(x=>x.w<1000||x.h<560||Math.abs(x.w/x.h-16/9)>0.01)) throw Error('Review browser.json for preview dimensions or browser errors');
  r.ok=true;
-}catch(e){r.ok=false;r.problem=String(e);r.visible=(await page.locator('body').innerText()).slice(-1800);await snap('browser-unfinished');process.exitCode=1}
+}catch(e){r.ok=false;r.problem=String(e).split('Call log:')[0].trim();r.visible=(await page.locator('body').innerText()).slice(-1800);await snap('browser-unfinished');process.exitCode=1}
 finally{
  save();console.log(JSON.stringify({ok:r.ok,error:r.problem,rendered:r.rendered?.length,slides:r.plan?.slides?.length}));
  await ctx.close();

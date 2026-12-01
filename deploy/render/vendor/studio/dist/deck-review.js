@@ -62,9 +62,21 @@
       small.textContent=(templates[v.template]||v.template)+'  /  '+v.slide_count+' slides';
       download.href=v.files.pptx;download.download=v.filename||'AMR-'+v.template+'-'+v.id+'.pptx';
       try{
-        const next=await window.DeckReader.open(v.files.pptx);
-        if(token!==tokens){next.close();return;}reader=next;
-        for(let i=0;i<next.count;i++){
+        let count=v.slide_count;
+        if(window.NATIVE_RENDERED_PAGES && Number.isInteger(count) && count>0){
+          // Prepare the authenticated draft on its host. The server already
+          // renders the pages, so the browser only needs the PNGs for review.
+          if(v.id==='preview'){
+            const prepared=await fetch(v.files.pptx,{method:'HEAD',credentials:'same-origin'});
+            if(!prepared.ok)throw Error('The PowerPoint preview could not be prepared.');
+          }
+        }else{
+          const next=await window.DeckReader.open(v.files.pptx);
+          if(token!==tokens){next.close();return;}
+          reader=next;count=next.count;
+        }
+        if(token!==tokens)return;
+        for(let i=0;i<count;i++){
           let paper,title,sourceLink;
           if(window.NATIVE_RENDERED_PAGES){
             paper=document.createElement('img');paper.className='native-preview-page';
@@ -72,13 +84,13 @@
             await paper.decode();
             title=v.rows?.[i]?.title||v.rows?.[i]?.deckTitle||(i===0?'Presentation':'Slide '+(i+1));
           }else{
-            ({paper,title,sourceLink}=await next.render(i));
+            ({paper,title,sourceLink}=await reader.render(i));
           }
           if(token!==tokens)return;
           const container=node('article','review-page');
-          container.setAttribute('aria-label','Slide '+(i+1)+' of '+next.count);container.append(paper);
+          container.setAttribute('aria-label','Slide '+(i+1)+' of '+count);container.append(paper);
           if(sourceLink)container.dataset.source=sourceLink;
-          const label=node('div','review-pagenum','Slide '+(i+1)+' of '+next.count);
+          const label=node('div','review-pagenum','Slide '+(i+1)+' of '+count);
           container.append(label);pages.append(container);papers.push(container);
           if (window.NATIVE_WORKSTATION_RENDERER && v.rows?.[i]?.kind === 'cover' && /\p{Script=Arabic}/u.test(title)) {
             const note=node('div','review-rtl-caption');
@@ -94,7 +106,11 @@
         }
         notify(window.NATIVE_TEAMS&&!window.NATIVE_RENDERED_PAGES?'Simplified preview. Open the PowerPoint to review complex graphics.':'');
         choose.disabled=!restyle;goto(0);
-      }catch(err){if(token===tokens)notify(err.message||'PowerPoint preview is unavailable.');}
+      }catch(err){
+        if(token!==tokens)return;
+        notify(err.message||'PowerPoint preview is unavailable.');
+        status.append(' ',btn('Retry preview',()=>load(v)));
+      }
     }
     function sourceToggle(){
       if(!drawer.hidden&&drawer.dataset.mode==='source'){hideDrawer();return;}

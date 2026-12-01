@@ -485,10 +485,13 @@ def create_app(host: StudioHost, *, render_teams=False):
                         host.evaluation.verify_inputs(host.evidence())
                     host.evaluation.activate(session,proof=body)
                     return {"active":True}
-                if not host.evaluation.operator_active(session):
-                    raise HTTPException(403,"This session has no active evaluation.")
-                if operation=="audit":
+                # The operator token remains necessary to read this boot's ledger
+                # after handoff. Reading it never claims or reactivates a grant.
+                active = host.evaluation.operator_active(session)
+                if operation=="audit" and (active or host.evaluation.closed and host.evaluation.provider):
                     return {**host.evaluation.provider.audit(),"releaseReceiptSha256":host.evaluation.scope["release_id"]}
+                if not active:
+                    raise HTTPException(403,"This session has no active evaluation.")
                 if operation=="card":
                     return host.evaluation.next_card(session)
                 if operation=="close":
@@ -562,7 +565,7 @@ def create_app(host: StudioHost, *, render_teams=False):
                 raise HTTPException(409, "The approved original picture could not be verified.") from exc
             return Response(content, media_type=row["visual"]["asset_mime_type"], headers={"Cache-Control":"private, no-store"})
 
-    @app.get("/api/preview/deck.pptx")
+    @app.api_route("/api/preview/deck.pptx", methods=["GET","HEAD"])
     def preview_deck(req: Request):
         s=host.lookup(req)
         with s.lock, host.native_slot(render_teams):

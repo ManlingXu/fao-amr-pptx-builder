@@ -389,7 +389,8 @@ class StudioService:
         if plan_edit:
             text = re.sub(r"\bplanned page\b", "page", text, flags=re.I).replace("提纲第","第")
         for action, pattern in (("why", conversation._EXPLAIN), ("move", conversation._MOVE),
-                                ("delete", conversation._DELETE), ("replace", conversation._REPLACE)):
+                                ("delete", conversation._DELETE), ("replace", conversation._REPLACE),
+                                ("replace", conversation._ARABIC_REPLACE)):
             match = pattern.fullmatch(text)
             if not match:
                 continue
@@ -430,6 +431,8 @@ class StudioService:
             plan = self._plan(state, query, 1, blocked, scope=replacement_scope or None) if self._native(state) else None
             picks = self._search(state, query, 1, blocked, scope=replacement_scope or None, storyline=plan)
             if not picks:
+                if pattern is conversation._ARABIC_REPLACE:
+                    return "لم أجد شريحة مصدر مؤهلة تطابق طلب الاستبدال.", False
                 return ("未找到可替换的证据。" if zh else "No eligible source slide matched that replacement."), False
             state.excluded.add(row["slide_id"])
             state.selected[pos] = picks[0]
@@ -438,6 +441,8 @@ class StudioService:
                 state.storyline[old_plan_position] = plan[0]
             if replacement_scope:
                 state.evidence_scope = {r["deck_id"] for r in state.selected}
+            if pattern is conversation._ARABIC_REPLACE:
+                return f"تم استبدال الشريحة {output_number}.", True
             return (f"已替换第 {output_number} 页。" if zh else f"Replaced slide {output_number}."), True
         return None
 

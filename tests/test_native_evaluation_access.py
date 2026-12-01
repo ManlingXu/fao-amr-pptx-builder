@@ -42,6 +42,9 @@ def test_one_owner_password_handoff_and_remaining_turns(tmp_path, monkeypatch):
         provider.call(**host.evaluation.scope,**args)
         closed=control(admin,"close").json()
         assert closed["calls"]==1 and closed["personalTrial"]["available"]
+        # A returning operator can reconcile spending after personal handoff.
+        assert other.post("/api/evaluation/audit",json={}).status_code==403
+        assert control(other,"audit").json()["calls"]==1
         assert not admin.get("/api/session").json()["nativeAgent"]
         assert control(admin,"activate").status_code==409
         assert login(owner,password).json()["personalTrial"]["remainingTurns"]==4
@@ -59,7 +62,10 @@ def test_one_owner_password_handoff_and_remaining_turns(tmp_path, monkeypatch):
                             "settings":{"model":"openai","count":2}}).json()
         assert planned["model_used"] and planned["slides"][0]["source_id"].endswith("2022")
         assert planned["nativeAgent"] and planned["personalTrial"]["remainingTurns"] == 3
-        owner.get("/api/preview/deck.pptx").raise_for_status()
+        preview=owner.head("/api/preview/deck.pptx")
+        preview.raise_for_status()
+        assert preview.content == b""
+        assert owner.get("/api/preview/deck.pptx").is_success
         assert owner.get("/api/session").json()["personalTrial"]["remainingTurns"] == 3
         provider._post = FixtureTransport()
         session=next(s for s in host.sessions.values() if s.session_id==owner.get("/api/session").json()["sessionId"])
