@@ -167,6 +167,16 @@ class KnowledgeCardStore:
         return {"objective": json.loads(row[0]), "visualAnnotation": json.loads(annotation[0])
                 if annotation and annotation[0] is not None else None, "cacheIdentity": identity}
 
+    def export_observations(self):
+        """Return operator-review artifacts bound to a reviewed original, image, model and prompt."""
+        records = []
+        for spec in load_pilot():
+            card = self.lookup(spec["sourceId"], spec["sha256"], spec["originalSlide"])
+            if card and card["visualAnnotation"] is not None:
+                records.append({"locator":card["objective"]["locator"], "cacheIdentity":card["cacheIdentity"],
+                                "status":"model-observed-unreviewed", "visualAnnotation":card["visualAnnotation"]})
+        return records
+
     def lookup_tool_card(self, source_id, sha256, original_slide, *, model=PILOT_MODEL):
         card = self.lookup(source_id, sha256, original_slide, model=model)
         if card is None:

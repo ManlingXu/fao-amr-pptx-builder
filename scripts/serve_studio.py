@@ -488,9 +488,12 @@ def create_app(host: StudioHost, *, render_teams=False):
                 if operation=="card":
                     return host.evaluation.next_card(session)
                 if operation=="close":
+                    from presentation_search.knowledge_cards import KnowledgeCardStore
+                    directory = os.getenv("PPT_AGENT_CARDS")
+                    cards = KnowledgeCardStore(directory).export_observations() if directory else []
                     offer=host.evaluation.close(allow_personal=bool(host.personal_password))
                     return {**host.evaluation.provider.audit(),"releaseReceiptSha256":host.evaluation.scope["release_id"],
-                            "personalTrial":offer}
+                            "personalTrial":offer, "knowledgeCards":cards}
                 raise HTTPException(404,"Unknown evaluation operation.")
         try:
             return await run_in_threadpool(run)

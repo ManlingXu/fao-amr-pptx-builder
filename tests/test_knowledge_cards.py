@@ -55,6 +55,10 @@ def test_cached_vision_skips_dispatch_after_restart_and_invalidates_changed_prom
     assert cards.annotate_pilot(BUNDLE, reopened, cards.PILOT_MODEL, reply)["cached"] == 12
     full = reopened.lookup(*locator(0))
     assert full["visualAnnotation"]["readingGuidance"] == "Simulated guidance."
+    saved = reopened.export_observations()
+    assert len(saved) == 12 and saved[0]["cacheIdentity"] == full["cacheIdentity"]
+    assert saved[0]["status"] == "model-observed-unreviewed"
+    assert saved[0]["visualAnnotation"] == full["visualAnnotation"]
     tool = reopened.lookup_tool_card(*locator(0))
     assert tool["visualAnnotation"]["status"] == "model-observed-unreviewed"
     assert "Simulated" not in json.dumps(tool)
