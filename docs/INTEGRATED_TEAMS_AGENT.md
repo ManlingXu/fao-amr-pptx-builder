@@ -1,5 +1,7 @@
 # Integrated Teams agent
 
+[Hosted staging acceptance, measured spend and remaining quality gaps](STAGING_ACCEPTANCE.md)
+
 ## Current release
 
 The complete index contains 4,621 verified original slides from 179 presentations. Native copying passes on 4,376 pages and 459 pages across 26 editions are currently exportable for the controlled demonstration. The new copier preserved classic PowerPoint comments on three additional pages, including author remapping and positions. The visual pilot identified the European Commission corporate signature on all 14 previously cleared pages of its teaching edition. Those pages require separate permission. All 21 pages of the edition remain searchable. A signed-in, edition-specific permission register supports authorized material without standardized licence metadata. [Release receipt](../examples/corpus_release/receipt.json) · [Visual rights review](PUBLISHER_RIGHTS_REVIEW.md) · [Comment verification](NATIVE_DRAWING_READINESS.md)

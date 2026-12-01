@@ -1,5 +1,7 @@
 # Development history
 
+On 1 December 2026 the protected Free staging service completed six model-assisted multilingual turns. The existing production service remained on its recorded release. [Staging acceptance and rollback rehearsal](STAGING_ACCEPTANCE.md)
+
 The integrated review branch subsequently verified 4,621 searchable, 4,376 technically copyable and 459 demonstration-exportable slides. Three recovered comment-bearing pages and the Commission logo review changed the previous counts. The branch also added budgeted reasoning, edition-bound visual cards and an independent multilingual comparison. [Integrated candidate](INTEGRATED_TEAMS_AGENT.md)
 
 An earlier 1 December 2026 Teams candidate reached 4,621 verified searchable pages and 467 native-eligible pages, restored source-level assets and measured curation across eleven briefs. [Release record](LEADERSHIP_READINESS.md)
