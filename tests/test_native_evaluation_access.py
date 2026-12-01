@@ -52,7 +52,7 @@ def test_one_owner_password_handoff_and_remaining_turns(tmp_path, monkeypatch):
         def select(result):
             context = json.loads(personal_transport.payloads[-1]["input"][0]["content"][0]["text"])
             result["output"][0].update(name="SelectSlides",
-                arguments=json.dumps({"pages":[context["candidates"][0]["key"]],"gap":False}))
+                arguments=json.dumps({"pages":[context["candidates"][0]["key"]],"gap":False,"title":"UK-VARSS surveillance"}))
         personal_transport.modify = select
         provider._post = personal_transport
         planned=owner.post("/api/chat",json={"message":"Personal survey briefing on UK-VARSS 2022",

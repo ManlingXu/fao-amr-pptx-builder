@@ -9,9 +9,12 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree as ET
 from pptx import Presentation
+from pptx.enum.text import MSO_ANCHOR
+from pptx.util import Pt
 
 from .assembly import A, P, R, PRES, COMMENTS, _Source, _classic_comments, _dims, _parse, _xml, assemble_slides
 from .providers.base import read_bounded
+from .cover_text import cover_font_size
 from .evidence_ingest import extract_pages
 from .reuse_eligibility import native_page_rights_flags
 
@@ -226,14 +229,22 @@ def _cover(path, topic, audience, language, size):
     deck=Presentation()
     deck.slide_width, deck.slide_height=size
     page=deck.slides.add_slide(deck.slide_layouts[0])
-    page.shapes.title.text=topic
-    page.placeholders[1].text=audience
-    for shape in (page.shapes.title,page.placeholders[1]):
+    width, height = size
+    for shape, text, top, box_height, preferred in (
+            (page.shapes.title, topic, .19, .45, 40), (page.placeholders[1], audience, .68, .16, 20)):
+        shape.left, shape.top = round(width*.075), round(height*top)
+        shape.width, shape.height = round(width*.85), round(height*box_height)
+        shape.text = text
+        shape.text_frame.word_wrap = True
+        shape.text_frame.vertical_anchor = MSO_ANCHOR.TOP
+        size_pt = cover_font_size(text, shape.width, shape.height, preferred)
         for para in shape.text_frame.paragraphs:
-            if re.search(r"[\u0600-\u06ff]", para.text):
+            if language.lower().startswith("ar") or re.search(r"[\u0600-\u06ff]", para.text):
                 props=para._p.get_or_add_pPr()
                 props.set("rtl","1")
                 props.set("algn","r")
+            for run in para.runs:
+                run.font.size = Pt(size_pt)
     deck.save(path)
 
 

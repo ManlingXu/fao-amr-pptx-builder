@@ -23,7 +23,8 @@ from .assembly import (
     A, CT, MAIN, P, PRES, R, REL, RID, _Draft, _Source, _dims, _parse,
     _read_rels, _relations, _rel, _rels_name, _xml,
 )
-from .template_profile import ROLES, direct_bounds, marginal_artwork, profile_design, public_profile, title_shape
+from .cover_text import cover_font_size
+from .template_profile import ROLES, direct_bounds, marginal_artwork, profile_design, public_profile, shape_name, title_shape
 
 POTX_MAIN = "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml"
 NOTICE = (
@@ -400,11 +401,10 @@ def _preserve_reason(slide, layout, master):
     return None
 
 
-def _write_role_title(shape, original, choice, text):
+def _write_role_title(shape, original, target, text):
     """Keep the source shape ID and one editable title; no sample text, fields or links."""
     if shape is None:
         raise ValueError("The generated cover needs a native title placeholder to receive the requested title.")
-    target = title_shape(choice.node) if choice and choice.node is not None else None
     if target is not None:
         transform = _shape_transform(target)
         if transform is not None and transform.find(A+"off") is not None and transform.find(A+"ext") is not None:
@@ -424,6 +424,8 @@ def _write_role_title(shape, original, choice, text):
         for attr in ("wrap", "anchor", "anchorCtr", "lIns", "tIns", "rIns", "bIns", "vert"):
             if attr in body_props.attrib:
                 bp.set(attr, body_props.get(attr))
+    bp.set("wrap", "square")
+    bp.set("anchor", "t")
     ET.SubElement(body, A+"lstStyle")
     old_p = reference.find(A+"p")
     old_run = old_p.find(A+"r/"+A+"rPr") if old_p is not None else None
@@ -463,6 +465,64 @@ def _write_role_title(shape, original, choice, text):
                     if len(child[0]) == 0:
                         props.append(deepcopy(child))
         ET.SubElement(run, A+"t").text = line
+
+
+def _fit_cover_box(shape, text, bounds, preferred, bottom):
+    x, y, width, height = bounds
+    settings = list(shape.iter(A+"rPr"))
+    if settings and settings[0].get("sz"):
+        preferred = int(settings[0].get("sz")) / 100
+    height = min(height, bottom-y)
+    if width <= 0 or height <= 0:
+        raise ValueError("The template has no usable space for its cover text.")
+    if cover_font_size(text, width, height, preferred) < round(preferred):
+        height = bottom-y
+    _set_transform(shape, _rect_transform((x,y,width,height)))
+    size = str(100*cover_font_size(text, width, height, preferred))
+    for run in shape.iter(A+"r"):
+        props = run.find(A+"rPr")
+        if props is None:
+            props = ET.Element(A+"rPr")
+            run.insert(0, props)
+        props.set("sz", size)
+
+
+def _fit_styled_cover(node, title, original_title, caption, choice, layout, master, text, width, height):
+    example = choice.node if choice else None
+    target_title = title_shape(example) if example is not None else None
+    _write_role_title(title, original_title, target_title, text)
+    title_box = _bounds(_resolved_transform(title, layout, master))
+    x, y, w, h = title_box
+    gap = round(.025*height)
+    bottom = round(.94*height)
+    for part in (node, layout, master):
+        for art in _tree(part):
+            box = direct_bounds(art)
+            if box and art is not title and _placeholder(art) is None:
+                ax, ay, aw, _ = box
+                if ax < x+w and ax+aw > x and ay >= y+h:
+                    bottom = min(bottom, ay-gap)
+    if caption is None:
+        _fit_cover_box(title, text, title_box, 40, bottom)
+        return
+    sample = next((s for s in _tree(example) if _role(s) == "subTitle" or
+                  re.search(r"sub[ -]?title|副标题|العنوان الفرعي",shape_name(s), re.I)), None) if example is not None else None
+    if sample is None:
+        sample = next((s for s in _tree(layout) if _role(s)=="subTitle"), None)
+    sample_box = None
+    if sample is not None:
+        try:
+            sample_box = _bounds(_resolved_transform(sample, layout, master))
+        except ValueError:
+            pass
+    if sample_box is None or sample_box[1] <= y+gap or sample_box[1] >= bottom-gap:
+        caption_y = min(max(round(height*.68), y+h+gap), bottom-round(.12*height))
+        sample_box = (x,caption_y,w,bottom-caption_y)
+    caption_text = "\n".join("".join(p.itertext(A+"t")) for p in caption.findall(P+"txBody/"+A+"p"))
+    _write_role_title(caption, deepcopy(caption), sample, caption_text)
+    _fit_cover_box(title, text, title_box, 40, sample_box[1]-gap)
+    _fit_cover_box(caption, caption_text, sample_box, 20, bottom)
+    _tree(node).append(caption)
 
 
 def _available_artwork(slide, layout, master, candidates, width, height):
@@ -657,6 +717,11 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
                 proxy = deepcopy(original_title)
                 _set_transform(proxy, deepcopy(_shape_transform(painted_title)))
                 _tree(target_node).append(proxy)
+        caption = None
+        if role == "cover" and presentation_title is not None:
+            caption = next((s for s in _tree(node) if _role(s) == "subTitle"), None)
+            if caption is not None:
+                _tree(node).remove(caption)
         _restyle_slide(
             node,
             old_layout_node,
@@ -676,7 +741,7 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
         if choice:
             _import_artwork(node, choice, template, prefix, new_rels)
         if role == "cover" and presentation_title is not None:
-            _write_role_title(original_title, title_before, choice, presentation_title)
+            _fit_styled_cover(node,original_title,title_before,caption,choice,target_node,master_node,presentation_title,width,height)
         blobs[part] = _xml(node)
         blobs[_rels_name(part)] = _xml(new_rels)
         used.append(_layout_name((target, target_node, None, master_node)))

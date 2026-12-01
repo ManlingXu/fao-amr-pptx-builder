@@ -53,7 +53,7 @@ def parse_template_request(message):
 
 
 def presentation_signature(state, slides, template_path):
-    material = [state.topic, state.settings, slides, [r["source_hash"] for r in state.selected]]
+    material = [state.topic, state.cover_title, state.settings, slides, [r["source_hash"] for r in state.selected]]
     if template_path and state.settings["template"] == "custom":
         material.append(hashlib.sha256(Path(template_path).read_bytes()).hexdigest())
     return hashlib.sha256(json.dumps(material, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
@@ -81,7 +81,7 @@ def _preview(service, state, upload):
         path = folder / "brief.pptx"
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             work = Path(temp)
-            version = publish(service.evidence.root, work, state.topic, state.selected, service._slides(state),
+            version = publish(service.evidence.root, work, state.cover_title or state.topic, state.selected, service._slides(state),
                               state.settings, upload, [], "preview", False, evidence=service.evidence)
             (work / version["id"] / version["files"]["pptx"]).replace(path)
     return {"artifact":"preview/brief.pptx", "slideCount":len(Presentation(path).slides)}
@@ -106,7 +106,7 @@ def _validate(service, state, upload):
     deck = Presentation(pptx)
     cover = service._cover_count(state)
     if (len(deck.slides) != len(records) or len(records) != cover + len(state.selected)
-            or cover and (records[0].get("kind") != "cover" or state.topic not in deck.slides[0]._element.xpath(".//a:t/text()"))):
+            or cover and (records[0].get("kind") != "cover" or (state.cover_title or state.topic) not in deck.slides[0]._element.xpath(".//a:t/text()"))):
         raise ValueError("The version's cover or slide count differs from the current plan.")
     refs = [{"source_id":r["deck_id"], "source_sha256":r["source_hash"], "page_number":r["slide_number"]}
             for r in state.selected]

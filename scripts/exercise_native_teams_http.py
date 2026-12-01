@@ -79,7 +79,7 @@ def verify(folder, plan, originals):
     ledger = json.loads((folder / "source-report.json").read_bytes())
     qa = json.loads((folder / "qa-report.json").read_bytes())
     assert len(deck.slides) == len(ledger) == len(plan["slides"]) + 1 and ledger[0]["kind"] == "cover"
-    assert plan["topic"] in deck.slides[0].shapes.title.text
+    assert (plan.get("cover") or {}).get("title", plan["topic"]) == deck.slides[0].shapes.title.text
     rtl = bool(deck.slides[0]._element.xpath('.//a:pPr[@rtl="1"]'))
     if plan["settings"]["language"] == "ar":
         assert rtl and re.search(r"[\u0600-\u06ff]", deck.slides[0].shapes.title.text)

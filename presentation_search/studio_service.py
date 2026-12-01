@@ -28,6 +28,7 @@ _INDEX_LOCK = Lock()
 @dataclass
 class StudioSession:
     topic: str = ""
+    cover_title: str = ""
     settings: dict = field(default_factory=lambda: dict(DEFAULTS))
     selected: list = field(default_factory=list)
     excluded: set = field(default_factory=set)
@@ -266,7 +267,7 @@ class StudioService:
                 **({"evidence_mode": True} if self.evidence else {}),
                 **({"native_reuse":True, "storyline":storyline,
                     "ranking_strategy":getattr(self.evidence.index, "strategy", "lexical-and-controlled-vocabulary"),
-                    "cover":({"title":state.topic,"audience":state.settings["audience"],
+                    "cover":({"title":state.cover_title or state.topic,"audience":state.settings["audience"],
                        "output_position":1} if self._cover_count(state) and state.selected else None)}
                     if self._native(state) else {})}
 
@@ -450,6 +451,7 @@ class StudioService:
             state.model_used = True
 
     def _new_outline(self, state, topic, reserve, zh):
+        state.cover_title = ""
         if not 1 <= len(topic) <= 500:
             raise ValueError("Please enter a topic of 1–500 characters.")
         state.topic = topic
@@ -488,7 +490,7 @@ class StudioService:
             if len(state.versions) >= 16:
                 raise ValueError("Download your existing versions and start another brief to generate more.")
             warnings = list(self.snapshot(state)["warnings"])
-            version = publish(self.evidence.root if self.evidence else self.corpus_dir, self.output_dir, state.topic,
+            version = publish(self.evidence.root if self.evidence else self.corpus_dir, self.output_dir, state.cover_title or state.topic,
                               state.selected, slides, state.settings, template_path, warnings, signature,
                               bool(state.adaptations), evidence=self.evidence)
             state.versions.append(version)
@@ -504,7 +506,7 @@ class StudioService:
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             work=Path(temp)
             output=work/"full-preview.pptx"
-            build_native(self.evidence,state.selected,self._slides(state),state.topic,state.settings,work,output)
+            build_native(self.evidence,state.selected,self._slides(state),state.cover_title or state.topic,state.settings,work,output)
             output.replace(folder/"brief.pptx")
         return folder/"brief.pptx"
 
@@ -513,12 +515,14 @@ class StudioService:
         if hasattr(agent_call,"check_request"):
             agent_call.check_request()
         if new:
+            state.cover_title = ""
             state.topic=message[:500]
             state.evidence_scope=self.evidence.edition_scope(state.topic)
             state.storyline, state.selected, state.excluded, state.adaptations = [], [], set(), {}
             state.pinned=False
         planner=NativePlanner(self,state,message,template_path)
         plan,gap=planner.run(agent_call)
+        state.cover_title=planner.title
         state.agent_trace=planner.trace
         state.model_used=bool(planner.trace)
         state.storyline=plan
@@ -562,6 +566,7 @@ class StudioService:
             candidate.pinned = True
             candidate.storyline = self._pinned_storyline(candidate)
             candidate.excluded, candidate.adaptations, candidate.warnings = set(), {}, []
+            candidate.cover_title = ""
             candidate.topic, candidate.model_used = topic, False
             count=len(candidate.selected)
             if self._native(candidate) and (count>1 or candidate.settings["count"]>1):

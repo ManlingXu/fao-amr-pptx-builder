@@ -66,8 +66,11 @@ def test_existing_json_index_and_explicit_compound_export(tmp_path):
             return {"name":"FindEditions","arguments":{"query":"UK-VARSS 2022"}}
         assert request["data"]["toolResults"][-1]["result"]["editions"][0]["id"].endswith("2022")
         key = request["data"]["candidates"][0]["key"]
-        return {"name":"GeneratePresentation","arguments":{"pages":[key],"gap":False}}
+        return {"name":"GeneratePresentation","arguments":{"pages":[key],"gap":False,"title":"UK-VARSS surveillance"}}
     result = service.turn(state,"Survey results in UK-VARSS 2022 and export the deck",
                           {"model":"openai","count":2},agent_call=reason)
     assert result["versions"] and result["agentTrace"][-1]["tool"] == "GeneratePresentation"
-    assert (service.output_dir/result["versions"][-1]["id"]/"brief.pptx").is_file()
+    from pptx import Presentation
+    pptx = service.output_dir/result["versions"][-1]["id"]/"brief.pptx"
+    assert result["cover"]["title"] == Presentation(pptx).slides[0].shapes.title.text == "UK-VARSS surveillance"
+    assert "export the deck" in state.topic
