@@ -74,3 +74,25 @@ def test_existing_json_index_and_explicit_compound_export(tmp_path):
     pptx = service.output_dir/result["versions"][-1]["id"]/"brief.pptx"
     assert result["cover"]["title"] == Presentation(pptx).slides[0].shapes.title.text == "UK-VARSS surveillance"
     assert "export the deck" in state.topic
+
+
+def test_select_schema_lists_only_issued_pages_and_research_recovers(tmp_path):
+    cfg, _, _ = library(tmp_path)
+    svc = StudioService(tmp_path, tmp_path/"drafts", **cfg)
+    state = svc.new_session()
+    calls = []
+    def reason(**request):
+        tools = {t["name"]:t for t in request["tools"]}
+        choices = tools["SelectSlides"]["parameters"]["properties"]["pages"]
+        assert choices["maxItems"] == request["data"]["sourceSlots"]
+        assert choices["items"]["enum"] == [r["key"] for r in request["data"]["candidates"]]
+        calls.append(True)
+        if len(calls) == 1:
+            return {"name":"InspectSlide","arguments":{"page":"unknown"}}
+        assert request["data"]["toolResults"][-1]["result"]["available"] is False
+        return {"name":"SelectSlides","arguments":{"pages":[choices["items"]["enum"][0]],"gap":False,
+                                                 "title":"Surveillance"}}
+    plan=svc.turn(state,"Survey in UK-VARSS 2022",{"model":"openai","count":2},agent_call=reason)
+    assert plan["model_used"] and len(calls)==2
+    assert svc.evidence.edition_scope("Source ID: vmd-uk-varss-2022.") == {"vmd-uk-varss-2022"}
+    assert svc.evidence.edition_scope("Source ID: missing-edition.") == {"missing-edition"}

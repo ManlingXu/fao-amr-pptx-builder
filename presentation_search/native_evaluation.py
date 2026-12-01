@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 from pathlib import Path
 import threading
 import time
@@ -21,11 +22,14 @@ def _utc_after(seconds):
 
 
 class NativeEvaluation:
-    def __init__(self, ledger, receipt, briefs):
+    def __init__(self, ledger, receipt, briefs, *, continuation_path=None):
         self.ledger, self.receipt, self.briefs = ledger, receipt, briefs
         self.lock = threading.RLock()
         self.owner = self.provider = self.scope = None
         self.used_messages = set()
+        self.submitted_messages = set()
+        self.continuation_path = continuation_path
+        self.challenge_nonce = secrets.token_hex(32)
         self.closed = False
         self.claim_deadline = self.personal_deadline = 0.0
         self.personal_owner = self.personal_expires = None
@@ -89,8 +93,20 @@ class NativeEvaluation:
                 if hashlib.file_digest(stream,"sha256").hexdigest()!=reviewed[name]["sha256"]:
                     raise ValueError("The live collection differs from the approved evaluation release.")
 
-    def activate(self, session):
+    def challenge(self, session):
+        from . import evaluation_continuation as spec
         with self.lock:
+            if (not self.continuation_path or self.provider or self.closed
+                    or os.getenv("PPT_AGENT_ACTIVATION_DISABLED") == "1"):
+                raise ValueError("The continuation cannot issue an activation challenge.")
+            spec.read_receipt(self.continuation_path,self.receipt,self.briefs)
+            return {"version":1,"boot":self.challenge_nonce,"session":hashlib.sha256(session.session_id.encode()).hexdigest(),
+                    "receiptSha256":spec.RECEIPT_SHA256}
+
+    def activate(self, session, *, proof=None):
+        with self.lock:
+            if os.getenv("PPT_AGENT_ACTIVATION_DISABLED") == "1" or (self.continuation_path and not proof):
+                raise ValueError("A new evaluation activation is unavailable.")
             if self.operator_active(session):
                 return
             if self.provider or self.closed:
@@ -98,17 +114,31 @@ class NativeEvaluation:
             key=os.getenv("OPENAI_API_KEY")
             if not key:
                 raise ValueError("The staging server has no OpenAI credential.")
-            provider=EvaluationProvider(key,ledger_path=self.ledger)
             release=hashlib.sha256(json.dumps(json.loads(self.receipt.read_bytes()),sort_keys=True,
                                                separators=(",",":"),ensure_ascii=False).encode()).hexdigest()
-            self.scope=dict(run_id="integrated-pilot-v1",operator_id=session.session_id,release_id=release)
-            provider.activate(**self.scope)
-            self.provider,self.owner=provider,session.session_id
             cases=json.loads(self.briefs.read_bytes())["cases"]
             self.allowed={case[field] for case in cases for field in ("brief","revision")}
+            carry = None
+            if self.continuation_path:
+                from . import evaluation_continuation as spec
+                from .knowledge_cards import KnowledgeCardStore
+                carry=spec.read_receipt(self.continuation_path,self.receipt,self.briefs)
+                spec.verify_grant(self.challenge(session),proof,carry)
+                store=KnowledgeCardStore(Path(os.environ["PPT_AGENT_CARDS"]))
+                store.restore_observations(Path(os.environ["PPT_AGENT_PILOT_BUNDLE"]),proof["knowledgeCards"])
+            scope=dict(run_id="integrated-pilot-v1",operator_id=session.session_id,release_id=release)
+            provider=EvaluationProvider(key,ledger_path=self.ledger)
+            provider.activate(**scope,carry_in=carry)
+            self.scope,self.provider,self.owner=scope,provider,session.session_id
 
     def for_turn(self, session, message):
         taken=False
+        with self.lock:
+            comparison = bool(self.continuation_path and self.operator_active(session))
+            if comparison and message in self.allowed:
+                self.submitted_messages.add(message)
+        steps = 2 if comparison else 3
+        sent = 0
         def approve():
             with self.lock:
                 if self.personal_session(session):
@@ -118,9 +148,11 @@ class NativeEvaluation:
                     return
                 raise ValueError("This message is outside the approved evaluation or remaining personal allowance.")
         def call(**kwargs):
-            nonlocal taken
+            nonlocal taken, sent
             with self.lock:
                 approve()
+                if sent >= steps:
+                    raise ValueError("This turn has used its reasoning steps.")
                 if not taken:
                     if self.personal_session(session):
                         self.remaining_turns -= 1
@@ -129,14 +161,16 @@ class NativeEvaluation:
                             raise ValueError("This approved brief or revision already ran.")
                         self.used_messages.add(message)
                     taken=True
+                sent += 1
                 return self.provider.call(**self.scope,**kwargs)
         call.check_request=approve
+        call.max_reasoning_steps=steps
         return call
 
     def next_card(self, session):
         from .knowledge_cards import (KnowledgeCardStore, VISION_SCHEMA, annotate_pilot, PILOT_MODEL)
         with self.lock:
-            if not self.operator_active(session):
+            if self.continuation_path or not self.operator_active(session):
                 raise ValueError("No active evaluation.")
             def vision(*,model,instructions,evidence,png_bytes):
                 if model != PILOT_MODEL:
@@ -153,7 +187,8 @@ class NativeEvaluation:
             if self.closed:
                 raise ValueError("This evaluation is already closed.")
             self.closed = True
-            if allow_personal and self.provider.can_plan(**self.scope):
+            comparison_done = not self.continuation_path or self.submitted_messages == self.allowed
+            if allow_personal and comparison_done and self.provider.can_plan(**self.scope):
                 self.claim_deadline = time.monotonic() + CLAIM_SECONDS
                 return {"available": True, "claimUntil": _utc_after(CLAIM_SECONDS), "maxTurns": PERSONAL_TURNS,
                         "sessionMinutes": PERSONAL_SECONDS // 60}

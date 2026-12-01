@@ -177,12 +177,50 @@ class KnowledgeCardStore:
                                 "status":"model-observed-unreviewed", "visualAnnotation":card["visualAnnotation"]})
         return records
 
+    def restore_observations(self, bundle_directory, observations):
+        """Recover metered annotations using the original pinned image, source and prompt."""
+        pins = _pins()
+        objectives, allowed, annotations = {}, {}, {}
+        for spec in load_pilot():
+            original, _, pin = _approved_bundle(bundle_directory, spec, pins)
+            raw = json_bytes(original)
+            if sha256(raw) != pin["objectiveSha256"]:
+                raise ValueError("Noncanonical objective card.")
+            objectives[pin["objectiveSha256"]] = raw
+            key, identity = _identity(spec, pin, PILOT_MODEL)
+            allowed[key] = original["locator"], identity
+        for row in observations:
+            if (not isinstance(row, dict) or set(row) != {"locator","cacheIdentity","status","visualAnnotation"}
+                    or row["status"] != "model-observed-unreviewed"):
+                raise ValueError("Invalid restored annotation.")
+            key = sha256(json_bytes(row["cacheIdentity"]))
+            if key in annotations or allowed.get(key) != (row["locator"], row["cacheIdentity"]):
+                raise ValueError("The annotation's source, image, model or prompt identity differs.")
+            annotations[key] = json_bytes(_validated(row["visualAnnotation"]))
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            for key, raw in db.execute("SELECT key,body FROM annotation WHERE body IS NOT NULL"):
+                if annotations.get(key) != raw:
+                    raise ValueError("Existing card differs from the approved continuation.")
+            for key, raw in objectives.items():
+                db.execute("INSERT OR IGNORE INTO objective VALUES(?,?)",(key,raw))
+                if db.execute("SELECT body FROM objective WHERE key=?",(key,)).fetchone()[0] != raw:
+                    raise ValueError("Existing objective differs from the reviewed source.")
+            for key, raw in annotations.items():
+                db.execute("INSERT INTO annotation VALUES(?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body "
+                           "WHERE annotation.body IS NULL",(key,raw))
+
     def lookup_tool_card(self, source_id, sha256, original_slide, *, model=PILOT_MODEL):
         card = self.lookup(source_id, sha256, original_slide, model=model)
         if card is None:
             return None
         objective, visual = card["objective"], card["visualAnnotation"]
         result = {k: objective[k] for k in ("locator", "subject", "audience", "purpose", "modalities", "checkedFields")}
+        spec = next(s for s in load_pilot() if s["sourceId"] == source_id
+                    and s["sha256"] == sha256 and s["originalSlide"] == original_slide)
+        inspection = spec.get("visualReview")
+        if inspection and inspection.get("imageSha256") == card["cacheIdentity"]["imageSha256"]:
+            result["renderInspection"] = inspection
         result["publicLicense"] = objective["rights"]["rightsStatus"]
         attribution = objective["rights"]["attribution"]
         result["publication"] = {"publisher": attribution["publisher"], "issued": attribution["issued"],

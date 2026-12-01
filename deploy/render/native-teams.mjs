@@ -1,7 +1,7 @@
 // Optional same-origin adapter for a provisioned, loopback presentation engine.
 // Only the Teams session contract crosses this boundary.
 const reads = /^\/api\/(?:session|status|history|files\/[\w.-]+\/[\w.-]+|preview\/[\w.:/-]+|rendered\/[\w.-]+\/\d+\.png)$/;
-const writes = /^\/api\/(?:chat|export|template|reset|login|logout|evaluation\/(?:activate|audit|card|close))$/;
+const writes = /^\/api\/(?:chat|export|template|reset|login|logout|evaluation\/(?:challenge|activate|audit|card|close))$/;
 
 export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
   if (!upstream) return null;

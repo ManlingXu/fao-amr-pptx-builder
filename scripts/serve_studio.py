@@ -129,7 +129,9 @@ class StudioHost:
         self.sessions = {}
         from presentation_search.native_evaluation import NativeEvaluation
         self.evaluation = NativeEvaluation(ledger_dir/"agent-evaluation.sqlite",
-                ROOT/"examples/corpus_release/receipt.json", ROOT/"examples/corpus_release/integrated-holdouts.json")
+                ROOT/"examples/corpus_release/receipt.json", ROOT/"examples/corpus_release/integrated-holdouts.json",
+                continuation_path=(ROOT/"examples/corpus_release/staging-continuation.json" if
+                    os.getenv("RENDER") == "true" or os.getenv("PPT_AGENT_CONTINUATION_REQUIRED") == "1" else None))
         self.events = deque(maxlen=80)
         self.timestamps = {}
         self.rpm = positive_env("PPT_STUDIO_RPM", 30, 1)
@@ -471,15 +473,17 @@ def create_app(host: StudioHost, *, render_teams=False):
                 or os.getenv("PPT_STUDIO_USE_CONTEXT")!="fao-internal-noncommercial-demo"
                 or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
             raise HTTPException(403,"Operator authorization is required.")
-        await payload(req)
+        body = await payload(req)
         def run():
             with session.lock:
                 if session.retired:
                     raise HTTPException(401,"Session ended.")
+                if operation=="challenge":
+                    return host.evaluation.challenge(session)
                 if operation=="activate":
                     if not host.evaluation.operator_active(session) and not host.evaluation.closed:
                         host.evaluation.verify_inputs(host.evidence())
-                    host.evaluation.activate(session)
+                    host.evaluation.activate(session,proof=body)
                     return {"active":True}
                 if not host.evaluation.operator_active(session):
                     raise HTTPException(403,"This session has no active evaluation.")
@@ -491,7 +495,10 @@ def create_app(host: StudioHost, *, render_teams=False):
                     from presentation_search.knowledge_cards import KnowledgeCardStore
                     directory = os.getenv("PPT_AGENT_CARDS")
                     cards = KnowledgeCardStore(directory).export_observations() if directory else []
-                    offer=host.evaluation.close(allow_personal=bool(host.personal_password))
+                    allow_personal=body.get("allowPersonal",True)
+                    if type(allow_personal) is not bool:
+                        raise HTTPException(400,"Invalid personal handoff option.")
+                    offer=host.evaluation.close(allow_personal=bool(host.personal_password) and allow_personal)
                     return {**host.evaluation.provider.audit(),"releaseReceiptSha256":host.evaluation.scope["release_id"],
                             "personalTrial":offer, "knowledgeCards":cards}
                 raise HTTPException(404,"Unknown evaluation operation.")

@@ -43,3 +43,15 @@ test('native readiness checks the local release without creating a user session'
   }
   assert.equal(await nativeTeamsAdapter(upstream,site,async()=>{throw Error('offline');}).ready(),false);
 });
+
+test('operator challenge uses the protected loopback route and scoped header', async () => {
+  const adapter=nativeTeamsAdapter(upstream, site, async (url, init) => {
+    assert.equal(url.pathname, '/api/evaluation/challenge');
+    assert.equal(init.headers.get('x-amr-evaluation'), 'test-authorization');
+    return Response.json({challenge:'test'});
+  });
+  const result=await adapter(new Request(site+'/api/evaluation/challenge', {
+    method:'POST', headers:{origin:site,'x-amr-evaluation':'test-authorization'}
+  }));
+  assert.equal(result?.status,200);
+});

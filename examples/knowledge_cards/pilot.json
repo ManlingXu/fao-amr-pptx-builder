@@ -9,6 +9,12 @@
     "field": {
       "object": 5,
       "excerpt": "need continuous reinforcement"
+    },
+    "visualReview": {
+      "imageSha256": "82e650ea1400ba1b89a3f624bcb584f74d1f9ba6e1e436a4049f78a557645174",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "Two columns compare education formats and limitations. The closing sentence overlaps the lower left list.",
+      "presentationNote": "Check the original at presentation size before using this page."
     }
   },
   {
@@ -21,6 +27,12 @@
     "field": {
       "object": 5,
       "excerpt": "Never share prescribed antibiotics"
+    },
+    "visualReview": {
+      "imageSha256": "1699a3c14cbe72a98d68b4b43dbbbfa123204cfd3d0ac86b59305a395a8382fa",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "Alternating colored rows present short recommendations, with a callout beneath them.",
+      "presentationNote": "The page works as an action summary."
     }
   },
   {
@@ -33,6 +45,12 @@
     "field": {
       "object": 3,
       "excerpt": "Do antibiotics treat viral infections such as the common cold?"
+    },
+    "visualReview": {
+      "imageSha256": "c09c573f151659abb43376d8dda4184a864189d2d745c884b0896731f8ab3835",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "Three numbered questions each show the correct answer below the options.",
+      "presentationNote": "Answers are already visible in a whole-slide preview."
     }
   },
   {
@@ -45,6 +63,12 @@
     "field": {
       "object": 4,
       "excerpt": "No colistin was sold for use in animals in 2022."
+    },
+    "visualReview": {
+      "imageSha256": "0f329a23553024b92a4d25bd5c79e36011068686e65ca8b5ee8e3fedda157403",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "A multi-series line chart uses a legend below the plot.",
+      "presentationNote": "Read years, units and the legend from the original before quoting a trend."
     }
   },
   {
@@ -57,6 +81,12 @@
     "field": {
       "object": 5,
       "excerpt": "Antibiotic usage by food-producing animal species"
+    },
+    "visualReview": {
+      "imageSha256": "2da3d44104c10e5c8379a13567a2e43f442b991d193c7147d253168961644cc7",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "A species-by-species display combines values and small time-series plots.",
+      "presentationNote": "The small labels need full-size viewing for comparison."
     }
   },
   {
@@ -69,6 +99,12 @@
     "field": {
       "object": 6,
       "excerpt": "Each bar shows the percentage of multi-drug resistant Escherichia coli isolates from broilers, turkeys and pigs weighted by PCU (secondary indicator), combined over two years."
+    },
+    "visualReview": {
+      "imageSha256": "cc4a6f042a8233f6eab1304f53b4026f34418b1971ca10aa20650dc924b6aa62",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "Bars and a line share the time axis and have separate vertical scales.",
+      "presentationNote": "Keep both axes and the original explanatory notes visible."
     }
   },
   {
@@ -81,6 +117,12 @@
     "field": {
       "object": 2,
       "excerpt": "Allows comparisons between systems and over time"
+    },
+    "visualReview": {
+      "imageSha256": "f41489e73d6ef2cd1d8592cad3f3132b49081da0e21537faef8d9261d242f65d",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "A single bullet list lays out reasons to harmonize survey tools.",
+      "presentationNote": "Use as a discussion of survey design."
     }
   },
   {
@@ -93,6 +135,12 @@
     "field": {
       "object": 2,
       "excerpt": "Include surveys with other value chain actors (prescribers, drug sellers)"
+    },
+    "visualReview": {
+      "imageSha256": "0532f6cd925b7e6e0e05635b986209c78430a17a964963ba3929bc40955dc035",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "A short recommendation list sits above a photograph.",
+      "presentationNote": "The photo illustrates the topic and carries no measured result."
     }
   },
   {
@@ -105,6 +153,12 @@
     "field": {
       "object": 2,
       "excerpt": "Capacity building is useful if incentives are in place"
+    },
+    "visualReview": {
+      "imageSha256": "9dd2272ddad69440ae69fce25cd1ae02775e79ebf9390bf492d40e93063876c1",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "Two columns consider regulation and training, with a stool illustration between them.",
+      "presentationNote": "Preserve the country context of the examples."
     }
   },
   {
@@ -117,6 +171,12 @@
     "field": {
       "object": 3,
       "excerpt": "Interventions are affordable | Don’t know"
+    },
+    "visualReview": {
+      "imageSha256": "92f5b3f73d4e0df5ab395c35255b6f9944a08a5dec61cbe3daad1690b97d59bc",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "A two-column question-and-answer table highlights uncertainty.",
+      "presentationNote": "Preserve the uncertainty in each row."
     }
   },
   {
@@ -129,6 +189,12 @@
     "field": {
       "object": 1,
       "excerpt": "Jointly engage agriculture and health policy makers and other stakeholders in order to support One Health solutions"
+    },
+    "visualReview": {
+      "imageSha256": "0ae0493730d324ddeed8cfb73a1a2a06c1da7bbcd561cfbb51c6d774a57ad181",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "A text list below a policy heading identifies areas for joint action.",
+      "presentationNote": "The original heading establishes whose position is being presented."
     }
   },
   {
@@ -141,6 +207,12 @@
     "field": {
       "object": 2,
       "excerpt": "Restricting OTC sales may exacerbate existing health inequities"
+    },
+    "visualReview": {
+      "imageSha256": "4f618b347e0f8573dac15b359af58609253a21a79b27e8beda52e2429de34f9c",
+      "reviewMethod": "Codex visual inspection of the pinned render",
+      "layoutObservation": "A short bullet list gives examples of possible unintended consequences.",
+      "presentationNote": "Preserve the conditional language when discussing these examples."
     }
   }
 ]

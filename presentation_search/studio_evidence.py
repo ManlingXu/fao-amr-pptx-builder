@@ -450,7 +450,7 @@ class StudioEvidence:
         scope = {k for k in self.sources if re.search(r"(?<![\w-])"+re.escape(k)+r"(?![\w-])", query, re.I)}
         # Preserve even an unknown explicitly named ID. An empty lookup must
         # report the missing edition instead of widening to a global search.
-        scope.update(s.casefold() for s in re.findall(
+        scope.update(s.casefold() if s.casefold() in self.sources else s.casefold().rstrip(".") for s in re.findall(
             r"\b(?:source[_ ]id|edition[_ ]id)\s*[:=]\s*([a-z0-9][a-z0-9._-]{0,119})", query, re.I))
         years = {next(v for v in match.groups() if v) for match in _REPORT_YEAR.finditer(query)}
         if years:

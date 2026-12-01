@@ -62,6 +62,7 @@ def test_cached_vision_skips_dispatch_after_restart_and_invalidates_changed_prom
     tool = reopened.lookup_tool_card(*locator(0))
     assert tool["visualAnnotation"]["status"] == "model-observed-unreviewed"
     assert "Simulated" not in json.dumps(tool)
+    assert tool["renderInspection"]["imageSha256"] == full["cacheIdentity"]["imageSha256"]
     monkeypatch.setattr(cards, "VISION_INSTRUCTIONS", cards.VISION_INSTRUCTIONS + " Revision.")
     assert reopened.lookup(*locator(0))["visualAnnotation"] is None
     assert cards.annotate_pilot(BUNDLE, reopened, cards.PILOT_MODEL, reply, max_calls=1)["calls"] == 1

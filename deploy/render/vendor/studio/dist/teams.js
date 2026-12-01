@@ -743,7 +743,7 @@
   function loginDialog() {
     const form=el('form'),grid=el('div',null,'form-grid'),error=el('p',null,'error-msg');
     error.setAttribute('role','alert');
-    const role=selectField('Your role',[['user','Participant'],['developer','Developer']], 'user',grid,true);
+    const role=nativeTeams?{value:'user'}:selectField('Your role',[['user','Participant'],['developer','Developer']], 'user',grid,true);
     const pw=field('Access password','password','',grid,true);pw.required=true;pw.autocomplete='current-password';
     const footer=el('div',null,'form-foot'),submit=el('button','Sign in','regular-btn primary');submit.type='submit';
     form.append(el('p','Enter the access password provided by the person running this demo.'),grid,error,footer);footer.append(submit);

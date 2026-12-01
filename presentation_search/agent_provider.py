@@ -172,6 +172,9 @@ class EvaluationProvider:
             db.execute("CREATE TABLE IF NOT EXISTS request_ids(id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS receipts(call_id TEXT PRIMARY KEY, http_status INTEGER, response_id TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS handoff(id INTEGER PRIMARY KEY CHECK(id=1))")
+            db.execute("CREATE TABLE IF NOT EXISTS carry_in(receiptSha256 TEXT PRIMARY KEY, calls INTEGER, "
+                       "imageCalls INTEGER, costNanousd INTEGER)")
+            db.execute("CREATE TABLE IF NOT EXISTS diagnostics(call_id TEXT PRIMARY KEY, function_name TEXT, error_class TEXT)")
 
     @contextmanager
     def _transaction(self):
@@ -180,7 +183,7 @@ class EvaluationProvider:
             db.execute("BEGIN IMMEDIATE")
             yield db
 
-    def activate(self, *, run_id, operator_id, release_id):
+    def activate(self, *, run_id, operator_id, release_id, carry_in=None):
         scope = _scope(run_id, operator_id, release_id)
         if not self._key or not self._boot or self._pid != os.getpid():
             raise ValueError("The evaluation cannot be activated.")
@@ -188,6 +191,21 @@ class EvaluationProvider:
             if db.execute("SELECT id FROM evaluation").fetchone():
                 raise ValueError("This evaluation ledger has already been activated.")
             db.execute("INSERT INTO evaluation(id,scope,owner) VALUES(1,?,?)", (scope, _digest(self._boot)))
+            if carry_in is not None:
+                from . import evaluation_continuation as spec
+                if (spec.checksum(carry_in) != spec.RECEIPT_SHA256 or carry_in["runId"] != run_id
+                        or carry_in["releaseReceiptSha256"] != release_id):
+                    raise ValueError("Unverified historical accounting.")
+                rows = carry_in["attempts"]
+                for a in rows:
+                    db.execute("""INSERT INTO attempts(fingerprint,call_id,model,reserved,status,input_tokens,
+                               cached_tokens,output_tokens,cost,latency_ms,hits) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                               ("settled/" + a["call_id"], a["call_id"], a["model"], a["reservedNanousd"],
+                                a["status"], a["input_tokens"], a["cached_tokens"], a["output_tokens"],
+                                a["costNanousd"], a["latency_ms"], a["hits"]))
+                    db.execute("INSERT INTO receipts VALUES(?,?,?)",(a["call_id"],a["http_status"],a["response_id"]))
+                db.execute("INSERT INTO carry_in VALUES(?,?,?,?)",(spec.RECEIPT_SHA256,len(rows),
+                           sum(a["model"] == NANO for a in rows),carry_in["costNanousd"]))
 
     def close(self):
         with self._lock, self._transaction() as db:
@@ -288,22 +306,33 @@ class EvaluationProvider:
         started = time.monotonic()
         reply, usage, status = None, None, "transport_error"
         http_status, response_id = None, None
+        function_name, error_class = None, "transport"
         try:
             response = self._post(ENDPOINT, headers={"Authorization": "Bearer " + self._key},
                                   json=body, timeout=httpx.Timeout(50, connect=10), follow_redirects=False)
             status = "http_error"
+            error_class = "http"
             http_status = response.status_code
             response.raise_for_status()
             status = "invalid_response"
+            error_class = "response_format"
             result = response.json()
             remote_id = result.get("id")
             if isinstance(remote_id, str) and re.fullmatch(r"resp_[a-zA-Z0-9_-]{1,128}", remote_id):
                 response_id = remote_id
             usage = _usage(result, model, body["max_output_tokens"])
+            error_class = "usage_unverified"
             if usage is not None:
+                error_class = "function_output" if result.get("status") == "completed" else "response_incomplete"
+                calls = [item for item in result.get("output",[]) if isinstance(item,dict) and item.get("type") == "function_call"]
+                if len(calls) == 1 and isinstance(calls[0].get("name"),str) and calls[0]["name"] in schemas:
+                    function_name = calls[0]["name"]
+                    if result.get("status") == "completed":
+                        error_class = "function_arguments"
                 candidate = _function_call(result, schemas)
                 reply = _json(candidate).encode()
                 status = "completed"
+                error_class = None
         except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
             pass
         finally:
@@ -313,6 +342,7 @@ class EvaluationProvider:
                            output_tokens=?,cost=?,cached_reply=? WHERE call_id=? AND status='pending'""",
                            (status, elapsed, *(usage or (None,) * 4), reply, call_id))
                 db.execute("INSERT INTO receipts VALUES(?,?,?)", (call_id, http_status, response_id))
+                db.execute("INSERT INTO diagnostics VALUES(?,?,?)", (call_id, function_name, error_class))
         if reply is None:
             raise ValueError("The Responses attempt did not produce a usable function call.")
         return {**json.loads(reply), "call_id": call_id, "cached": False}
@@ -321,8 +351,9 @@ class EvaluationProvider:
         """Return aggregate and per-attempt metadata safe for an operator's evaluation report."""
         with self._transaction() as db:
             rows = db.execute("""SELECT call_id,model,status,latency_ms,input_tokens,cached_tokens,
-                              output_tokens,reserved,cost,hits,http_status,response_id FROM attempts
-                              LEFT JOIN receipts USING(call_id) ORDER BY attempts.rowid""").fetchall()
+                              output_tokens,reserved,cost,hits,http_status,response_id,function_name,error_class FROM attempts
+                              LEFT JOIN receipts USING(call_id) LEFT JOIN diagnostics USING(call_id) ORDER BY attempts.rowid""").fetchall()
+            prior = db.execute("SELECT * FROM carry_in").fetchone()
         attempts, costs, committed, hits = [], 0, 0, 0
         for row in rows:
             entry = dict(row)
@@ -335,4 +366,4 @@ class EvaluationProvider:
             attempts.append(entry)
         return {"calls": len(rows), "call_limit": CALL_LIMIT, "usd_limit": USD_LIMIT,
                 "cache_hits": hits, "cost_usd": costs / BILLION, "committed_usd": committed / BILLION,
-                "attempts": attempts}
+                "attempts": attempts, **({"carryIn": dict(prior)} if prior else {})}
