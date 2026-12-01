@@ -32,7 +32,8 @@ def cover_font_size(text, width, height, preferred):
         lines.append(words)
     usable_width = max(1, width/12700-15)
     usable_height = max(1, height/12700-8)
-    for size in range(max(1, round(preferred)), 0, -1):
+    largest = max(1, min(round(preferred), int(usable_height / 1.35), 4000))
+    for size in range(largest, 0, -1):
         capacity = usable_width / size
         rows = 0
         for words in lines:
