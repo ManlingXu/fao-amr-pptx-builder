@@ -128,10 +128,13 @@ class StudioHost:
         self.native_capacity = threading.BoundedSemaphore(2)
         self.sessions = {}
         from presentation_search.native_evaluation import NativeEvaluation
+        from presentation_search.acceptance_evaluation import AcceptanceEvaluation
         self.evaluation = NativeEvaluation(ledger_dir/"agent-evaluation.sqlite",
                 ROOT/"examples/corpus_release/receipt.json", ROOT/"examples/corpus_release/integrated-holdouts.json",
                 continuation_path=(ROOT/"examples/corpus_release/staging-continuation.json" if
                     os.getenv("RENDER") == "true" or os.getenv("PPT_AGENT_CONTINUATION_REQUIRED") == "1" else None))
+        self.acceptance = AcceptanceEvaluation(ledger_dir / "automated-acceptance.sqlite",
+                self.evaluation.receipt, ROOT / "examples/corpus_release/staging-acceptance.pub")
         self.events = deque(maxlen=80)
         self.timestamps = {}
         self.rpm = positive_env("PPT_STUDIO_RPM", 30, 1)
@@ -172,9 +175,11 @@ class StudioHost:
         return bool(not self.evidence_config and os.getenv("PPT_STUDIO_ENABLE_OPENAI") == "1" and os.getenv("OPENAI_API_KEY")
                     and (role == "developer" or role == "user" and os.getenv("PPT_STUDIO_GUEST_OPENAI") == "1"))
 
-    def release(self, s):
+    def release(self, s, *, preserve_acceptance=False):
         # A file or turn already in progress may finish before its directory is reclaimed.
         with s.lock:
+            if not preserve_acceptance and self.acceptance.holder(s):
+                self.acceptance.close(s)
             s.retired = True
             shutil.rmtree(s.folder, ignore_errors=True)
 
@@ -233,11 +238,11 @@ class StudioHost:
                     return token, s
         return self.new(role)
 
-    def remove(self, request):
+    def remove(self, request, *, preserve_acceptance=False):
         with self.lock:
             old = self.sessions.pop(request.cookies.get(COOKIE), None)
         if old:
-            self.release(old)
+            self.release(old, preserve_acceptance=preserve_acceptance)
 
     def limit(self, request, bucket, ceiling):
         ip = request.client.host if request.client else "local"
@@ -262,7 +267,7 @@ class StudioHost:
 
     def status(self, s):
         role = s.role if s else None
-        native_agent = self.evaluation.active(s)
+        native_agent = self.evaluation.active(s) or self.acceptance.active(s)
         return {"authenticated": bool(s), "role": role, "sessionId": s.session_id if s else None,
                 "requiresLogin": not bool(s), "modelAvailable": self.enabled(role) or native_agent,
                 "nativeAgent":native_agent,
@@ -435,6 +440,8 @@ def create_app(host: StudioHost, *, render_teams=False):
             host.record("Sign in", "Declined")
             raise HTTPException(401, "Check the role and password.")
         host.evaluation.end_personal(previous)
+        if host.acceptance.holder(previous):
+            host.acceptance.close(previous)
         token, s = await run_in_threadpool(host.sign_in, req, role)
         host.record("Sign in", "Accepted")
         return signed(req, token, s)
@@ -442,7 +449,10 @@ def create_app(host: StudioHost, *, render_teams=False):
     @app.post("/api/logout")
     async def logout(req: Request):
         await payload(req)
-        host.evaluation.end_personal(host.lookup(req, False))
+        previous = host.lookup(req, False)
+        host.evaluation.end_personal(previous)
+        if host.acceptance.holder(previous):
+            host.acceptance.close(previous)
         await run_in_threadpool(host.remove, req)
         response = JSONResponse(host.status(None))
         response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
@@ -458,12 +468,17 @@ def create_app(host: StudioHost, *, render_teams=False):
                 raise HTTPException(401, "Session ended.")
             operator = host.evaluation.operator_active(s)
             personal = host.evaluation.personal_session(s)
-            host.remove(req)
+            acceptance_id = s.session_id if host.acceptance.holder(s) else None
+            host.remove(req, preserve_acceptance=bool(acceptance_id))
             token, s = host.new(s.role)
             if operator:
                 host.evaluation.owner=s.session_id
             if personal:
                 host.evaluation.personal_owner=s.session_id
+            if acceptance_id:
+                # The signed operator starts a fresh chat and rotates the HTTP cookie.
+                # Its grant remains bound to the same operator session and ledger.
+                s.session_id = acceptance_id
         return signed(req, token, s)
 
     @app.post("/api/evaluation/{operation}")
@@ -481,6 +496,8 @@ def create_app(host: StudioHost, *, render_teams=False):
                 if operation=="challenge":
                     return host.evaluation.challenge(session)
                 if operation=="activate":
+                    if host.acceptance.holder(session):
+                        raise HTTPException(403,"Use a separate session for the historical evaluation.")
                     if not host.evaluation.operator_active(session) and not host.evaluation.closed:
                         host.evaluation.verify_inputs(host.evidence())
                     host.evaluation.activate(session,proof=body)
@@ -510,13 +527,49 @@ def create_app(host: StudioHost, *, render_teams=False):
         except (ValueError,RuntimeError) as exc:
             raise HTTPException(409,str(exc)) from exc
 
+    @app.post("/api/acceptance/{operation}")
+    async def accept(req: Request, operation: str):
+        session = host.lookup(req)
+        grant = host.acceptance
+        if (not render_teams or not host.evidence_config or host.local_auto or session.role != "user"
+                or not grant.configured() or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
+            raise HTTPException(403, "Staging operator authorization is required.")
+        body = await payload(req)
+
+        def run():
+            with session.lock:
+                if session.retired or session.role != "user":
+                    raise HTTPException(401, "Session ended.")
+                if operation == "audit" and not body:
+                    return grant.audit()
+                if operation == "close" and not body:
+                    grant.close(session)
+                    return grant.audit()
+                if (host.evaluation.personal_holder(session) or host.evaluation.owner == session.session_id):
+                    raise HTTPException(403, "Use a separate operator session for this grant.")
+                if operation == "challenge" and not body:
+                    host.evaluation.verify_inputs(host.evidence())
+                    return grant.challenge(session)
+                if operation == "activate":
+                    host.evaluation.verify_inputs(host.evidence())
+                    grant.activate(session, body)
+                    return {"active": True}
+                raise HTTPException(400, "Invalid acceptance operation or parameters.")
+        try:
+            return await run_in_threadpool(run)
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, "Staging acceptance records are unavailable.") from None
+
     def present_turn(s, action, message, settings, selection=None):
         with s.lock, host.native_slot(render_teams and action != "history"):
             if s.retired:
                 raise HTTPException(401, "This session has ended.")
             # The personal owner can finish a deterministic export even after the last
             # planning turn. The callback below checks the entitlement before any reasoning.
-            native_session = host.evaluation.operator_active(s) or host.evaluation.personal_holder(s)
+            acceptance_session = host.acceptance.holder(s)
+            native_session = host.evaluation.operator_active(s) or host.evaluation.personal_holder(s) or acceptance_session
             if settings.get("model") == "openai" and not (host.enabled(s.role) or native_session):
                 raise HTTPException(403, "OpenAI is disabled for this role.")
             custom = s.folder / "template.pptx"
@@ -529,7 +582,9 @@ def create_app(host: StudioHost, *, render_teams=False):
                     data = s.service.snapshot(s.state)
                 else:
                     extras = {"selection": selection} if selection is not None else {}
-                    if native_session:
+                    if acceptance_session:
+                        extras["agent_call"] = host.acceptance.for_turn(s)
+                    elif native_session:
                         extras["agent_call"] = host.evaluation.for_turn(s,message)
                     data = s.service.turn(s.state, message, settings, action=action, reserve_model=authorize_model,
                                           template_path=custom if custom.is_file() else None, **extras)

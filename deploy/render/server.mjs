@@ -3,7 +3,7 @@ import { open, readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { nativeTeamsAdapter } from './native-teams.mjs';
+import { nativeTeamsAdapter, operatorRoute } from './native-teams.mjs';
 
 const libraryPath = /^\/(?:library\/?$|(?:sources|evidence|coverage|build|assets)(?:\/|$)|api\/(?:v1(?:\/|$)|health$|mcp$)|mcp$|openapi(?:-v2)?\.json$|mcp-connector\.swagger\.json$|robots\.txt$|sitemap\.xml$|404\.html$)/;
 const allowedHeaders = ['accept','accept-language','content-type','content-length','cookie','origin','sec-fetch-site','if-none-match','idempotency-key','mcp-protocol-version','mcp-method','mcp-name','mcp-session-id','last-event-id','authorization'];
@@ -72,7 +72,7 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
         const value = input.headers[name];
         if (typeof value === 'string') headers.set(name,value);
       }
-      if (nativeTeams && !libraryRequest && u.pathname.startsWith('/api/evaluation/') &&
+      if (nativeTeams && !libraryRequest && operatorRoute(input.method, u) &&
           typeof input.headers['x-amr-evaluation'] === 'string') {
         headers.set('x-amr-evaluation',input.headers['x-amr-evaluation']);
       }

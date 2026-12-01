@@ -59,6 +59,16 @@ async function openDraftPreview(){
    await page.getByRole('button',{name:'Close full preview'}).click();
  }
 }
+async function waitForExportPreview(response) {
+ const version=(await response.json()).versions.at(-1);
+ if(!version?.id)throw Error('Missing published version');
+ await page.waitForFunction(({id,count})=>{
+   const dialog=document.querySelector('dialog.deck-review');
+   const images=[...dialog.querySelectorAll('.review-page img')];
+   return dialog.dataset.readyVersion===id && images.length===count &&
+     images.every(img=>img.complete && img.naturalWidth>0 && img.src.includes('/'+id+'/'));
+ },{id:version.id,count:testCase.count},{timeout:200000});
+}
 try{
  await page.goto(origin+'/',{waitUntil:'domcontentloaded'});r.browser=ctx.browser().version();save();
  if(process.env.PPT_STUDIO_USER_PASSWORD){
@@ -127,7 +137,7 @@ try{
  await page.getByRole('button',{name:'Change template',exact:true}).click();
  await page.locator('.review-drawer select').selectOption('nsa');await snap('06-template');
  const exportReady=page.waitForResponse(x=>new URL(x.url()).pathname==='/api/export'&&x.status()===200,{timeout:160000});
- await page.getByRole('button',{name:'Apply & preview',exact:true}).click();await exportReady;
+ await page.getByRole('button',{name:'Apply & preview',exact:true}).click();await waitForExportPreview(await exportReady);
  await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});r.restyled=await state();
  await snap('07-nsa-preview');save();
  const nextWait=page.waitForEvent('download');await page.locator('a.review-download').click();await (await nextWait).saveAs(path.join(out,'NSA.pptx'));
@@ -137,7 +147,7 @@ try{
    await page.locator('.review-drawer select').selectOption('custom');
    await page.locator('.review-drawer input[type=file]').setInputFiles(process.env.STUDIO_CUSTOM_TEMPLATE);
    const customExport=page.waitForResponse(x=>new URL(x.url()).pathname==='/api/export' && x.ok(),{timeout:180000});
-   await page.getByRole('button',{name:'Apply & preview',exact:true}).click();await customExport;
+   await page.getByRole('button',{name:'Apply & preview',exact:true}).click();await waitForExportPreview(await customExport);
    await page.locator('.review-page').nth(testCase.count-1).waitFor({timeout:240000});
    if((await state()).versions.at(-1)?.template!=='custom')throw Error('Custom design was not applied');
    const customDownload=page.waitForEvent('download');

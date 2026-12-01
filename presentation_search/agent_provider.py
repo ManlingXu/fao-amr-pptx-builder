@@ -11,6 +11,7 @@ import sqlite3
 import threading
 import time
 from contextlib import closing, contextmanager
+from pathlib import Path
 
 import httpx
 
@@ -153,6 +154,10 @@ def _function_call(result, schemas):
 class EvaluationProvider:
     """The host creates one provider. Only an authenticated operator may activate its ledger."""
 
+    call_limit = CALL_LIMIT
+    image_limit = IMAGE_LIMIT
+    nanousd_limit = USD_LIMIT * BILLION
+
     def __init__(self, api_key, *, ledger_path, post=None):
         self._key = api_key
         self._path = ledger_path
@@ -217,14 +222,14 @@ class EvaluationProvider:
             "SELECT 1 FROM evaluation WHERE scope=? AND owner=? AND closed=0",
             (scope, _digest(self._boot))).fetchone() is not None
 
-    @staticmethod
-    def _allowance(db, model, max_output):
+    def _allowance(self, db, model, max_output):
         calls, committed, images = db.execute(
             "SELECT COUNT(*), COALESCE(SUM(COALESCE(cost,reserved)),0), "
             "COUNT(CASE WHEN model=? THEN 1 END) FROM attempts", (NANO,)).fetchone()
         # Bound images, schemas and all provider framing at the uncached full-context rate.
         amount = CONTEXT_LIMIT * RATES[model][0] + max_output * RATES[model][2]
-        if calls < CALL_LIMIT and committed + amount <= USD_LIMIT * BILLION and (model != NANO or images < IMAGE_LIMIT):
+        if (calls < self.call_limit and committed + amount <= self.nanousd_limit
+                and (model != NANO or images < self.image_limit)):
             return amount
         return 0
 
@@ -349,7 +354,14 @@ class EvaluationProvider:
 
     def audit(self):
         """Return aggregate and per-attempt metadata safe for an operator's evaluation report."""
-        with self._transaction() as db:
+        return self.read_audit(self._path)
+
+    @classmethod
+    def read_audit(cls, ledger_path):
+        uri = Path(ledger_path).resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
             rows = db.execute("""SELECT call_id,model,status,latency_ms,input_tokens,cached_tokens,
                               output_tokens,reserved,cost,hits,http_status,response_id,function_name,error_class FROM attempts
                               LEFT JOIN receipts USING(call_id) LEFT JOIN diagnostics USING(call_id) ORDER BY attempts.rowid""").fetchall()
@@ -364,6 +376,6 @@ class EvaluationProvider:
             committed += cost if cost is not None else reserve
             hits += entry["hits"]
             attempts.append(entry)
-        return {"calls": len(rows), "call_limit": CALL_LIMIT, "usd_limit": USD_LIMIT,
+        return {"calls": len(rows), "call_limit": cls.call_limit, "usd_limit": cls.nanousd_limit / BILLION,
                 "cache_hits": hits, "cost_usd": costs / BILLION, "committed_usd": committed / BILLION,
                 "attempts": attempts, **({"carryIn": dict(prior)} if prior else {})}

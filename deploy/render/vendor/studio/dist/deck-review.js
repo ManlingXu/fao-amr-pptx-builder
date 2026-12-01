@@ -56,6 +56,7 @@
     };
     async function load(v){
       const token=++tokens;
+      delete dia.dataset.readyVersion;
       hideDrawer();notify('Opening PowerPoint…');choose.disabled=true;source.disabled=true;
       reader?.close();reader=null;active=v;toc.replaceChildren();pages.replaceChildren();papers=[];navs=[];
       versions.replaceChildren(...list.map(item=>{const op=node('option','','Version '+item.id.replace(/^v/,'')+' · '+(templates[item.template]||item.template));op.value=item.id;return op;}));versions.value=v.id;
@@ -81,7 +82,13 @@
           if(window.NATIVE_RENDERED_PAGES){
             paper=document.createElement('img');paper.className='native-preview-page';
             paper.alt='Rendered PowerPoint slide '+(i+1);paper.src='/api/rendered/'+encodeURIComponent(v.id)+'/'+(i+1)+'.png';
-            await paper.decode();
+            try{await paper.decode();}
+            catch(error){
+              if(token!==tokens)return;
+              // Retry a single read after an interrupted image transfer.
+              paper.src='/api/rendered/'+encodeURIComponent(v.id)+'/'+(i+1)+'.png?retry=1';
+              await paper.decode();
+            }
             title=v.rows?.[i]?.title||v.rows?.[i]?.deckTitle||(i===0?'Presentation':'Slide '+(i+1));
           }else{
             ({paper,title,sourceLink}=await reader.render(i));
@@ -105,7 +112,7 @@
           jump.setAttribute('aria-label','Slide '+(i+1)+': '+title);navs.push(jump);toc.append(jump);
         }
         notify(window.NATIVE_TEAMS&&!window.NATIVE_RENDERED_PAGES?'Simplified preview. Open the PowerPoint to review complex graphics.':'');
-        choose.disabled=!restyle;goto(0);
+        choose.disabled=!restyle;goto(0);dia.dataset.readyVersion=v.id;
       }catch(err){
         if(token!==tokens)return;
         notify(err.message||'PowerPoint preview is unavailable.');

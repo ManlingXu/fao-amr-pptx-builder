@@ -14,6 +14,23 @@ from presentation_search.studio_service import StudioService
 from scripts.serve_studio import StudioHost, create_app
 
 
+def test_agent_export_respects_a_deliberately_short_selection(tmp_path):
+    config, _, _ = library(tmp_path)
+    path = config["evidence_catalogue"]
+    register = json.loads(path.read_bytes())
+    for row in register:
+        row["license"] = "CC BY 4.0"
+    path.write_text(json.dumps(register))
+    service = StudioService(tmp_path, tmp_path / "exports", **config)
+    def choose_one(**request):
+        page = next(p for p in request["data"]["candidates"] if p["exportCandidate"])
+        return {"name":"RevisePresentationPlan","arguments":{"pages":[page["key"]],"gap":True,"title":"Survey evidence"}}
+    result = service.turn(service.new_session(),"UK-VARSS 2022 surveillance",
+                          {"count":4,"mode":"compilation","model":"openai"},agent_call=choose_one)
+    assert [s["id"] for s in result["slides"]] == [p["evidenceId"] for p in result["storyline"]]
+    assert len(result["slides"]) == 1 and result["warnings"]
+
+
 def library(tmp_path):
     originals = tmp_path / "sources"
     originals.mkdir()

@@ -32,6 +32,14 @@ def test_native_tool_loop_can_search_inspect_select_and_restyle_without_model(tm
     assert planned["model_used"] and len(planned["slides"]) == 1
     assert planned["slides"][0]["source_id"].endswith("2022")
     assert [t["tool"] for t in planned["agentTrace"]] == ["SearchSlides","InspectSlide","SelectSlides"]
+    search, inspection, selection = planned["agentTrace"]
+    assert [t["tool"] for t in search["preparation"]] == ["SearchSlides", "GetEditionOutline"]
+    assert all(t["origin"] == "deterministic" for t in search["preparation"])
+    assert [t["call"] for t in planned["agentTrace"]] == ["r1", "r2", "r3"]
+    assert search["skillsExercised"] == ["research"] and "template" in search["skillsSupplied"]
+    assert inspection["skillsExercised"] == ["inspection"] and inspection["result"]["objects"]["text"]
+    assert selection["result"]["selectedIds"] == [planned["slides"][0]["id"]]
+    assert "Surveillance results" not in json.dumps(planned["agentTrace"])
     assert service.turn(state,"apply settings",{"template":"field"},agent_call=respond)["slides"][0]["id"] == planned["slides"][0]["id"]
     finished = service.turn(state,"confirm",{"template":"original"},agent_call=respond)
     assert finished["versions"] and len(calls)==3
@@ -96,3 +104,81 @@ def test_select_schema_lists_only_issued_pages_and_research_recovers(tmp_path):
     assert plan["model_used"] and len(calls)==2
     assert svc.evidence.edition_scope("Source ID: vmd-uk-varss-2022.") == {"vmd-uk-varss-2022"}
     assert svc.evidence.edition_scope("Source ID: missing-edition.") == {"missing-edition"}
+
+
+@pytest.mark.parametrize(("language", "revision", "first", "last"), [
+    ("en", "End with regions and open with workshop attendance.", "workshops", "regions"),
+    ("zh", "最后讲培训班，开头先讲地区。", "regions", "workshops"),
+    ("ar", "ابدأ بالورش التدريبية واختتم بالمناطق.", "workshops", "regions"),
+])
+def test_positioned_search_finds_content_under_identical_headings(tmp_path, language, revision, first, last):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from presentation_search.evidence_ingest import extract_pages
+
+    source_id = "regional-survey"
+    deck = Presentation()
+    subjects = ["regions", "interviews", "workshops"]
+    for subject in subjects:
+        slide = deck.slides.add_slide(deck.slide_layouts[5])
+        slide.shapes.title.text = "Survey update"
+        slide.shapes.add_textbox(0, 0, Inches(4), Inches(1)).text = f"This survey covers {subject}."
+    original = tmp_path / "source.pptx"
+    deck.save(original)
+    uri = "https://example.org/survey"
+    pages = extract_pages(original, source_id, source_uri=uri, language="en")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"schema_version":1, "pages":pages}))
+    catalogue = tmp_path / "catalogue.json"
+    catalogue.write_text(json.dumps([{"source_id":source_id, "sha256":pages[0]["source_sha256"],
+                                       "file":original.name, "title":"Regional survey", "language":"en",
+                                       "license":"CC BY 4.0", "source_uri":uri}]))
+    service = StudioService(tmp_path, tmp_path/"drafts", evidence_manifest=manifest,
+                            evidence_catalogue=catalogue, originals_dir=tmp_path)
+    state = service.new_session()
+    def initial(**request):
+        assert {t for c in request["data"]["candidates"] for t in c["visibleTextTerms"]} >= set(subjects)
+        return {"name":"SelectSlides", "arguments":{"pages":[c["key"] for c in request["data"]["candidates"]],
+                                                    "gap":False, "title":"Regional survey"}}
+    service.turn(state, "Survey briefing using source ID: regional-survey",
+                 {"model":"openai", "count":4, "language":language}, agent_call=initial)
+    def revise(**request):
+        data = request["data"]
+        from unicodedata import normalize
+        assert data["request"] == normalize("NFKC", revision).rstrip("。") and source_id in data["topic"] and data["previous"]
+        if not data["toolResults"]:
+            anchor = data["editablePrevious"][0]
+            return {"name":"SearchOutlineTopics", "call_id":"lookup", "arguments":{
+                "editionFromPage":anchor, "topics":[{"position":"closing", "query":last},
+                                                    {"position":"body", "query":"interviews"},
+                                                    {"position":"opening", "query":first}]}}
+        groups = data["toolResults"][0]["result"]["topics"]
+        selection = {}
+        for g in groups:
+            hit, = g["matches"]
+            assert hit["titleTerms"] == [] and hit["visibleTerms"] == [g["query"]]
+            selection[g["position"]] = hit["key"]
+        return {"name":"RevisePresentationPlan", "call_id":"revision", "arguments":{
+            "pages":[selection[pos] for pos in ("opening", "body", "closing")], "gap":False, "title":"Regional survey"}}
+    revise.max_reasoning_steps = 2
+    updated = service.turn(state, revision, agent_call=revise)
+    wanted = [pages[subjects.index(subject)]["page_id"] for subject in [first, "interviews", last]]
+    assert [s["id"] for s in updated["slides"]] == wanted
+    lookup, final = updated["agentTrace"]
+    assert lookup["inputs"]["positions"] == ["closing", "body", "opening"]
+    assert lookup["result"]["topics"][0]["matchedIds"] == [wanted[-1]]
+    assert final["result"]["selectedIds"] == wanted and not final["result"]["evidenceGap"]
+    assert all(c["retrievalCheck"] == "matched" for c in final["result"]["positionChecks"])
+    trace = json.dumps(updated["agentTrace"], ensure_ascii=False)
+    assert revision not in trace and "interviews" not in trace
+
+    def reversed_revision(**request):
+        response = revise(**request)
+        if response["name"] == "RevisePresentationPlan":
+            response["arguments"]["pages"].reverse()
+        return response
+    reversed_revision.max_reasoning_steps = 2
+    conflict = service.turn(state, revision, agent_call=reversed_revision)
+    audit = conflict["agentTrace"][-1]["result"]
+    assert audit["evidenceGap"] and not audit["modelReportedGap"]
+    assert [c["retrievalCheck"] for c in audit["positionChecks"]].count("matchedElsewhere") == 2

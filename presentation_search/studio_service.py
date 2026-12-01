@@ -531,8 +531,8 @@ class StudioService:
         state.agent_trace=planner.trace
         state.model_used=bool(planner.trace)
         state.storyline=plan
-        state.selected=self._search(state,state.topic,planner.remaining,state.excluded,storyline=plan,
-                                    alternatives=not state.pinned) if plan else []
+        state.selected=self._search(state,state.topic,len(plan),state.excluded,storyline=plan,
+                                    alternatives=False) if plan else []
         if planner.artifact and state.selected:
             from .presentation_tools import execute_presentation_tool
             if planner.design:
@@ -540,7 +540,7 @@ class StudioService:
             state.artifact_result = execute_presentation_tool(
                 self,state,planner.artifact,{},authorized_action=planner.artifact,
                 template_path=template_path,zh=state.settings["language"]=="zh",unpublished=True)
-        if gap:
+        if gap or len(state.selected) < planner.remaining:
             state.warnings.append("The retrieved sources cover only part of the requested brief.")
         lang=state.settings["language"]
         if lang=="zh":

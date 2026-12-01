@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {request} from 'node:http';
 import {nativeTeamsAdapter} from './native-teams.mjs';
+import {createWebServer} from './server.mjs';
 
 const site = 'https://teams.example';
 const upstream = 'http://127.0.0.1:8768';
@@ -54,4 +56,54 @@ test('operator challenge uses the protected loopback route and scoped header', a
     method:'POST', headers:{origin:site,'x-amr-evaluation':'test-authorization'}
   }));
   assert.equal(result?.status,200);
+});
+
+test('only the four acceptance controls at the exact staging origin receive operator credentials', async () => {
+  const stage = 'https://amr-teams-controlled-staging-uq1u.onrender.com';
+  const headers = {origin: stage, 'x-amr-evaluation':'synthetic'};
+  const seen = [];
+  const adapter = nativeTeamsAdapter(upstream, stage, async (url, init) => {
+    seen.push([url.pathname,init.headers.get('x-amr-evaluation')]);
+    return Response.json({});
+  });
+  for (const op of ['challenge','activate','audit','close']) {
+    const path = '/api/acceptance/'+op;
+    assert.equal((await adapter(new Request(stage+path,{method:'POST',headers}))).status,200);
+    assert.deepEqual(seen.at(-1), [path,'synthetic']);
+  }
+  for (const [url,method] of [[stage+'/api/acceptance/card','POST'],[stage+'/api/acceptance/audit','GET'],
+    [stage+'/api/acceptance/activate/handoff','POST'],[site+'/api/acceptance/challenge','POST']]) {
+    assert.equal((await adapter(new Request(url,{method,headers}))).status,404);
+  }
+  assert.equal((await adapter(new Request(stage+'/api/acceptance/close',{
+    method:'POST',headers:{...headers,origin:site}}))).status,403);
+  await adapter(new Request(stage+'/api/chat',{method:'POST',headers}));
+  assert.deepEqual(seen.at(-1), ['/api/chat',null]);
+  assert.equal(seen.length,5);
+});
+
+test('front door admits the operator header only for the staging control methods', async () => {
+  const stage = new URL('https://amr-teams-controlled-staging-uq1u.onrender.com');
+  const fixture = {fetch: async req => Response.json({auth:req.headers.get('x-amr-evaluation')})};
+  const nativeTeams = nativeTeamsAdapter(upstream, stage, async (url, init) =>
+    Response.json({auth:init.headers.get('x-amr-evaluation')}));
+  const app = createWebServer({origin:stage,studio:fixture,library:fixture,bindings:async()=>({}),nativeTeams});
+  await new Promise(resolve => app.listen(0,'127.0.0.1',resolve));
+  const post = path => new Promise((resolve,reject) => {
+    const req = request({hostname:'127.0.0.1',port:app.address().port,path,method:'POST',
+      headers:{host:stage.host,origin:stage.origin,'x-amr-evaluation':'synthetic'}}, async res => {
+      let body='';
+      for await (const chunk of res) body+=chunk;
+      resolve(JSON.parse(body));
+    });
+    req.on('error',reject);
+    req.end();
+  });
+  try {
+    assert.deepEqual(await post('/api/acceptance/challenge'), {auth:'synthetic'});
+    assert.deepEqual(await post('/api/chat'), {auth:null});
+    assert.deepEqual(await post('/api/v1/status'), {auth:null});
+  } finally {
+    await new Promise(resolve => app.close(resolve));
+  }
 });

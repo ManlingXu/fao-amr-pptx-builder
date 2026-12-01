@@ -9,6 +9,7 @@
 !examples/corpus_release/receipt.json
 !examples/corpus_release/integrated-holdouts.json
 !examples/corpus_release/staging-continuation.json
+!examples/corpus_release/staging-acceptance.pub
 !examples/public_corpus/
 !examples/public_corpus/amr/
 !examples/public_corpus/amr/catalog.csv
