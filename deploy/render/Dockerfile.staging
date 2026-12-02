@@ -23,7 +23,7 @@ ENV PATH=/opt/engine/bin:$PATH PYTHON=/opt/engine/bin/python \
     PPT_STUDIO_PREVIEW_RENDERER=libreoffice PPT_AGENT_CARDS=/tmp/teams-cards \
     PPT_STUDIO_NSA_TEMPLATE=/app/deploy/render/vendor/studio/dist/templates/nsa.pptx
 COPY scripts ./scripts
-COPY examples/corpus_release/receipt.json examples/corpus_release/integrated-holdouts.json examples/corpus_release/staging-continuation.json examples/corpus_release/staging-acceptance.pub examples/corpus_release/staging-phase.pub examples/corpus_release/personal-restore.pub examples/corpus_release/personal-restore-receipt.json ./examples/corpus_release/
+COPY examples/corpus_release/receipt.json examples/corpus_release/integrated-holdouts.json examples/corpus_release/staging-continuation.json examples/corpus_release/staging-acceptance.pub examples/corpus_release/staging-phase.pub examples/corpus_release/staging-phase-settlement.json examples/corpus_release/personal-restore.pub examples/corpus_release/personal-restore-receipt.json ./examples/corpus_release/
 COPY examples/public_corpus/amr/catalog.csv ./examples/public_corpus/amr/
 COPY examples/knowledge_cards/pilot.json examples/knowledge_cards/pins.json examples/knowledge_cards/phase-*.json ./examples/knowledge_cards/
 COPY deploy/render ./deploy/render

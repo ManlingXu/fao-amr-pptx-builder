@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import sys
 import time
+import uuid
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 from xml.etree import ElementTree as ET
@@ -29,6 +30,8 @@ from scripts.exercise_native_teams_http import verify
 ROOT = Path(__file__).resolve().parents[1]
 HOLDOUT = ROOT / "tests/fixtures/leadership_phase_holdout.json"
 FROZEN = "a3caaf857b3d4516a88d10ab9441cde73f683b0aaec969683eac541d5b280f5b"
+HOLDOUT_2 = ROOT / "tests/fixtures/leadership_phase_holdout_2.json"
+SEALED = {FROZEN: HOLDOUT, "0a6191a7b5e71eb8374e3203d92a584b4bd101ea6bbf48be2d2f14b7af899af9": HOLDOUT_2}
 ARMS = {
     "A": ("seeded", False, "deterministic offline"),
     "B": ("previous", False, "previous hosted planner b06c0d2"),
@@ -65,7 +68,7 @@ def original_text(data, number):
 
 def preflight(holdout, originals):
     data = holdout.read_bytes().replace(b"\r\n", b"\n")
-    if digest(data) != FROZEN:
+    if digest(data) not in SEALED:
         raise ValueError("Frozen holdout bytes changed.")
     fixture = json.loads(data)
     release = ROOT / "examples/corpus_release"
@@ -86,6 +89,13 @@ def preflight(holdout, originals):
             words = original_text(original, endpoint["page"])
             if endpoint["page"] not in eligible or not all(flat(a) in words for a in endpoint["anchors"]):
                 raise ValueError("Cannot verify reference endpoint: " + endpoint["id"])
+            if chart := endpoint.get("chart"):
+                from pptx import Presentation
+                slide = Presentation(io.BytesIO(original)).slides[endpoint["page"] - 1]
+                if not any(list(s.chart.plots[0].categories) == chart["categories"]
+                           and chart["series"] in [v.name for v in s.chart.series]
+                           for s in slide.shapes if s.has_chart):
+                    raise ValueError("Chart period or series changed: " + endpoint["id"])
     return fixture, checksum(json.loads(receipt))
 
 
@@ -104,14 +114,29 @@ def approved_pages():
 
 
 class KnownRejection(RuntimeError):
-    def __init__(self, path, status):
+    def __init__(self, path, status, *, prior_request=False):
         self.status = status
+        self.prior_request = prior_request
         super().__init__(f"{path} returned HTTP {status}")
+
+
+class BusyAdmission(RuntimeError):
+    pass
 
 
 def request(client, path, body=None, binary=False):
     reply = (client.get(path, follow_redirects=False) if body is None else
              client.post(path, json=body, follow_redirects=False))
+    if reply.status_code in {409, 503}:
+        try:
+            detail = reply.json().get("detail")
+        except (ValueError, AttributeError):
+            detail = ""
+        if reply.status_code == 503 and detail == "Another presentation is processing. Retry shortly.":
+            raise BusyAdmission(f"{path} reached the presentation capacity gate.")
+        if reply.status_code == 409:
+            prior = detail == "Phase turn already attempted. Reconcile history and audit before continuing."
+            raise KnownRejection(path, 409, prior_request=prior)
     if 400 <= reply.status_code < 500 and reply.status_code != 408:
         raise KnownRejection(path, reply.status_code)
     if reply.status_code != 200:
@@ -149,6 +174,12 @@ def score(case, edition, plan, phase, artifact, previous=None):
     proof = bool(artifact and artifact.get("verified"))
     ids = [row["id"] for row in rows]
     inspections = [r for s in trace for r in (s.get("result") or {}).get("inspections", [])]
+    final = next((s["result"] for s in reversed(trace) if (s.get("result") or {}).get("finalized")), {})
+    coverage = final.get("coverage", [])
+    trace_pages = {pid for question in coverage if question.get("status") == "supported"
+                   for pid in question.get("pageIds", []) if pid in final.get("selectedIds", [])
+                   and any(oid.startswith(pid + ":") for oid in question.get("evidenceIds", []))}
+    traced = {locator for locator, row in zip(locators, rows) if row["id"] in trace_pages}
     return {
         "selected": [{"sourceId": sid, "sha256": sha, "page": n} for sid, sha, n in locators],
         "expected": ordered, "endpointHits": hits, "verifiedEndpointHits": hits if proof else [],
@@ -165,6 +196,9 @@ def score(case, edition, plan, phase, artifact, previous=None):
         "gapCorrect": not rows and specified_gap if asked_gap else None,
         "samePagesAsPrior": sorted(ids) == sorted(previous) if previous is not None else None,
         "tools": [step.get("tool") for step in trace if step.get("origin") == "model"],
+        "traceCoverageAvailable": "coverage" in final,
+        "traceVerifiedEndpointHits": [k for k in hits if proof and labels[k] in traced],
+        "finalCoverageStatuses": [q["status"] for q in coverage],
         "visualCardsOffered": next((step["visualCardCount"] for step in trace if "visualCardCount" in step), None),
         "checkedCardInspections": sum(bool(r.get("checkedCard")) for r in inspections),
         "visualInterpretationInspections": sum(bool(r.get("visualInterpretation")) for r in inspections),
@@ -175,7 +209,20 @@ def score(case, edition, plan, phase, artifact, previous=None):
 
 
 def summarize(output):
-    rows = [json.loads(p.read_bytes()) for p in sorted(output.glob("*/?/*/grade.json"))]
+    binding = read_json(output / "checkpoint.json")["binding"]
+    frozen = binding["holdout"]
+    fixture = read_json(SEALED[frozen])
+    cases = {c["id"]:c for c in fixture["cases"]}
+    rows = []
+    for path in sorted(output.glob("*/?/*/grade.json")):
+        row = read_json(path)
+        if row.get("score") and "traceCoverageAvailable" not in row["score"] and (path.parent / "plan.json").exists():
+            case = cases[row["case"]]
+            updated = score(case, fixture["editions"][case["edition"]], read_json(path.parent / "plan.json"),
+                            row["phase"], row["score"]["artifact"])
+            row["score"].update({k:updated[k] for k in ("traceCoverageAvailable","traceVerifiedEndpointHits",
+                                                        "finalCoverageStatuses")})
+        rows.append(row)
     metrics = {}
     for arm in ARMS:
         subset = [r for r in rows if r["arm"] == arm]
@@ -191,6 +238,11 @@ def summarize(output):
             "sourcefulTurns": sum(bool(r["expected"]) for r in subset),
             "gapTests": sum(r["gapExpected"] for r in subset),
             "correctGapAbstentions": sum(s["gapCorrect"] is True for s in scores),
+            "zeroSlideTurns": sum(s["slideCount"] == 0 for s in scores),
+            "falseAbstentions": sum(s["slideCount"] == 0 and not s["gapExpected"] for s in scores),
+            "unavailablePriorDrafts": sum(r["status"] == "unavailable-prior-draft" for r in subset),
+            "finalCoverageTraceTurns": sum(s.get("traceCoverageAvailable", False) for s in scores),
+            "traceVerifiedEndpointHits": sum(len(s.get("traceVerifiedEndpointHits", [])) for s in scores),
             "extraSelectedPages": sum(s["extraPageCount"] for s in scores),
             "wrongEditionPages": sum(s["wrongEditionCount"] for s in scores),
             "selectedCount": sum(len(s["selected"]) for s in scores),
@@ -223,9 +275,12 @@ def summarize(output):
             "verifiedPositions": sum(len(s["verifiedPositions"]) for s in verified),
             "gapTests": sum(r["gapExpected"] for r in graded),
             "correctGapAbstentions": sum(s["gapCorrect"] is True for s in verified),
+            "zeroSlideTurns": sum(s["slideCount"] == 0 for s in verified),
+            "falseAbstentions": sum(s["slideCount"] == 0 and not s["gapExpected"] for s in verified),
+            "traceVerifiedEndpointHits": sum(len(s.get("traceVerifiedEndpointHits", [])) for s in verified),
             "treatedAndScored": len(verified), "cells": len(graded),
         }
-    report = {"holdoutSha256": FROZEN, "armDefinitions": ARMS, "byArm": metrics,
+    report = {"holdoutSha256": frozen, "armDefinitions": ARMS, "byArm": metrics,
               "cellsWithAllFiveArms": matched, "matchedTotals": matched_totals, "recordedTurns": len(rows)}
     save(output / "summary.json", report)
     return report
@@ -235,7 +290,7 @@ class Checkpoint:
     def __init__(self, path, binding):
         self.path = path
         self.data = json.loads(path.read_bytes()) if path.exists() else {
-            "binding": binding, "active": None, "pending": None}
+            "binding": binding, "active": None, "pending": None, "campaign": uuid.uuid4().hex}
         if self.data["binding"] != binding:
             raise ValueError("Origin, signed session, model, corpus or holdout changed. Use a separate output directory.")
         if self.data["pending"]:
@@ -251,6 +306,10 @@ class Checkpoint:
         self.write()
         try:
             result = fn()
+        except BusyAdmission:
+            self.data["pending"]["failure"] = "native-slot-busy"
+            self.write()
+            raise
         except KnownRejection as exc:
             if on_rejection:
                 on_rejection(exc)
@@ -267,8 +326,20 @@ def same_ids(plan, other):
     return [s["id"] for s in plan["slides"]] == [s["id"] for s in other["slides"]]
 
 
+def draft_digest(plan):
+    return checksum({k: plan.get(k) for k in ("topic", "settings", "slides", "cover", "storyline",
+                     "warnings", "agentTrace", "versions", "reply", "model_used")})
+
+
 def read_json(path):
     return json.loads(path.read_bytes())
+
+
+def turn_key(frozen, case_id, arm, phase, selection, campaign):
+    base = f"lead-{frozen[:10]}-{case_id}-{arm}-{phase}"
+    if not campaign:
+        return base  # Active historical checkpoints retain their original idempotency keys.
+    return base + "-" + checksum([campaign, arm, selection])[:20]
 
 
 def export(client, journal, folder, key, plan, originals):
@@ -345,6 +416,7 @@ def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_
         raise ValueError("Supply the approved global ceilings within the signed limits.")
     holdout, output, originals = Path(holdout), Path(output), Path(originals)
     fixture, release_digest = preflight(holdout, originals)
+    frozen = digest(holdout.read_bytes().replace(b"\r\n", b"\n"))
     case_map = {c["id"]: c for c in fixture["cases"]}
     if not cases or not arms or set(cases) - case_map.keys() or set(arms) - ARMS.keys():
         raise ValueError("Unknown or empty case/arm selection.")
@@ -360,7 +432,7 @@ def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_
         raise ValueError("Active release and signed planning allowance do not match the holdout.")
     journal = Checkpoint(output / "checkpoint.json", {
         "session": digest(session["sessionId"].encode()), "origin": origin, "release": release_digest,
-        "cards": audit["cardManifestSha256"], "holdout": FROZEN, "model": model, "previousModel": previous_model})
+        "cards": audit["cardManifestSha256"], "holdout": frozen, "model": model, "previousModel": previous_model})
     if journal.data["active"]:
         old_case, old_arm = journal.data["active"]
         phases = ["brief", "revision"] if case_map[old_case].get("revision") else ["brief"]
@@ -400,7 +472,7 @@ def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_
                 dest = folder / phase
                 if (dest / "grade.json").exists():
                     continue
-                key = "lead-" + FROZEN[:10] + "-" + case_id + "-" + arm + "-" + phase
+                key = turn_key(frozen, case_id, arm, phase, selection, journal.data.get("campaign"))
                 expected = ([e["id"] for e in case["endpoints"]] if phase == "brief" else case["revision"]["order"])
                 grade = {"arm": arm, "case": case_id, "phase": phase, "selector": selection,
                          "expected": expected, "gapExpected": bool(case.get("gap")), "treatmentVerified": False}
@@ -434,6 +506,8 @@ def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_
                     body = {"requestId": key, "message": case["brief"] if phase == "brief" else case["revision"]["message"]}
                     if phase == "brief":
                         body["settings"] = settings(case, "offline" if arm == "A" else "openai")
+                    save(dest / "request.json", {"body":body, "draftBefore":draft_digest(request(client, "/api/history")),
+                                                 "maxCalls":max_calls, "maxUsd":max_usd})
                     start = time.monotonic()
                     def returned(plan):
                         save(plan_path, plan)
@@ -493,15 +567,24 @@ def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--holdout", type=Path, default=HOLDOUT)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--verify-only", action="store_true", help="Verify original pages, chart data and eligibility offline")
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--originals", type=Path, required=True)
-    parser.add_argument("--model", required=True)
+    parser.add_argument("--model")
     parser.add_argument("--previous-model", default=MINI)
-    parser.add_argument("--cases", required=True, help="Comma-separated holdout IDs")
-    parser.add_argument("--arms", required=True, help="Comma-separated arms A through E")
-    parser.add_argument("--max-calls", type=int, required=True)
-    parser.add_argument("--max-usd", type=float, required=True)
+    parser.add_argument("--cases", help="Comma-separated holdout IDs")
+    parser.add_argument("--arms", help="Comma-separated arms A through E")
+    parser.add_argument("--max-calls", type=int)
+    parser.add_argument("--max-usd", type=float)
     opts = parser.parse_args()
+    if opts.verify_only:
+        fixture, release = preflight(opts.holdout, opts.originals)
+        print(json.dumps({"release":release, "holdout":digest(opts.holdout.read_bytes().replace(b"\r\n", b"\n")),
+                          "cases":{r["id"]:len(r["endpoints"]) for r in fixture["cases"]}}))
+        return
+    for arg in ("output", "model", "cases", "arms", "max_calls", "max_usd"):
+        if getattr(opts, arg) is None:
+            parser.error("--" + arg.replace("_","-") + " is required for a live evaluation")
     cookie_path = Path(os.environ["AMR_PHASE_COOKIE_PATH"])
     with httpx.Client(base_url=ORIGIN, headers={"Origin": ORIGIN,
                       "X-AMR-Evaluation": os.environ["PPT_AGENT_EVALUATION_TOKEN"]},
@@ -514,6 +597,7 @@ def main():
                 raise ValueError("Signed session did not return its rotated cookie.")
             cookie_path.write_text(token, encoding="ascii")
         params = vars(opts)
+        params.pop("verify_only")
         params.update(cases=opts.cases.split(","), arms=opts.arms.split(","), on_reset=persist_cookie)
         result = run(client, **params)
         print(json.dumps(result, indent=2, ensure_ascii=True))

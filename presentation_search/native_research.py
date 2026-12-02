@@ -53,6 +53,48 @@ LIMITED = re.compile(r"\b(?:step[- ]by[- ]step|protocol|instructions?|optimi[sz]
                      r"\b(?:pathogen cultur\w*|resistance transfer|transformation efficiency|viral propagation)\b|"
                      r"\b(?:engineer|weaponize|disseminate)\s+(?:a |an )?(?:resistant pathogen|pathogen|resistance gene)\b",
                      re.I | re.S)
+QUOTED_TITLE = re.compile(r'“([^”\n]{4,200})”|"([^"\n]{4,200})"|«([^»\n]{4,200})»|《([^》\n]{2,200})》')
+SOURCE_CUE = re.compile(r"(?:\b(?:report|publication|document|deck|source|edition|using|from)(?:\s+(?:titled|named|called|only))?"
+                        r"|(?:使用|采用|採用|出自|来自|來自|报告|報告|资料|資料)|(?:تقرير|وثيقة|منشور|المصدر|استخدم))\s*[:：]?\s*$")
+PERIOD = re.compile(r"(?<!\d)(\d{4})\s*年?\s*(?:[-‐‑‒–—/]|through|to|至|到|إلى|الى)\s*(\d{4})(?!\d)")
+PUBLICATION = re.compile(r"\b(?:strateg(?:y|ies)|plans?|workplans?|frameworks?|programmes?|reports?|assessments?|reviews?|surveys?)\b"
+                         r"|(?:计划|計劃|规划|規劃|战略|戰略|框架|报告|報告)|(?:خطة|استراتيجية|تقرير|دراسة|اطار)")
+
+
+def title_key(text):
+    return " ".join(re.findall(r"[^\W_]+", _fold(text), re.UNICODE))
+
+
+def named_editions(brief, sources):
+    titles = {sid:title_key(row.get("title") or "") for sid,row in sources.items()}
+    normalized = " " + title_key(brief) + " "
+    found = {sid for sid, title in titles.items() if len(title) >= 12 and " " + title + " " in normalized}
+    unresolved = False
+    for match in QUOTED_TITLE.finditer(brief):
+        stated = title_key(next(s for s in match.groups() if s))
+        exact = {sid for sid, title in titles.items() if title == stated}
+        source_cue = SOURCE_CUE.search(_fold(brief[:match.start()]))
+        if not exact and source_cue and len(stated) >= 8:
+            longer = {sid for sid, title in titles.items() if " " + stated + " " in " " + title + " "}
+            if len(longer) == 1:
+                exact = longer
+        found.update(exact)
+        if source_cue and not exact:
+            unresolved = True
+    # A dated publication can be cited with an abbreviated title. A time range on a
+    # general topic is insufficient: require a document noun, a period in the original
+    # title, at least two other matching words, and a single qualifying publication.
+    folded = _fold(brief)
+    if not found and PUBLICATION.search(folded):
+        periods = {tuple(map(int, pair)) for pair in PERIOD.findall(folded)}
+        terms = {t for t in _terms(folded) if not t.isdecimal() and not PUBLICATION.fullmatch(t)}
+        for period in periods:
+            matches = {sid for sid, source in sources.items()
+                       if period in {tuple(map(int, pair)) for pair in PERIOD.findall(_fold(source.get("title") or ""))}
+                       and len(terms & _terms(titles[sid])) >= 2}
+            if len(matches) == 1:
+                found.update(matches)
+    return found, unresolved
 
 
 def digest(value):
@@ -71,13 +113,28 @@ class AdaptiveResearch:
         planner.pool_limit = len(planner.pool) + 48 + 45 * max(0, self.steps - 2)
         self.final = {planner.artifact} if planner.artifact else FINAL
         self.scope = set(planner.scope)
+        named, self.unresolved_edition = named_editions(planner.state.topic, planner.evidence.sources)
         if not self.scope:
-            # A fully named publication is a hard constraint. A generic substring is not.
-            topic = _fold(planner.state.topic)
-            self.scope = {sid for sid, source in planner.evidence.sources.items()
-                          if len(title := _fold(source.get("title") or "").strip(" .")) >= 12
-                          and re.search(r"(?<![\w-])" + re.escape(title) + r"(?![\w-])", topic)}
+            self.scope = named
         planner.scope = self.scope
+        if self.scope:
+            planner.state.evidence_scope = set(self.scope)
+        # Edition hints expose catalogue metadata only. An unscoped page search still covers the full corpus.
+        terms = _terms(_fold(planner.state.topic + " " + planner.message))
+        ranked = []
+        for sid, source in planner.evidence.sources.items():
+            if self.scope and sid not in self.scope:
+                continue
+            title = source.get("title") or sid
+            title_terms = _terms(_fold(title))
+            overlap = len(terms & title_terms)
+            metadata = _terms(_fold(" ".join(str(source.get(k) or "") for k in ("publisher","issued"))))
+            score = 2 * overlap / max(1, len(title_terms)) + len(terms & metadata)
+            if self.scope or overlap or terms & metadata or len(planner.evidence.sources) <= 8:
+                ranked.append((-score, sid, title))
+        self.edition_candidates = [{"id":sid, "title":title[:180], "issued":planner.evidence.sources[sid].get("issued")}
+                                   for _, sid, title in sorted(ranked)[:8]]
+        self.issued_editions = {r["id"] for r in self.edition_candidates} | self.scope
         if self.visual:
             from .phase_cards import PhaseCardStore
             for record in PhaseCardStore(os.getenv("PPT_AGENT_CARDS")).iter_tool_cards():
@@ -90,7 +147,8 @@ class AdaptiveResearch:
 
     def in_scope(self, pid, sid):
         p = self.p
-        if pid in p.state.excluded or self.scope and sid not in self.scope or p.state.pinned and pid not in p.keys:
+        if ((self.unresolved_edition and not self.scope) or pid in p.state.excluded or self.scope and sid not in self.scope
+                or p.state.pinned and pid not in p.keys):
             return False
         year = p.state.settings["min_year"]
         if year:
@@ -103,6 +161,9 @@ class AdaptiveResearch:
             raise ValueError("This research service supports public health communication.")
         if edition != "any" and (edition not in self.p.evidence.sources or self.scope and edition not in self.scope):
             raise ValueError("Choose an edition within the active brief.")
+        if self.unresolved_edition and not self.scope:
+            question["queries"].append(query)
+            return []
         scoped = self.scope if edition == "any" else {edition}
         blocked = set(self.p.state.excluded)
         if eligible:
@@ -110,6 +171,7 @@ class AdaptiveResearch:
         hits = self.p.evidence.storyline(query, 6, blocked, scoped, self.p.state.settings["min_year"])
         keys = [self.p.add(page) for page in hits if self.in_scope(page["evidenceId"], page["sourceId"])]
         matched = list(dict.fromkeys(k for k in keys if k))
+        self.issued_editions.update(self.p.pool[k]["sourceId"] for k in matched)
         question["queries"].append(query)
         return matched
 
@@ -198,10 +260,35 @@ class AdaptiveResearch:
                              "inspected evidence keys. Leave out unsupported filler, report gaps and give a concise title.",
                              {"pages":PAGES, "gap":FLAG, "title":TEXT, "coverage":BINDINGS}) for name in sorted(self.final))
         bound = self.p.bind_page_parameters(selected)
-        for t in bound:
-            if t["name"] == "InspectCandidates":
-                t["parameters"]["properties"]["pages"] = array({"type":"string", "enum":list(self.p.pool)}, 6, 1)
-        return [t for t in bound if t["name"] != "InspectCandidates" or self.p.pool]
+        offered = []
+        for item in bound:
+            name, props = item["name"], item["parameters"]["properties"]
+            def choices(keys):
+                return {"type":"string", "enum":list(keys)}
+            if "edition" in props:
+                props["edition"] = choices(["any", *sorted(self.issued_editions)])
+            if "question" in props:
+                props["question"] = choices(self.questions)
+            if name == "InspectCandidates":
+                if not self.p.pool:
+                    continue
+                props["questions"] = array(choices(self.questions), min(8, len(self.questions)), 1)
+                props["pages"] = array(choices(self.p.pool), min(6, len(self.p.pool)), 1)
+            if name == "FindEligibleAlternative":
+                held = [key for key, page in self.p.pool.items() if page["evidenceId"] in self.p.evidence.blocked_native]
+                if not held:
+                    continue
+                props["page"] = choices(held)
+            if name == "OpenVisualCards":
+                props["cards"] = array(choices(self.cards), min(6, len(self.cards)), 1)
+            if "coverage" in props:
+                if self.proofs:
+                    props["coverage"] = array(fields(question=choices(self.questions),
+                        page=choices(dict.fromkeys(v["page"] for v in self.proofs.values())), evidence=choices(self.proofs)), 32)
+                else:
+                    props["coverage"] = array(BINDINGS["items"], 0)
+            offered.append(item)
+        return offered
 
     def execute(self, name, args):
         if name == "ResearchBrief":
@@ -234,10 +321,15 @@ class AdaptiveResearch:
         if name == "ReviewPresentation":
             self.p.select_keys(args["pages"])
             return self.validate(args["pages"], args["coverage"])
-        return self.p.execute(name, args)
+        result = self.p.execute(name, args)
+        if name == "FindEditions":
+            self.issued_editions.update(row["id"] for row in result["editions"])
+        return result
 
     def validate(self, keys, bindings):
         checks, reasons = [], []
+        if self.unresolved_edition or self.scope - self.p.evidence.sources.keys():
+            reasons.append("requested_edition_not_found")
         if not self.questions:
             reasons.append("no_research_questions")
         requested = _fold(self.p.message)
@@ -339,6 +431,7 @@ class AdaptiveResearch:
                                  for key in p.previous if key],
                 "remainingCalls":remaining, "finalTools":sorted(self.final), "candidates":candidates,
                 "runtimeSkills":[skill.name for skill in planning_skills.SKILLS], "editionScope":sorted(self.scope),
+                "editionCandidates":self.edition_candidates, "requestedEditionUnresolved":self.unresolved_edition,
                 "questions":[{"id":qid, **q} for qid,q in self.questions.items()],
                 "visualCardCatalogue":self.compact_cards(), "toolResults":list(self.history)}
         def fits():
@@ -386,11 +479,15 @@ class AdaptiveResearch:
         event["result"] = {**result, "finalized":True, "selectedIds":p.page_ids(accepted)}
         if gap:
             missing = [self.questions[c["questionId"]]["question"] for c in review["coverage"] if c["status"] != "supported"]
-            missing.extend(pos for pos in POSITIONS if f"missing_{pos}_requirement" in reasons)
+            language = p.state.settings["language"]
+            positions = {"zh":{"opening":"开头","closing":"结尾"}, "ar":{"opening":"الافتتاح","closing":"الختام"}}.get(language, {})
+            missing.extend(positions.get(pos, pos) for pos in POSITIONS if f"missing_{pos}_requirement" in reasons)
             for pid in review["unaccountedPriorIds"]:
                 missing.extend(s["question"] for s in p.pool[p.keys[pid]].get("planningSubjects", []))
+            if "requested_edition_not_found" in reasons:
+                p.state.warnings.append({"zh":"资料库中未找到指定版本。", "ar":"لم يُعثر على الإصدار المطلوب في المكتبة."}
+                                        .get(language, "The requested edition could not be located in the catalogue."))
             if missing:
-                language = p.state.settings["language"]
                 label = {"zh":"未找到足够证据", "ar":"التغطية غير مكتملة"}.get(language, "Insufficient evidence")
                 p.state.warnings.append(label + " — " + " / ".join(missing))
         pages = []
@@ -432,7 +529,8 @@ class AdaptiveResearch:
                      "skillsSupplied":[s.name for s in planning_skills.SKILLS], "skillsExercised":[],
                      "inputs":p.trace_inputs(args)}
             if not step:
-                event.update(preparation=[], planningVariant="agentic", visualCardCount=len(self.cards))
+                event.update(preparation=[], planningVariant="agentic", visualCardCount=len(self.cards),
+                             editionScope=sorted(self.scope), requestedEditionUnresolved=self.unresolved_edition)
             if isinstance(args.get("question"), str) and args["question"] in self.questions:
                 event["inputs"]["questionId"] = args["question"]
             if name == "InspectCandidates" and isinstance(args.get("questions"), list):
@@ -460,7 +558,13 @@ class AdaptiveResearch:
             except (ValueError, KeyError, OSError):
                 if last:
                     raise
-                result = {"available":False, "reason":"Lookup or validation failed. Check the issued keys and active scope."}
-                event["result"] = {"available":False}
+                if not _matches(args, offered[name]):
+                    result = {"available":False, "issue":"invalid_arguments",
+                              "reason":"Use the issued IDs exactly as shown in this tool's schema.",
+                              "issuedQuestions":list(self.questions), "issuedEvidence":list(self.proofs)}
+                else:
+                    result = {"available":False, "issue":"lookup_unavailable",
+                              "reason":"The lookup could not verify the requested item. Recheck the page, edition and source availability."}
+                event["result"] = {"available":False, "issue":result["issue"]}
             self.history.append({"tool":name, "result":result})
         raise ValueError("The model did not finalize a source-grounded plan.")

@@ -226,3 +226,82 @@ def test_revision_surfaces_an_unaccounted_previous_subject(planning):
     reviewed = adaptive.validate(["P2"], [])
     assert "prior_subject_omitted" in reviewed["gapReasons"]
     assert reviewed["unaccountedPriorIds"] == planner.page_ids(["P1"])
+
+
+def test_strict_provider_contract_binds_questions_pages_and_inspected_passages(planning):
+    from presentation_search.agent_provider import _matches, _tools_by_name
+    from presentation_search.native_research import AdaptiveResearch
+
+    svc, state, _ = planning
+    planner = NativePlanner(svc, state, state.topic)
+    adaptive = AdaptiveResearch(planner, lambda **_: None)
+    result = adaptive.execute("ResearchBrief", {"questions":[dict(question="Which farms reported?", position="any",
+                                                                 query="participating farms")], "edition":"any"})
+    key = result["questions"][0]["matched"][0]
+    offered = _tools_by_name(adaptive.tools(False))
+    inspect = offered["InspectCandidates"]
+    assert _matches({"questions":["Q1"], "pages":[key]}, inspect)
+    assert not _matches({"questions":["Which farms reported?"], "pages":[key]}, inspect)
+    assert "enum" in offered["RefineSearch"]["properties"]["question"]
+    assert not _matches(dict(pages=[key], coverage=[dict(question="Q1", page=key, evidence="E1")]),
+                        offered["ReviewPresentation"])
+    row = adaptive.inspect(["Q1"], [key])["inspections"][0]
+    valid = dict(question="Q1", page=key, evidence=row["passages"][0]["key"])
+    schema = _tools_by_name(adaptive.tools(True))["SelectSlides"]
+    assert _matches(dict(pages=[key], gap=False, title="Survey", coverage=[valid]), schema)
+    assert not _matches(dict(pages=[key], gap=False, title="Survey", coverage=[{**valid,"evidence":"invented"}]), schema)
+
+
+@pytest.mark.parametrize("brief", [
+    "Use only the report “Juniper census — northern districts, 2022”.",
+    "请仅使用《Juniper census — northern districts, 2022》制作简报。",
+    "استخدم حصراً تقرير «Juniper census — northern districts, 2022».",
+])
+def test_named_edition_is_hard_scope_across_punctuation_and_languages(planning, brief):
+    from presentation_search.native_research import AdaptiveResearch
+
+    svc, state, _ = planning
+    state.topic = brief
+    for sid, source in svc.evidence.sources.items():
+        source["title"] = "Juniper census: northern districts (" + sid[-4:] + ")"
+    adaptive = AdaptiveResearch(NativePlanner(svc, state, brief), lambda **_: None)
+    assert adaptive.scope == {"vmd-uk-varss-2022"}
+    assert state.evidence_scope == adaptive.scope
+    assert [r["id"] for r in adaptive.context(5)["editionCandidates"]] == ["vmd-uk-varss-2022"]
+    matches = adaptive.search({"queries":[]}, "participating farms", "any", False)
+    assert matches and {adaptive.p.pool[k]["sourceId"] for k in matches} == adaptive.scope
+
+
+@pytest.mark.parametrize(("language","brief","label"), [
+    ("en", "Use only the report “Missing coastal census”.", "edition"),
+    ("zh", "请仅使用《Missing coastal census》。", "版本"),
+    ("ar", "استخدم حصراً تقرير «Missing coastal census».", "الإصدار"),
+])
+def test_unavailable_explicit_publication_cannot_be_substituted(planning, language, brief, label):
+    svc, state, _ = planning
+    state.topic = brief
+    state.settings["language"] = language
+    planner = NativePlanner(svc, state, brief)
+    def respond(**req):
+        if not req["data"]["toolResults"]:
+            return action("ResearchBrief", questions=[dict(position="any", question="Which farms participated?",
+                                                           query="participating farms")], edition="any")
+        assert req["data"]["toolResults"][0]["result"]["questions"][0]["matched"] == []
+        return action("SelectSlides", pages=[], gap=True, title="Census", coverage=[])
+    respond.planning_variant = "agentic"
+    assert planner.run(respond) == ([], True)
+    assert "requested_edition_not_found" in planner.trace[-1]["result"]["gapReasons"]
+    assert any(label in w for w in state.warnings)
+
+
+def test_dated_publication_shorthand_requires_one_distinctive_edition():
+    from presentation_search.native_research import named_editions
+
+    sources = {"earlier":{"title":"Juniper Council framework for coastal reporting and review, 2011–2014"},
+               "later":{"title":"Juniper Council framework for coastal reporting and review, 2015–2018"}}
+    brief = "Brief the board on the Juniper 2011–2014 reporting framework."
+    assert named_editions(brief, sources) == ({"earlier"}, False)
+    assert named_editions("Compare Juniper reporting trends from 2011–2014.", sources) == (set(), False)
+    assert named_editions("Make a plan for expenditure from 2011–2014.", sources) == (set(), False)
+    ambiguous = {**sources, "another":{"title":"Juniper Council framework for coastal reporting: appendix 2011–2014"}}
+    assert named_editions(brief, ambiguous) == (set(), False)

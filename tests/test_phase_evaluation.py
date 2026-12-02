@@ -234,6 +234,16 @@ def test_staging_controls_drive_same_teams_session(operator, tmp_path, monkeypat
         grant.provider._post = transport
         chat = {"message":"Prepare a UK-VARSS 2022 surveillance briefing.",
                 "settings":{"model":"openai","count":2}, "requestId":"holdout-en-seeded"}
+        acquired = 0
+        while host.native_capacity.acquire(blocking=False):
+            acquired += 1
+        try:
+            busy = admin.post("/api/chat", json=chat)
+            assert busy.status_code == 503 and busy.json()["detail"] == "Another presentation is processing. Retry shortly."
+            assert not transport.payloads
+        finally:
+            for _ in range(acquired):
+                host.native_capacity.release()
         turn = admin.post("/api/chat",json=chat)
         assert turn.is_success and turn.json()["model_used"]
         assert admin.post("/api/chat",json=chat).json() == turn.json()

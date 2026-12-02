@@ -526,6 +526,7 @@ class StudioService:
             state.storyline, state.selected, state.excluded, state.adaptations = [], [], set(), {}
             state.pinned=False
         planner=NativePlanner(self,state,message,template_path)
+        prior_warning_count = len(state.warnings)
         plan,gap=planner.run(agent_call)
         state.cover_title=planner.title
         state.agent_trace=planner.trace
@@ -540,9 +541,15 @@ class StudioService:
             state.artifact_result = execute_presentation_tool(
                 self,state,planner.artifact,{},authorized_action=planner.artifact,
                 template_path=template_path,zh=state.settings["language"]=="zh",unpublished=True)
-        if gap or len(state.selected) < planner.remaining:
-            state.warnings.append("The retrieved sources cover only part of the requested brief.")
         lang=state.settings["language"]
+        if (gap or len(state.selected) < planner.remaining) and len(state.warnings) == prior_warning_count:
+            warning = {
+                "en": "The retrieved sources cover only part of the requested brief.",
+                "zh": "检索到的来源仅涵盖本次简报的部分要求。",
+                "ar": "تغطي المصادر المسترجعة جزءًا فقط من متطلبات العرض.",
+            }.get(lang, "The retrieved sources cover only part of the requested brief.")
+            if warning not in state.warnings:
+                state.warnings.append(warning)
         if lang=="zh":
             return f"提纲包含 {len(plan)} 个带来源的原始页，已验证 {len(state.selected)} 个可编辑页。"
         if lang=="ar":

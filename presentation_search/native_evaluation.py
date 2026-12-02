@@ -165,6 +165,9 @@ class NativeEvaluation:
                 return self.provider.call(**self.scope,**kwargs)
         call.check_request=approve
         call.max_reasoning_steps=steps
+        if self.personal_session(session):
+            call.planning_variant = "agentic"
+            call.use_visual_cards = True
         return call
 
     def next_card(self, session):

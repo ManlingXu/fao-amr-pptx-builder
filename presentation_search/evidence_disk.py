@@ -1,6 +1,7 @@
 """Open an immutable evidence snapshot or build a compact SQLite/FTS5 search database."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -287,4 +288,10 @@ def open_evidence_index(path, *, semantic_model=None):
     if model and path.suffix.casefold() not in (".sqlite",".sqlite3",".db"):
         raise ValueError("A trained semantic model requires its matching SQLite release.")
     with _load_lock:
-        return _open(path,_stamp(path),model,_stamp(model) if model else None)
+        # An equal-size rewrite can share the previous timestamps on Windows.
+        # Bind the cached vectors to the model bytes even on that filesystem.
+        model_digest = None
+        if model:
+            with model.open("rb") as stream:
+                model_digest = hashlib.file_digest(stream, "sha256").digest()
+        return _open(path, _stamp(path), model, model_digest)

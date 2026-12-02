@@ -35,6 +35,9 @@ def test_restored_offer_carries_actual_spend_and_cannot_replay_after_restart(tmp
     owner=SimpleNamespace(session_id="personal")
     restore.trial.claim(owner)
     assert restore.trial.personal_status(owner)["remainingTurns"]==4
+    profile = restore.trial.for_turn(owner, "Prepare a briefing for public health educators.")
+    assert (profile.planning_variant, profile.use_visual_cards, profile.max_reasoning_steps) == ("agentic", True, 3)
+    assert restore.trial.personal_status(owner)["remainingTurns"] == 4
     assert not restore.activate(operator,proof)["personalTrial"]["available"]
     second=tmp_path/"newboot"
     second.mkdir()

@@ -644,8 +644,8 @@ def create_app(host: StudioHost, *, render_teams=False):
         except (OSError, sqlite3.Error):
             raise HTTPException(503, "Personal restore records are unavailable.") from None
 
-    def present_turn(s, action, message, settings, selection=None):
-        with s.lock, host.native_slot(render_teams and action != "history"):
+    def present_turn(s, action, message, settings, selection=None, *, admitted=False):
+        with s.lock, host.native_slot(render_teams and action != "history" and not admitted):
             if s.retired:
                 raise HTTPException(401, "This session has ended.")
             # The personal owner can finish a deterministic export even after the last
@@ -745,9 +745,13 @@ def create_app(host: StudioHost, *, render_teams=False):
             settings["template"] = body["template"]
         args = (s, action, msg.strip(), settings, body.get("selection"))
         if "requestId" in body and host.phase.holder(s):
+            def identified():
+                # Reject busy admission before creating the durable request ID.
+                with s.lock, host.native_slot(render_teams):
+                    return host.phase.run_identified_turn(s, body["requestId"], args[1:],
+                                                          lambda: present_turn(*args, admitted=True))
             try:
-                return await run_in_threadpool(host.phase.run_identified_turn, s, body["requestId"], args[1:],
-                                               lambda: present_turn(*args))
+                return await run_in_threadpool(identified)
             except ValueError as exc:
                 raise HTTPException(409, str(exc)) from None
         return await run_in_threadpool(present_turn, *args)

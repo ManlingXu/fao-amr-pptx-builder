@@ -12,4 +12,5 @@ export PPT_STUDIO_EVIDENCE_CATALOGUE="$stage_dir/verified/release/verified.csv"
 export PPT_STUDIO_REUSE_COVERAGE="$stage_dir/verified/release/coverage.json"
 export PPT_STUDIO_SEMANTIC_MODEL="$stage_dir/verified/semantic.json"
 export PPT_AGENT_PILOT_BUNDLE="$stage_dir/verified/pilot"
+python -m scripts.restore_phase_cards
 exec bash /app/deploy/render/start-native.sh

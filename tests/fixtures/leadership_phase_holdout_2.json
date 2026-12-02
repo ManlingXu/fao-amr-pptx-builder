@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "freeze": "Second evaluation-only set. Topics and ordered endpoints were selected from immutable public originals before observing repaired-planner output. The 2021 chart period and series were read from the native chart. No labels are sent with chat requests.",
+  "receiptSha256": "3bb5371b5e04bc6c0b0825850fae234af10f811be06dbc88090ac3d3393f7aa9",
+  "coverageSha256": "e9ba5493c6bc61a94bab20675776fa7a4fa0c7670d3f4ea0ddf350e7612bc4ce",
+  "editions": {
+    "varss": {
+      "id": "vmd-uk-varss-2021",
+      "sha256": "db3f0249d0cab39486b92631d91a72243bbca990ae1c851ac630842f0ad99c6d",
+      "url": "https://www.gov.uk/government/publications/veterinary-antimicrobial-resistance-and-sales-surveillance-2021",
+      "publisher": "UK Veterinary Medicines Directorate"
+    },
+    "hub": {
+      "id": "cgiar-antimicrobial-resistance-hub-149a9236",
+      "sha256": "93ec1431bc041d4eb582be4a374c10ea737e5699ab9a1a10b79f9e04f5b384e6",
+      "url": "https://cgspace.cgiar.org/items/149a9236-a1fb-49dd-8856-c1a3d95d8b13",
+      "publisher": "International Livestock Research Institute"
+    },
+    "meded": {
+      "id": "meded-10726-1",
+      "sha256": "923c041e1f4afdfa1aa0fcbfb580323e133d37bc7672fc4af138376fb3fc3833",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6342413/",
+      "publisher": "MedEdPORTAL, Association of American Medical Colleges"
+    }
+  },
+  "cases": [
+    {
+      "id": "en-series",
+      "language": "en",
+      "audience": "Veterinary policy analysts",
+      "brief": "Use the UK-VARSS 2021 results slides to brief veterinary policy analysts in three slides. After the cover, give the UK total quantity of antibiotic active ingredient sold in 2021 in tonnes. Close with the original chart of harmonised primary outcome indicators for food-producing animals spanning 2014 through 2021, including its total mg/kg series.",
+      "count": 3,
+      "edition": "varss",
+      "endpoints": [
+        {
+          "id": "annual-tonnage",
+          "page": 8,
+          "anchors": [
+            "active ingredient sold in the UK was 212 tonnes",
+            "In 2021"
+          ]
+        },
+        {
+          "id": "eight-year-indicators",
+          "page": 9,
+          "anchors": [
+            "Harmonised primary outcome indicators",
+            "2014 to 2021"
+          ],
+          "chart": {
+            "categories": [
+              "2014",
+              "2015",
+              "2016",
+              "2017",
+              "2018",
+              "2019",
+              "2020",
+              "2021"
+            ],
+            "series": "Total mg/kg"
+          }
+        }
+      ]
+    },
+    {
+      "id": "zh-hub",
+      "language": "zh",
+      "audience": "农业政策伙伴",
+      "brief": "用 Barbara Wieland 在 2019 年 2 月内罗毕发布会上介绍 CGIAR Antimicrobial Resistance Hub 的演示文稿，为农业政策伙伴制作三页简报。封面之后先呈现该中心为政策制定者提供哪些证据和倡导材料，最后说明这次伙伴活动为何讨论研究空白、能力建设需求和建立新伙伴关系。",
+      "count": 3,
+      "edition": "hub",
+      "endpoints": [
+        {
+          "id": "policy-products",
+          "page": 10,
+          "anchors": [
+            "Synthesized evidence for policy makers",
+            "Advocacy materials"
+          ]
+        },
+        {
+          "id": "partner-event",
+          "page": 17,
+          "anchors": [
+            "research gaps and capacity building needs",
+            "Build new partnerships"
+          ]
+        }
+      ],
+      "revision": {
+        "message": "会议主席希望先交代伙伴活动的目标，再以面向政策制定者的证据和倡导材料收尾。请保留原来的同一版本和三页篇幅。",
+        "order": [
+          "partner-event",
+          "policy-products"
+        ]
+      }
+    },
+    {
+      "id": "ar-facilitation",
+      "language": "ar",
+      "audience": "ميسرو التدريب الصحي",
+      "brief": "أعد ثلاث شرائح للميسّرين اعتماداً حصراً على عرض Jennifer L. Hsu بعنوان Building an Antibiotic Stewardship Program. بعد الغلاف، اعرض تعليمات التمرين الذي يناقش فيه المشاركون تصميم برنامج في مجموعات صغيرة ويختارون متحدثاً. اختم بأشكال تعليم الأطباء مثل الندوات والنشرات وبالقيود التي يذكرها المؤلف.",
+      "count": 3,
+      "edition": "meded",
+      "endpoints": [
+        {
+          "id": "group-exercise",
+          "page": 18,
+          "anchors": [
+            "groups of 4-5",
+            "Select a spokesperson"
+          ]
+        },
+        {
+          "id": "clinician-education",
+          "page": 31,
+          "anchors": [
+            "Formal seminars",
+            "Newsletters",
+            "need continuous reinforcement"
+          ]
+        }
+      ]
+    }
+  ]
+}

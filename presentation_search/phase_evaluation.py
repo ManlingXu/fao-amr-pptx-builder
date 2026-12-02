@@ -10,7 +10,8 @@ from contextlib import closing
 
 import httpx
 
-from .acceptance_evaluation import AcceptanceEvaluation, AcceptanceProvider, ORIGIN, RELEASE, release_digest
+from . import phase_continuation as continuation
+from .acceptance_evaluation import AcceptanceEvaluation, AcceptanceProvider, ORIGIN, RELEASE, public_bytes, release_digest
 from .agent_provider import BILLION, MINI, NANO, RATES
 from .evaluation_continuation import canonical, checksum
 
@@ -48,10 +49,31 @@ class PhaseProvider(AcceptanceProvider):
     max_prompt_bytes = 96_000
     reservation_input_tokens = 160_000
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, settlement_source=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self._settlement_source = settlement_source
+        self._settlement = None
         self._get = httpx.get
         self.checked = {}
+
+    def activate(self, **scope):
+        source = self._settlement_source or (RELEASE / "receipt.json", public_bytes(PUBLIC_KEY), CARD_MANIFEST)
+        self._settlement = continuation.load_settlement(*source)
+        super().activate(**scope, carry_in=self._settlement)
+        if self._settlement is not None:
+            with self._transaction() as db:
+                for a in self._settlement["attempts"]:
+                    db.execute("INSERT INTO diagnostics VALUES(?,?,?)",
+                               (a["call_id"], a["function_name"], a["error_class"]))
+                    if a["model"] in self.cache_write_rates:
+                        db.execute("INSERT INTO cache_writes VALUES(?,?,?)",
+                                   (a["call_id"], a["cache_write_30m_tokens"], a["cache_write_12h_tokens"]))
+
+    def _carry_digest(self, carry, run_id, release_id):
+        if (carry is not self._settlement or carry["runId"] != run_id or carry["releaseReceiptSha256"] != release_id
+                or not continuation.SETTLEMENT_SHA256):
+            raise ValueError("Unverified phase settlement.")
+        return continuation.SETTLEMENT_SHA256
 
     def check_models(self):
         for model, rates in self.rates.items():
@@ -113,7 +135,7 @@ class PhaseProvider(AcceptanceProvider):
                 and (kind != "image" or calls + images <= self.image_limit)}
 
 
-def grant_terms(receipt, public_key, manifest):
+def original_terms(receipt, public_key, manifest):
     return {"grant": RUN, "origin": ORIGIN, "callLimit": PhaseProvider.call_limit,
             "imageLimit": PhaseProvider.image_limit, "nanousdLimit": PhaseProvider.nanousd_limit,
             "steps": STEPS.copy(), "ratesNanousd": {k: list(v) for k, v in PHASE_RATES.items()},
@@ -125,8 +147,16 @@ def grant_terms(receipt, public_key, manifest):
             "publicKeySha256": hashlib.sha256(public_key).hexdigest()}
 
 
-def challenge_bytes(challenge, receipt, public_key, manifest=CARD_MANIFEST):
-    terms = grant_terms(receipt, public_key, manifest)
+def grant_terms(receipt, public_key, manifest):
+    terms = original_terms(receipt, public_key, manifest)
+    carry = continuation.load_settlement(receipt, public_key, manifest)
+    if carry is not None:
+        terms["carryIn"] = {"receiptSha256": continuation.SETTLEMENT_SHA256, "calls": len(carry["attempts"]),
+                            "imageCalls": carry["imageCalls"], "costNanousd": carry["costNanousd"]}
+    return terms
+
+
+def message_bytes(challenge, terms):
     if (not isinstance(challenge, dict) or set(challenge) != set(terms) | {"boot", "session"}
             or canonical({key: challenge[key] for key in terms}) != canonical(terms)
             or any(not isinstance(challenge[k], str) or not re.fullmatch(r"[a-f0-9]{64}", challenge[k])
@@ -135,14 +165,21 @@ def challenge_bytes(challenge, receipt, public_key, manifest=CARD_MANIFEST):
     return b"AMR Teams staging planning and cards v1\0" + canonical(challenge)
 
 
+def challenge_bytes(challenge, receipt, public_key, manifest=CARD_MANIFEST):
+    return message_bytes(challenge, grant_terms(receipt, public_key, manifest))
+
+
 class PhaseEvaluation(AcceptanceEvaluation):
-    provider_class = PhaseProvider
     run_id = RUN
 
     def __init__(self, ledger, receipt, public_key=PUBLIC_KEY, manifest=CARD_MANIFEST):
         super().__init__(ledger, receipt, public_key)
         self.manifest = manifest
         self.selection = None
+
+    def provider_class(self, key, *, ledger_path):
+        source = (self.receipt, public_bytes(self.public_key), self.manifest)
+        return PhaseProvider(key, ledger_path=ledger_path, settlement_source=source)
 
     def _terms(self, public_key):
         return grant_terms(self.receipt, public_key, self.manifest)
@@ -166,10 +203,14 @@ class PhaseEvaluation(AcceptanceEvaluation):
         return bool(self.selection and super().active(session))
 
     def select(self, body):
-        if (set(body) != {"model", "planningVariant", "useVisualCards"}
+        required = {"model", "planningVariant", "useVisualCards"}
+        if (set(body) not in (required, required | {"stepLimit"})
                 or not isinstance(body["planningVariant"], str) or body["planningVariant"] not in STEPS
                 or type(body["useVisualCards"]) is not bool or body["model"] == NANO):
             raise ValueError("Invalid phase planner selection.")
+        if "stepLimit" in body and (not self.provider or self.provider._settlement is None
+                or type(body["stepLimit"]) is not int or not 1 <= body["stepLimit"] <= STEPS[body["planningVariant"]]):
+            raise ValueError("The successor step limit must fit its signed planner variant.")
         self.provider.require_checked(body["model"])
         self.selection = dict(body)
         self.provider.text_model = body["model"]
@@ -198,6 +239,8 @@ class PhaseEvaluation(AcceptanceEvaluation):
 
     def for_turn(self, session):
         selected = self.selection
+        variant = (selected or {}).get("planningVariant", "seeded")
+        step_limit = (selected or {}).get("stepLimit", STEPS[variant])
         sent = 0
 
         def approve():
@@ -209,14 +252,14 @@ class PhaseEvaluation(AcceptanceEvaluation):
             nonlocal sent
             with self.lock:
                 approve()
-                if kwargs.get("image_png") is not None or sent >= STEPS[selected["planningVariant"]]:
+                if kwargs.get("image_png") is not None or sent >= step_limit:
                     raise ValueError("The phase planning turn has reached its permitted text steps.")
                 sent += 1
                 return self.provider.call(**self.scope, **kwargs)
 
         call.check_request = approve
-        call.planning_variant = (selected or {}).get("planningVariant", "seeded")
-        call.max_reasoning_steps = STEPS[call.planning_variant]
+        call.planning_variant = variant
+        call.max_reasoning_steps = step_limit
         call.use_visual_cards = bool(selected and selected["useVisualCards"])
         return call
 

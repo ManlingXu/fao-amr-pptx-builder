@@ -41,14 +41,16 @@ def submit_batch(bundle, post, journal, *, maximum=38):
     journal = Path(journal)
     journal.parent.mkdir(parents=True, exist_ok=True)
     completed = set()
+    recorded_calls = set()
     allowed = {r["id"]: r for r, _ in prepared}
     if journal.exists():
         for line in journal.read_bytes().splitlines():
             result = json.loads(line)
             card = allowed.get(result["cardId"])
-            if not card or result["locator"] != card["locator"] or result["status"] not in {"completed", "cached"}:
+            if not card or result["locator"] != card["locator"] or result["status"] not in {"completed", "cached", "settled-unusable"}:
                 raise ValueError("The existing card journal needs reconciliation.")
             completed.add(card["id"])
+            recorded_calls.add(result["call_id"])
     selected = [(r, image) for r, image in prepared if r["id"] not in completed][:maximum]
     if not selected:
         return {"requested": 0, "completed": len(completed)}
@@ -57,13 +59,30 @@ def submit_batch(bundle, post, journal, *, maximum=38):
         raise ValueError("The batch exceeds the remaining signed allowance.")
     with journal.open("ab", buffering=0) as stream:
         for record, image in selected:
-            reply = post("/api/phase/card", {**record["locator"], "pngBase64": base64.b64encode(image).decode("ascii")})
+            try:
+                reply = post("/api/phase/card", {**record["locator"], "pngBase64": base64.b64encode(image).decode("ascii")})
+            except RuntimeError as exc:
+                if "409. The Responses attempt did not produce a usable function call" not in str(exc):
+                    raise
+                reply = None
+            if reply is None or reply.get("status") == "pending-reconciliation":
+                # The sole operator submits pinned images in manifest order. A lost
+                # answer can be attributed only when exactly one settled image is outstanding.
+                unseen = [row for row in post("/api/phase/audit", {})["attempts"]
+                          if row["model"] == PILOT_MODEL and row["call_id"] not in recorded_calls]
+                if (len(unseen) != 1 or unseen[0]["status"] != "invalid_response"
+                        or unseen[0]["cost_usd"] is None or not unseen[0]["response_id"]):
+                    raise ValueError("Unsettled image attempt. Reconcile the operator ledger before continuing.")
+                row = unseen[0]
+                reply = {"locator":record["locator"], "cardId":record["id"], "call_id":row["call_id"],
+                         "usage":row, "observation":None, "status":"settled-unusable", "cached":False}
             if reply.get("cardId") != record["id"] or reply.get("locator") != record["locator"]:
                 raise ValueError("The host response differs from the submitted page.")
             stream.write(json_bytes(reply) + b"\n")
-            if reply.get("status") not in {"completed", "cached"}:
+            if reply.get("status") not in {"completed", "cached", "settled-unusable"}:
                 raise ValueError("The submitted card needs reconciliation before continuing.")
             completed.add(record["id"])
+            recorded_calls.add(reply["call_id"])
     return {"requested": len(selected), "completed": len(completed), "estimate": estimate}
 
 
