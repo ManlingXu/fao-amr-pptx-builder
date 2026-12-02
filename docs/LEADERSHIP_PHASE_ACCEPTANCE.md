@@ -38,6 +38,19 @@ The authenticated staging operator can select the measured profile using `POST /
 
 Browser tests on staging previewed every page of a five-slide English deck and a ten-slide Arabic deck, inspected the source drawer and downloaded original, NSA and custom POTX versions. NSA and custom outputs had no out-of-canvas layout errors in these two cases. The original-format Arabic deck had two errors. The NSA and custom decks retained overlap warnings, four in English and nine in Arabic. The visual comparison shows template-derived paper, header, citation and footer around the editable publisher content. The chart and publisher branding remain visible. Framing can reduce the apparent size of dense source labels. Desktop PowerPoint and expert scientific review remain separate checks. Arabic cover text follows right-to-left reading order. Embedded publisher slides retain their original language. [Template verification](NATIVE_DRAWING_READINESS.md)
 
+The visual review of actual exports found two editorial issues. A classroom page with three complete questions rendered clearly, but its preview navigation label used the first correct-answer line instead of the visible slide title. The original 2014–2021 UK sales chart retained all eight years, dual axes, original figure credit and editable series. Its secondary-axis title crowded the tick labels in the local raster. The sales example distinguishes the reporting period from the publisher’s copyright year. These checks cover selected samples.
+
+On `22af0b6`, a five-slide education request in the Teams browser produced the requested cover and four originals with the Sol profile. A natural-language switch to NSA preserved source pages 2, 14, 13 and 16 and used zero model calls. The separate mini-model profile returned only one original for that five-slide brief. A ten-slide technical request restricted to UK-VARSS 2023 returned five originals and a cover in the Sol profile and disclosed the shortfall. In the zero-cost browser suite, a separate Chinese five-slide deck also passed complete preview, source drawer and original, NSA and custom export.
+
+## Prioritized acceptance backlog
+
+| Priority | Work | Acceptance criterion |
+|---|---|---|
+| 1 | Broader multi-source decks and constrained revisions | On independent five- and ten-slide briefs, meet the count whenever distinct eligible originals exist. Preserve every unrequested page and its position on an explicit replacement. Document legitimate evidence or permission gaps. |
+| 2 | Editorial and scientific review | A subject specialist checks claim, edition, reporting period, narrative purpose and audience suitability on the rendered files. Include dense charts and Arabic and Chinese decks. Verify native Office behavior, including the cover and custom templates. |
+| 3 | Pilot coverage | Stratify the next image sample by language, visual type and independent retrieval need. Expand only if matched blind comparisons show better evidence selection per dollar. Retain digest-based caching. |
+| 4 | Production controls | Resolve corpus and template authority, tenant licensing and identity. Verify persistent per-user budgets, a deploy-independent audit, access permissions and the rollback procedure on the approved infrastructure. |
+
 ## Release and rollback
 
 Keep the candidate on the controlled staging URL and the production domain on its existing service until the owner approves a tested cutover. Release review requires at least 85% coverage where eligible sources exist, correct requested order, reviewed scientific evidence and acceptable visual fidelity. The matched panels above fall below the coverage gate.

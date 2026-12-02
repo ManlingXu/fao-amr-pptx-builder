@@ -609,6 +609,16 @@ class StudioEvidence:
                  "dependencies":hit["dependency_page_ids"],
                  "objectIds":[m["object_id"] for m in hit["matched_objects"]]} for hit in hits]
 
+    def replacement_candidates(self, topic, proposals, preceding):
+        # A page included for narrative context is a replacement only if it also
+        # matches the new topic and its dependencies already precede the slot.
+        eligible = {row["evidenceId"]: row for row in proposals
+                    if set(row.get("dependencies", [])) <= preceding}
+        if not eligible:
+            return []
+        hits = self.index.search(_expanded(topic), limit=len(eligible), eligible_page_ids=set(eligible))["results"]
+        return [eligible[hit["page_id"]] for hit in hits]
+
     def search(self, topic, count, blocked, scope, min_year, *, native=False, audience="", purpose="",
                storyline=None, alternatives=True):
         query = _expanded(topic)

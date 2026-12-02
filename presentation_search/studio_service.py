@@ -336,6 +336,61 @@ class StudioService:
             selected.append(row)
         return order_story(selected)
 
+    def _replace_native_page(self, state, edit):
+        planned = edit.planned or bool(state.storyline and not state.selected)
+        sequence = state.storyline if planned else state.selected
+        pos = edit.position - 1 - (0 if planned else self._cover_count(state))
+        event = {"origin":"deterministic", "tool":"ReplaceSourceSlide",
+                 "inputs":{"requestedPosition":edit.position, "positionType":"plan" if planned else "output"},
+                 "result":{"changed":False}}
+        state.agent_trace = [event]
+        def decline(code, en, zh, ar):
+            event["result"]["issue"] = code
+            return {"en":en,"zh":zh,"ar":ar}[edit.language], False
+        if not 0 <= pos < len(sequence):
+            return decline("invalid_source_position", "Choose a source-slide position in the current draft.",
+                           "请选择当前提纲中的资料页页码。", "اختر موضع شريحة مصدر في المسودة الحالية.")
+        target = sequence[pos]
+        old_id = target["evidenceId" if planned else "slide_id"]
+        old_source = target["sourceId" if planned else "deck_id"]
+        old_plan = next((i for i,p in enumerate(state.storyline) if p["evidenceId"] == old_id), None)
+        old_output = next((i for i,p in enumerate(state.selected) if p["slide_id"] == old_id), None)
+        event["result"]["previousId"] = old_id
+        if old_output is not None:
+            event["result"]["outputPosition"] = 1 + self._cover_count(state) + old_output
+        if (any(old_id in p.get("dependencies", ()) for p in state.storyline)
+                or any(old_id in p.get("dependency_page_ids", ()) for p in state.selected)):
+            return decline("required_by_existing_slide", "Another retained slide requires this original for context.",
+                           "保留的另一页需要此原始页作为上下文。", "تعتمد شريحة أخرى محفوظة على هذه الصفحة للسياق.")
+        query = edit.query or target["pageTitle" if planned else "title"]
+        named = self.evidence.edition_scope(query)
+        scope = {old_source} if edit.same_edition else named or state.evidence_scope
+        blocked = (state.excluded | self.evidence.blocked_native | {p["slide_id"] for p in state.selected}
+                   | {p["evidenceId"] for p in state.storyline})
+        # Verify candidates against the requested topic and pinned source bytes before changing either sequence.
+        proposals = [] if edit.same_edition and named and old_source not in named else self._plan(state, query, 8, blocked, scope=scope)
+        preceding = {p["slide_id"] for p in state.selected[:old_output]} if old_output is not None else {
+            p["evidenceId"] for p in state.storyline[:old_plan]}
+        proposals = self.evidence.replacement_candidates(query, proposals, preceding)
+        picks = self._search(state, query, 1, blocked, scope=scope, storyline=proposals, alternatives=False) if proposals else []
+        if not picks:
+            return decline("no_verified_alternative", "No distinct editable original matched this replacement. The draft was retained.",
+                           "未找到符合要求的其他可编辑原始页，已保留当前提纲。",
+                           "لم يُعثر على صفحة أصلية بديلة مؤهلة تطابق الطلب. تم الاحتفاظ بالمسودة.")
+        replacement = picks[0]
+        citation = next(p for p in proposals if p["evidenceId"] == replacement["slide_id"])
+        if old_output is not None:
+            state.selected[old_output] = replacement
+        if old_plan is not None:
+            state.storyline[old_plan] = citation
+        state.excluded.add(old_id)
+        if named and replacement["deck_id"] not in state.evidence_scope:
+            state.evidence_scope = {p["deck_id"] for p in state.selected} | {p["sourceId"] for p in state.storyline}
+        event["result"].update(changed=True, replacementId=replacement["slide_id"])
+        n = edit.position
+        return {"en":f"Replaced {'planned page' if planned else 'slide'} {n}.", "zh":f"已替换第 {n} 页。",
+                "ar":f"تم استبدال الشريحة {n}."}[edit.language], True
+
     def _edit_plan(self, state, action, pos, dst, match, zh):
         candidate = state.storyline[pos]
         if action == "why":
@@ -377,6 +432,11 @@ class StudioService:
         return ("已更新提纲。" if zh else "Updated the planned source pages.", True)
 
     def _edit(self, state, text, zh):
+        if self._native(state):
+            from .native_replacement import PointReplacement, parse_replacement
+            point = parse_replacement(text)
+            if point:
+                return self._replace_native_page(state, point)
         length = conversation._LENGTH_CHANGE.fullmatch(text) or conversation._COUNT.fullmatch(text)
         if length:
             count = conversation._number(length[1])
@@ -404,6 +464,10 @@ class StudioService:
             match = pattern.fullmatch(text)
             if not match:
                 continue
+            if action == "replace" and self._native(state):
+                language = "ar" if pattern is conversation._ARABIC_REPLACE else "zh" if zh else "en"
+                return self._replace_native_page(state, PointReplacement(conversation._number(match[1]),
+                                                 plan_edit, match[2].strip(), False, language))
             offset = 1 if plan_edit else 1 + self._cover_count(state)
             pos = conversation._number(match[1]) - offset
             dst = conversation._number(match[2]) - offset if action == "move" else pos

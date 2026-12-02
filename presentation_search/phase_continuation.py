@@ -21,7 +21,9 @@ SETTLEMENT_SHA256 = "3b77f4704f4bb54e88b34fa0c7625fa14b5c6463e3ca88b876a6c965e19
 FOLLOWUP_PINS = ((RELEASE / "staging-phase-final-settlement.json",
                   "62e40014a06cc85c9603506fd8f257ad599b475323ea052e98ac0df4fb3c815c"),
                  (RELEASE / "staging-phase-release-settlement.json",
-                  "eb16a7e666c113134f530eb5da5ecfd620f616631ee1fffa61a079e82fd39a1b"))
+                  "eb16a7e666c113134f530eb5da5ecfd620f616631ee1fffa61a079e82fd39a1b"),
+                 (RELEASE / "staging-phase-handover-settlement.json",
+                  "52194af9fd76dd0ef145f8de7834ddcb9b331f1f8df74b263ef61ac22fb3ef05"))
 
 
 def _require(ok, message):
