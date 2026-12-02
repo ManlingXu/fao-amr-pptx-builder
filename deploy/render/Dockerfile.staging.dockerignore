@@ -10,6 +10,8 @@
 !examples/corpus_release/integrated-holdouts.json
 !examples/corpus_release/staging-continuation.json
 !examples/corpus_release/staging-acceptance.pub
+!examples/corpus_release/personal-restore.pub
+!examples/corpus_release/personal-restore-receipt.json
 !examples/public_corpus/
 !examples/public_corpus/amr/
 !examples/public_corpus/amr/catalog.csv

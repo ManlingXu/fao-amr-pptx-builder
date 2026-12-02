@@ -4,11 +4,12 @@ const reads = /^\/api\/(?:session|status|history|files\/[\w.-]+\/[\w.-]+|preview
 const writes = /^\/api\/(?:chat|export|template|reset|login|logout|evaluation\/(?:challenge|activate|audit|card|close))$/;
 const stagingOrigin = 'https://amr-teams-controlled-staging-uq1u.onrender.com';
 const acceptance = /^\/api\/acceptance\/(?:challenge|activate|audit|close)$/;
+const personalRestore = /^\/api\/personal-restore\/(?:challenge|activate)$/;
 const evaluation = /^\/api\/evaluation\/(?:challenge|activate|audit|card|close)$/;
 
 export function operatorRoute(method, url) {
   return method === 'POST' && (evaluation.test(url.pathname)
-    || url.origin === stagingOrigin && acceptance.test(url.pathname));
+    || url.origin === stagingOrigin && (acceptance.test(url.pathname) || personalRestore.test(url.pathname)));
 }
 
 export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
@@ -23,7 +24,9 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
     const url=new URL(request.url), method=request.method;
     const get=method==='GET'||method==='HEAD';
     const operator = operatorRoute(method, url) && url.origin === origin;
-    if(url.pathname.startsWith('/api/acceptance/') && !operator) return new Response(null,{status:404});
+    if((url.pathname.startsWith('/api/acceptance/') || url.pathname.startsWith('/api/personal-restore/')) && !operator) {
+      return new Response(null,{status:404});
+    }
     if (!(operator || get && (url.pathname==='/edition.js' || reads.test(url.pathname)) || method==='POST' && writes.test(url.pathname))) {
       if(url.pathname.startsWith('/api/live/'))return new Response('Offline native slide workflow',{status:404});
       return null;

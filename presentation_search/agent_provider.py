@@ -197,10 +197,7 @@ class EvaluationProvider:
                 raise ValueError("This evaluation ledger has already been activated.")
             db.execute("INSERT INTO evaluation(id,scope,owner) VALUES(1,?,?)", (scope, _digest(self._boot)))
             if carry_in is not None:
-                from . import evaluation_continuation as spec
-                if (spec.checksum(carry_in) != spec.RECEIPT_SHA256 or carry_in["runId"] != run_id
-                        or carry_in["releaseReceiptSha256"] != release_id):
-                    raise ValueError("Unverified historical accounting.")
+                receipt_sha = self._carry_digest(carry_in, run_id, release_id)
                 rows = carry_in["attempts"]
                 for a in rows:
                     db.execute("""INSERT INTO attempts(fingerprint,call_id,model,reserved,status,input_tokens,
@@ -209,8 +206,16 @@ class EvaluationProvider:
                                 a["status"], a["input_tokens"], a["cached_tokens"], a["output_tokens"],
                                 a["costNanousd"], a["latency_ms"], a["hits"]))
                     db.execute("INSERT INTO receipts VALUES(?,?,?)",(a["call_id"],a["http_status"],a["response_id"]))
-                db.execute("INSERT INTO carry_in VALUES(?,?,?,?)",(spec.RECEIPT_SHA256,len(rows),
+                db.execute("INSERT INTO carry_in VALUES(?,?,?,?)",(receipt_sha,len(rows),
                            sum(a["model"] == NANO for a in rows),carry_in["costNanousd"]))
+
+    @staticmethod
+    def _carry_digest(carry, run_id, release_id):
+        from . import evaluation_continuation as spec
+        if (spec.checksum(carry) != spec.RECEIPT_SHA256 or carry["runId"] != run_id
+                or carry["releaseReceiptSha256"] != release_id):
+            raise ValueError("Unverified historical accounting.")
+        return spec.RECEIPT_SHA256
 
     def close(self):
         with self._lock, self._transaction() as db:

@@ -129,12 +129,15 @@ class StudioHost:
         self.sessions = {}
         from presentation_search.native_evaluation import NativeEvaluation
         from presentation_search.acceptance_evaluation import AcceptanceEvaluation
+        from presentation_search.personal_restore import PersonalRestore
         self.evaluation = NativeEvaluation(ledger_dir/"agent-evaluation.sqlite",
                 ROOT/"examples/corpus_release/receipt.json", ROOT/"examples/corpus_release/integrated-holdouts.json",
                 continuation_path=(ROOT/"examples/corpus_release/staging-continuation.json" if
                     os.getenv("RENDER") == "true" or os.getenv("PPT_AGENT_CONTINUATION_REQUIRED") == "1" else None))
         self.acceptance = AcceptanceEvaluation(ledger_dir / "automated-acceptance.sqlite",
                 self.evaluation.receipt, ROOT / "examples/corpus_release/staging-acceptance.pub")
+        self.personal_restore = PersonalRestore(self.evaluation, ledger_dir / "restored-personal.sqlite",
+            ROOT / "examples/corpus_release/personal-restore-receipt.json", ROOT / "examples/corpus_release/personal-restore.pub")
         self.events = deque(maxlen=80)
         self.timestamps = {}
         self.rpm = positive_env("PPT_STUDIO_RPM", 30, 1)
@@ -412,7 +415,7 @@ def create_app(host: StudioHost, *, render_teams=False):
         body = await payload(req)
         role, password = body.get("role", "user"), body.get("password")
         previous = host.lookup(req, False)
-        if (role == "user" and render_teams and host.evidence_config and not host.local_auto
+        if (role == "user" and body.get("participantOnly") is not True and render_teams and host.evidence_config and not host.local_auto
                 and os.getenv("PPT_STUDIO_USE_CONTEXT") == "fao-internal-noncommercial-demo"
                 and host.personal_password and isinstance(password, str)
                 and hmac.compare_digest(host.personal_password.encode(), password.encode())):
@@ -561,6 +564,32 @@ def create_app(host: StudioHost, *, render_teams=False):
             raise HTTPException(409, str(exc)) from None
         except (OSError, sqlite3.Error):
             raise HTTPException(503, "Staging acceptance records are unavailable.") from None
+
+    @app.post("/api/personal-restore/{operation}")
+    async def restore_personal(req: Request, operation: str):
+        session = host.lookup(req)
+        if (not render_teams or host.local_auto or not host.evidence_config or not host.personal_password
+                or not host.acceptance.configured() or session.role != "user" or host.acceptance.holder(session)
+                or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
+            raise HTTPException(403, "Staging operator authorization is required.")
+        body = await payload(req)
+
+        def run():
+            with session.lock:
+                if session.retired or session.role != "user" or host.acceptance.holder(session):
+                    raise HTTPException(403, "A separate operator session is required.")
+                host.evaluation.verify_inputs(host.evidence())
+                if operation == "challenge" and not body:
+                    return host.personal_restore.challenge(session)
+                if operation == "activate":
+                    return host.personal_restore.activate(session, body)
+                raise HTTPException(400, "Invalid personal restore operation.")
+        try:
+            return await run_in_threadpool(run)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, "Personal restore records are unavailable.") from None
 
     def present_turn(s, action, message, settings, selection=None):
         with s.lock, host.native_slot(render_teams and action != "history"):
