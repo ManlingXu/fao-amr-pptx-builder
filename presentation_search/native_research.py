@@ -8,7 +8,8 @@ from . import planning_skills
 from .agent_provider import _json, _matches
 from .evidence_metadata import publication_year
 from .evidence_search import _fold, _terms
-from .native_agent import DESTINATIONS, FINAL, FLAG, INSTRUCTIONS, PAGES, TEXT, TOOLS, tool
+from .native_agent import DESTINATIONS, FLAG, INSTRUCTIONS, PAGES, TEXT, TOOLS, tool
+from .presentation_tools import parse_template_request
 from .studio_evidence import _claims
 
 
@@ -42,7 +43,19 @@ OPEN_CARDS = tool("OpenVisualCards", "Open candidates from the compact visual-ca
 REVIEW = tool("ReviewPresentation", "Check the proposed ordered sequence, evidence bindings, scope, coverage, "
               "missing context and held pages. Repair a weak plan with further research or report a gap.",
               {"pages":PAGES, "coverage":BINDINGS})
-BASE_TOOLS = {"FindEditions", "GetDraftStatus", "GetNeighbors", "GetEditionOutline", "AnalyzeTemplate"}
+DESIGN_REQUEST = re.compile(r"\b(?:analy[sz]e|inspect|review|use|apply|assess|compare|switch|check)\b.{0,32}"
+                            r"\b(?:template|layout|theme)\b|(?:分析|检查|檢查|使用|套用|比较|比較).{0,16}(?:模板|版式)|"
+                            r"(?:افحص|راجع|استخدم|حلل|قارن).{0,20}(?:القالب|التصميم|التخطيط)")
+EXISTING_EDIT = re.compile(r"\b(?:reverse|reorder|rearrange|swap|move)\b.{0,34}\b(?:order|slides?|pages?|positions?)\b|"
+                           r"\b(?:keep|preserve|use) (?:all |the )?(?:existing|current|same|approved) (?:slides|pages|sequence|order)\b|"
+                           r"(?:对调|對調|互换|互換|倒序|逆序|调整页序|調整頁序|保留现有页面|保留現有頁面)|"
+                           r"(?:اعكس|بدل|غير ترتيب|اعد ترتيب).{0,28}(?:الترتيب|الشرائح|الصفحات)")
+DESIGN_REVIEW = re.compile(r"(?:please )?(?:analy[sz]e|inspect|review|assess|check) (?:my |the |our |this )?"
+                           r"(?:(?:current|uploaded|original|custom|nsa) )?(?:template|design|theme|layout)|"
+                           r"(?:请|請)?(?:分析|检查|檢查)(?:我的|当前|當前|原始|已上传的)?(?:模板|版式)|"
+                           r"(?:راجع|حلل|افحص) (?:القالب|التصميم|التخطيط)(?: الحالي| الاصلي| المخصص)?")
+NEW_CONTENT = re.compile(r"\b(?:add|insert|include|research|new evidence|new sources?)\b|"
+                         r"新增|添加|补充|補充|引入|(?:اضف|ادرج|ادلة جديدة|مصادر جديدة)")
 POSITIONS = {
     "opening": re.compile(r"\b(?:open|start|begin|lead)(?:ing)?\s+(?:with|by|on)\b|\b(?:the opening|opening (?:slide|page))\b|"
                           r"开头|開頭|首先(?:讲|讲述|介紹|介绍)|以.{1,55}?(?:开场|開場)|(?:ابدا|افتتح|استهل)"),
@@ -105,13 +118,19 @@ class AdaptiveResearch:
     def __init__(self, planner, call):
         self.p, self.call = planner, call
         self.questions, self.proofs, self.originals, self.alternatives = {}, {}, {}, {}
+        self.found_candidates = False
         self.cards, self.card_by_page = {}, {}
         self.history = []
         self.visual = bool(getattr(call, "use_visual_cards", False))
         self.steps = min(6, max(1, getattr(call, "max_reasoning_steps", 6)))
         # A first plan can issue 8 x 6 hits; later calls can each inspect an edition of up to 45 pages.
         planner.pool_limit = len(planner.pool) + 48 + 45 * max(0, self.steps - 2)
-        self.final = {planner.artifact} if planner.artifact else FINAL
+        self.final = {planner.artifact or ("RevisePresentationPlan" if planner.previous else "SelectSlides")}
+        request = _fold(planner.message).strip(" .!?。！？")
+        self.design_review = bool(planner.previous and DESIGN_REVIEW.fullmatch(request))
+        self.design_requested = bool(planner.design or DESIGN_REQUEST.search(request))
+        self.existing_edit = bool(planner.previous and (self.design_review or parse_template_request(planner.message)
+                                  or EXISTING_EDIT.search(request) and not NEW_CONTENT.search(request)))
         self.scope = set(planner.scope)
         named, self.unresolved_edition = named_editions(planner.state.topic, planner.evidence.sources)
         if not self.scope:
@@ -171,6 +190,7 @@ class AdaptiveResearch:
         hits = self.p.evidence.storyline(query, 6, blocked, scoped, self.p.state.settings["min_year"])
         keys = [self.p.add(page) for page in hits if self.in_scope(page["evidenceId"], page["sourceId"])]
         matched = list(dict.fromkeys(k for k in keys if k))
+        self.found_candidates |= bool(matched)
         self.issued_editions.update(self.p.pool[k]["sourceId"] for k in matched)
         question["queries"].append(query)
         return matched
@@ -247,22 +267,47 @@ class AdaptiveResearch:
         return {"inspections":rows}
 
     def tools(self, last):
+        remaining = self.steps - len(self.history)
+        if self.design_review and not self.history:
+            return [t for t in TOOLS if t["name"] == "AnalyzeTemplate"]
+        unavailable = self.unresolved_edition or self.scope and not self.scope.intersection(self.p.evidence.sources)
+        searched = bool(self.questions)
+        can_finish = bool(unavailable or self.existing_edit or searched and
+                          (self.proofs or self.originals or not self.found_candidates or last))
+        # A final slot with no earlier research can still perform the lookup and report that
+        # the caller's budget ended before selection. It cannot certify a corpus-wide absence.
+        research_needed = not searched and not self.existing_edit and not unavailable
         selected = []
-        if not last:
-            selected = [t for t in TOOLS if t["name"] in BASE_TOOLS]
-            if not self.questions:
+        if not last or research_needed:
+            base = set()
+            if not last and (remaining > 3 or searched and remaining > 2) and not self.scope:
+                base.add("FindEditions")
+            if self.p.previous and (remaining > 3 or self.existing_edit):
+                base.add("GetDraftStatus")
+            if self.design_requested and (self.existing_edit or self.proofs or remaining > 3):
+                base.add("AnalyzeTemplate")
+            if self.p.pool and searched and remaining > 2:
+                base.update(("GetNeighbors", "GetEditionOutline"))
+            selected = [t for t in TOOLS if t["name"] in base]
+            if not searched and not unavailable and not self.existing_edit:
                 selected.append(RESEARCH)
-            else:
-                selected.extend((REFINE, ALTERNATIVE, INSPECT, REVIEW))
-            if self.cards:
+            elif searched:
+                selected.extend((REFINE, ALTERNATIVE, INSPECT))
+            if not last and (self.proofs or self.existing_edit):
+                selected.append(REVIEW)
+            if self.cards and searched:
                 selected.append(OPEN_CARDS)
-        selected.extend(tool(name, "Finalize the ordered original pages. Bind supported questions to specific "
-                             "inspected evidence keys. Leave out unsupported filler, report gaps and give a concise title.",
-                             {"pages":PAGES, "gap":FLAG, "title":TEXT, "coverage":BINDINGS}) for name in sorted(self.final))
+        if can_finish:
+            selected.extend(tool(name, "Finalize the ordered original pages. Bind supported questions to specific "
+                                 "inspected evidence keys. Leave out unsupported filler, report gaps and give a concise title.",
+                                 {"pages":PAGES, "gap":FLAG, "title":TEXT, "coverage":BINDINGS}) for name in sorted(self.final))
         bound = self.p.bind_page_parameters(selected)
         offered = []
         for item in bound:
             name, props = item["name"], item["parameters"]["properties"]
+            if (name == "ResearchBrief" and self.inspect_initial_search() or
+                    name in {"RefineSearch", "FindEligibleAlternative", "OpenVisualCards"} and remaining <= 2):
+                item["description"] += " With this call budget, this lookup also inspects a bounded set of matched originals and returns their source evidence keys."
             def choices(keys):
                 return {"type":"string", "enum":list(keys)}
             if "edition" in props:
@@ -290,6 +335,19 @@ class AdaptiveResearch:
             offered.append(item)
         return offered
 
+    def inspect_search_results(self, groups):
+        # Round-robin across question-specific search results so a single broad query cannot
+        # consume the inspection budget. Prefer editable originals when both types match.
+        ranked = [sorted(keys, key=lambda k: self.p.pool[k]["evidenceId"] in self.p.evidence.blocked_native)
+                  for keys in groups.values()]
+        keys = list(dict.fromkeys(group[i] for i in range(max(map(len, ranked), default=0))
+                                  for group in ranked if i < len(group)))[:min(6, max(2, self.p.remaining))]
+        return self.inspect(list(groups), keys)
+
+    def inspect_initial_search(self):
+        remaining = self.steps - len(self.history)
+        return remaining <= 2 or remaining == 3 and self.p.remaining >= 3
+
     def execute(self, name, args):
         if name == "ResearchBrief":
             # Register only after every search succeeds so a failed tool call can be retried.
@@ -301,7 +359,10 @@ class AdaptiveResearch:
                 pending[qid] = question
                 results.append({"id":qid, "position":item["position"], "matched":matched})
             self.questions = pending
-            return {"questions":results}
+            result = {"questions":results}
+            if self.inspect_initial_search():
+                result.update(self.inspect_search_results({q["id"]:q["matched"] for q in results}))
+            return result
         if name in {"RefineSearch", "FindEligibleAlternative"}:
             qid = args["question"]
             if name == "FindEligibleAlternative":
@@ -313,9 +374,15 @@ class AdaptiveResearch:
             if name == "FindEligibleAlternative":
                 for key in matched:
                     self.alternatives[(qid, key)] = held["evidenceId"]
-            return {"question":qid, "matched":matched}
+            result = {"question":qid, "matched":matched}
+            if self.steps - len(self.history) <= 2:
+                result.update(self.inspect_search_results({qid:matched}))
+            return result
         if name == "OpenVisualCards":
-            return self.open_cards(args["cards"])
+            result = self.open_cards(args["cards"])
+            if self.questions and self.steps - len(self.history) <= 2:
+                result.update(self.inspect(list(self.questions), result["matched"]))
+            return result
         if name == "InspectCandidates":
             return self.inspect(args["questions"], args["pages"])
         if name == "ReviewPresentation":
@@ -330,7 +397,7 @@ class AdaptiveResearch:
         checks, reasons = [], []
         if self.unresolved_edition or self.scope - self.p.evidence.sources.keys():
             reasons.append("requested_edition_not_found")
-        if not self.questions:
+        if not self.questions and not (self.existing_edit and keys and set(keys) <= set(self.p.previous)):
             reasons.append("no_research_questions")
         requested = _fold(self.p.message)
         positions = {q["position"] for q in self.questions.values()}
@@ -555,6 +622,18 @@ class AdaptiveResearch:
                     result = self.execute(name, args)
                     event["result"] = self.trace_result(result)
                     event["skillsExercised"] = planning_skills.exercised(name)
+                    if result.get("inspections") and "Multimodal Slide Intelligence" not in event["skillsExercised"]:
+                        event["skillsExercised"].append("Multimodal Slide Intelligence")
+                    if self.design_review and name == "AnalyzeTemplate":
+                        event["result"].update(finalized=True, retainedPreviousIds=p.page_ids(p.previous))
+                        return list(p.state.storyline), False
+                    if last:
+                        event["result"].update(finalized=True, evidenceGap=True, retainedPreviousIds=p.page_ids(p.previous),
+                                               gapReasons=["budget_exhausted_before_selection"])
+                        p.state.warnings.append({"zh":"本轮已完成检索，可用步骤已用完，尚未选定页面。",
+                            "ar":"اكتمل البحث ونفدت الخطوات المتاحة لهذه الجولة قبل اختيار الصفحات."}
+                            .get(p.state.settings["language"], "The search ran. The turn's step limit was reached before page selection."))
+                        return list(p.state.storyline), True
             except (ValueError, KeyError, OSError):
                 if last:
                     raise

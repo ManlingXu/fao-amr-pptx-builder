@@ -243,8 +243,7 @@ def test_strict_provider_contract_binds_questions_pages_and_inspected_passages(p
     assert _matches({"questions":["Q1"], "pages":[key]}, inspect)
     assert not _matches({"questions":["Which farms reported?"], "pages":[key]}, inspect)
     assert "enum" in offered["RefineSearch"]["properties"]["question"]
-    assert not _matches(dict(pages=[key], coverage=[dict(question="Q1", page=key, evidence="E1")]),
-                        offered["ReviewPresentation"])
+    assert "ReviewPresentation" not in offered
     row = adaptive.inspect(["Q1"], [key])["inspections"][0]
     valid = dict(question="Q1", page=key, evidence=row["passages"][0]["key"])
     schema = _tools_by_name(adaptive.tools(True))["SelectSlides"]
@@ -283,10 +282,7 @@ def test_unavailable_explicit_publication_cannot_be_substituted(planning, langua
     state.settings["language"] = language
     planner = NativePlanner(svc, state, brief)
     def respond(**req):
-        if not req["data"]["toolResults"]:
-            return action("ResearchBrief", questions=[dict(position="any", question="Which farms participated?",
-                                                           query="participating farms")], edition="any")
-        assert req["data"]["toolResults"][0]["result"]["questions"][0]["matched"] == []
+        assert req["data"]["requestedEditionUnresolved"] and not req["data"]["candidates"]
         return action("SelectSlides", pages=[], gap=True, title="Census", coverage=[])
     respond.planning_variant = "agentic"
     assert planner.run(respond) == ([], True)
@@ -305,3 +301,117 @@ def test_dated_publication_shorthand_requires_one_distinctive_edition():
     assert named_editions("Make a plan for expenditure from 2011–2014.", sources) == (set(), False)
     ambiguous = {**sources, "another":{"title":"Juniper Council framework for coastal reporting: appendix 2011–2014"}}
     assert named_editions(brief, ambiguous) == (set(), False)
+
+
+def test_three_step_fresh_brief_reserves_time_for_research_inspection_and_selection(planning):
+    svc, state, _ = planning
+    planner = NativePlanner(svc, state, state.topic)
+    def respond(**req):
+        names = {t["name"] for t in req["tools"]}
+        data = req["data"]
+        assert "AnalyzeTemplate" not in names and "GetDraftStatus" not in names
+        if not data["toolResults"]:
+            assert "ResearchBrief" in names and names.isdisjoint({"SelectSlides","RevisePresentationPlan","FindEditions"})
+            return action("ResearchBrief", questions=[dict(position="any", question="Which farms reported?", query="participating farms")],
+                          edition="any")
+        previous = data["toolResults"][-1]["result"]
+        if len(data["toolResults"]) == 1:
+            assert "InspectCandidates" in names and names.isdisjoint({"SelectSlides","ReviewPresentation"})
+            return action("InspectCandidates", questions=["Q1"], pages=[previous["questions"][0]["matched"][0]])
+        row = previous["inspections"][0]
+        assert names == {"SelectSlides"}
+        return action("SelectSlides", pages=[row["page"]], title="Survey", gap=False,
+                      coverage=[dict(question="Q1", page=row["page"], evidence=row["passages"][0]["key"])])
+    respond.planning_variant = "agentic"
+    respond.max_reasoning_steps = 3
+    picked, gap = planner.run(respond)
+    assert picked and not gap
+
+
+def test_late_refinement_can_search_and_inspect_in_one_call(planning):
+    svc, state, _ = planning
+    planner = NativePlanner(svc, state, state.topic)
+    def respond(**req):
+        data = req["data"]
+        if not data["toolResults"]:
+            return action("ResearchBrief", questions=[dict(position="any", question="Which farms reported?", query="qxzzmissing")],
+                          edition="any")
+        previous = data["toolResults"][-1]["result"]
+        if len(data["toolResults"]) == 1:
+            assert not previous["questions"][0]["matched"]
+            return action("RefineSearch", question="Q1", query="participating farms", edition="any", eligibleOnly=True)
+        row = previous["inspections"][0]
+        return action("SelectSlides", pages=[row["page"]], title="Survey", gap=False,
+                      coverage=[dict(question="Q1", page=row["page"], evidence=row["passages"][0]["key"])])
+    respond.planning_variant = "agentic"
+    respond.max_reasoning_steps = 3
+    picked, gap = planner.run(respond)
+    assert picked and not gap and planner.trace[1]["result"]["inspections"]
+
+
+def test_existing_source_order_can_be_reversed_without_new_evidence_search(planning):
+    svc, state, originals = planning
+    state.settings["count"] = 3
+    state.storyline = [{**svc.evidence.page_citation(row), "role":"findings", "objectIds":[], "dependencies":[]}
+                       for row in originals[:2]]
+    planner = NativePlanner(svc, state, "Reverse the order of the existing slides.")
+    def respond(**req):
+        assert "RevisePresentationPlan" in {t["name"] for t in req["tools"]}
+        return action("RevisePresentationPlan", pages=list(reversed(req["data"]["previous"])), coverage=[], gap=False, title="Survey")
+    respond.planning_variant = "agentic"
+    picked, gap = planner.run(respond)
+    assert [r["page"] for r in picked] == [2,1] and not gap and len(planner.trace) == 1
+
+
+def test_short_large_brief_returns_matching_source_passages_with_first_search(planning):
+    from presentation_search.native_research import AdaptiveResearch
+    svc, state, _ = planning
+    state.settings["count"] = 5
+    def bounded(**_):
+        pytest.fail("No model needed")
+    bounded.max_reasoning_steps = 3
+    engine = AdaptiveResearch(NativePlanner(svc, state, state.topic), bounded)
+    outcome = engine.execute("ResearchBrief", {"questions":[dict(position="any", question="Which farms reported?",
+                                                                 query="participating farms")],"edition":"any"})
+    assert 1 < len(outcome["inspections"]) <= 4
+    assert all(r["passages"] for r in outcome["inspections"])
+
+
+def test_existing_design_review_and_compound_new_evidence_have_different_tools(planning):
+    from presentation_search.native_research import AdaptiveResearch
+    svc, state, originals = planning
+    state.storyline = [{**svc.evidence.page_citation(originals[0]), "role":"findings", "objectIds":[], "dependencies":[]}]
+    def bounded(**_):
+        pytest.fail("No model needed")
+    bounded.max_reasoning_steps = 3
+    for request, want in (("Analyze my template.", {"AnalyzeTemplate"}),
+                          ("Include new local survey evidence and apply the original template.", {"ResearchBrief"})):
+        engine = AdaptiveResearch(NativePlanner(svc, state, request), bounded)
+        assert {t["name"] for t in engine.tools(False)} == want
+
+
+def test_one_step_fresh_turn_reports_the_actual_reason_for_no_selection(planning):
+    svc, state, _ = planning
+    planner = NativePlanner(svc, state, state.topic)
+    def limited(**req):
+        assert {t["name"] for t in req["tools"]} == {"ResearchBrief"}
+        return action("ResearchBrief", questions=[dict(position="any", question="Which farms reported?",
+                                                       query="participating farms")], edition="any")
+    limited.planning_variant = "agentic"
+    limited.max_reasoning_steps = 1
+    assert planner.run(limited) == ([], True)
+    assert planner.trace[0]["result"]["inspections"]
+    assert planner.trace[0]["result"]["gapReasons"] == ["budget_exhausted_before_selection"]
+
+
+def test_template_review_finishes_in_one_call_and_retains_the_existing_original(planning):
+    svc, state, originals = planning
+    state.storyline = [{**svc.evidence.page_citation(originals[0]), "role":"findings", "objectIds":[], "dependencies":[]}]
+    planner = NativePlanner(svc, state, "Inspect my template.")
+    def inspect(**req):
+        assert {t["name"] for t in req["tools"]} == {"AnalyzeTemplate"}
+        return action("AnalyzeTemplate")
+    inspect.max_reasoning_steps = 1
+    inspect.planning_variant = "agentic"
+    picked, gap = planner.run(inspect)
+    assert picked == state.storyline and not gap and planner.trace[0]["result"]["retainedPreviousIds"]

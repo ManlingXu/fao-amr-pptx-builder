@@ -53,14 +53,31 @@ def test_one_owner_password_handoff_and_remaining_turns(tmp_path, monkeypatch):
         assert control(owner,"card").status_code==403
         personal_transport = FixtureTransport()
         def select(result):
-            context = json.loads(personal_transport.payloads[-1]["input"][0]["content"][0]["text"])
-            result["output"][0].update(name="SelectSlides",
-                arguments=json.dumps({"pages":[context["candidates"][0]["key"]],"gap":False,"title":"UK-VARSS surveillance"}))
+            payload = personal_transport.payloads[-1]
+            context = json.loads(payload["input"][0]["content"][0]["text"])
+            history = context["toolResults"]
+            if not history:
+                name = "ResearchBrief"
+                arguments = {"edition":"any", "questions":[{"position":"any","question":"Which farms reported?",
+                                                            "query":"participating farms"}]}
+            elif len(history) == 1:
+                name = "InspectCandidates"
+                question = history[0]["result"]["questions"][0]
+                arguments = {"questions":[question["id"]], "pages":[question["matched"][0]]}
+            else:
+                name = "SelectSlides"
+                page = history[-1]["result"]["inspections"][0]
+                proof = page["passages"][0]
+                arguments = {"pages":[page["page"]], "gap":False, "title":"UK-VARSS surveillance",
+                             "coverage":[{"question":proof["question"], "page":page["page"], "evidence":proof["key"]}]}
+            assert name in {tool["name"] for tool in payload["tools"]}
+            result["output"][0].update(name=name, arguments=json.dumps(arguments))
         personal_transport.modify = select
         provider._post = personal_transport
         planned=owner.post("/api/chat",json={"message":"Personal survey briefing on UK-VARSS 2022",
                             "settings":{"model":"openai","count":2}}).json()
         assert planned["model_used"] and planned["slides"][0]["source_id"].endswith("2022")
+        assert [e["tool"] for e in planned["agentTrace"]] == ["ResearchBrief", "InspectCandidates", "SelectSlides"]
         assert planned["nativeAgent"] and planned["personalTrial"]["remainingTurns"] == 3
         preview=owner.head("/api/preview/deck.pptx")
         preview.raise_for_status()
@@ -72,14 +89,14 @@ def test_one_owner_password_handoff_and_remaining_turns(tmp_path, monkeypatch):
         for i in range(3):
             call=host.evaluation.for_turn(session,"Personal public AMR brief "+str(i))
             call(**{**args,"data":i})
-        assert provider is host.evaluation.provider and provider.audit()["calls"]==5
+        assert provider is host.evaluation.provider and provider.audit()["calls"]==7
         assert not owner.get("/api/session").json()["nativeAgent"]
         delivered=owner.post("/api/export",json={"settings":{"model":"openai","template":"original"}})
         assert delivered.is_success and delivered.json()["versions"]
         assert not delivered.json()["nativeAgent"] and delivered.json()["personalTrial"]["remainingTurns"] == 0
         with pytest.raises(ValueError):
             host.evaluation.for_turn(session,"fifth turn")(**args)
-        assert provider.audit()["calls"]==5
+        assert provider.audit()["calls"]==7
         assert not login(other,password).is_success
 
 

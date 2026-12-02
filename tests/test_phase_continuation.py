@@ -48,6 +48,7 @@ def history(operator, tmp_path, monkeypatch):
     monkeypatch.setattr(spec, "PREDECESSOR_PUBLIC", base64.b64encode(before_public).decode())
     monkeypatch.setattr(spec, "SETTLEMENT_PATH", release / "settlement.json")
     monkeypatch.setattr(spec, "SETTLEMENT_SHA256", None)
+    monkeypatch.setattr(spec, "FOLLOWUP_PINS", ())
     monkeypatch.setattr(phase, "CARD_MANIFEST", grant.manifest)
     grant.receipt = release / "receipt.json"
     grant.receipt.write_text('{"release":"phase"}')
@@ -156,16 +157,87 @@ def test_initial_grant_has_no_step_limit_override(operator):
 
 def test_installed_public_settlement_matches_full_ledger_without_dispatch(tmp_path):
     receipt = phase.RELEASE / "receipt.json"
-    expected = json.loads(spec.SETTLEMENT_PATH.read_bytes())["audit"]
+    path, pin = spec.FOLLOWUP_PINS[-1] if spec.FOLLOWUP_PINS else (spec.SETTLEMENT_PATH,spec.SETTLEMENT_SHA256)
+    expected = json.loads(path.read_bytes())["audit"]
     grant = phase.grant_terms(receipt, public_bytes(phase.PUBLIC_KEY), phase.CARD_MANIFEST)
-    assert grant["carryIn"] == {"receiptSha256":spec.SETTLEMENT_SHA256, "calls":85, "imageCalls":38,
-                                "costNanousd":372767300}
+    assert grant["carryIn"]["receiptSha256"] == pin and grant["carryIn"]["calls"] == expected["calls"]
     provider = phase.PhaseProvider("fixture", ledger_path=tmp_path/"rehearsal.sqlite")
     provider.activate(run_id=phase.RUN, operator_id="offline-roundtrip", release_id=grant["releaseReceiptSha256"])
     audit = provider.audit()
-    assert audit["attempts"] == expected["attempts"] and audit["committed_usd"] == expected["cost_usd"]
+    assert audit["attempts"] == expected["attempts"] and audit["committed_usd"] == expected["committed_usd"]
+    assert audit["cost_usd"] == expected["cost_usd"] and audit["carryIn"] == grant["carryIn"]
     provider.checked = {phase.NANO:{"available":True}}
     remaining = provider.estimate({"model":phase.NANO,"calls":12,"kind":"image"})
-    assert remaining["fits"] and remaining["remainingUsd"] == 4.6272327
+    assert remaining["fits"] and remaining["remainingUsd"] == pytest.approx(5 - expected["committed_usd"])
     assert not provider.estimate({"model":phase.NANO,"calls":13,"kind":"image"})["fits"]
     provider.close()
+
+
+def test_linked_chained_grant_preserves_unknowns_once(history, tmp_path, monkeypatch):
+    grant, session, first_audit, issued, prior, middle_key, middle_public = history
+    first = spec.build_settlement(first_audit, issued, prior, public_bytes(middle_public), grant.receipt, grant.manifest)
+    spec.SETTLEMENT_PATH.write_bytes(canonical(first))
+    monkeypatch.setattr(spec, "SETTLEMENT_SHA256", checksum(first))
+    middle = phase.PhaseEvaluation(tmp_path/"middle.sqlite",grant.receipt,middle_public,grant.manifest)
+    challenge = middle.challenge(session)
+    sig = sign_once(challenge,middle_key,receipt=grant.receipt,public_key=middle_public,manifest=grant.manifest)
+    saved_proof = {"challenge":hashlib.sha256(json.dumps(challenge,sort_keys=True).encode()).hexdigest(),"proof":sig}
+    middle.activate(session,sig)
+    middle.provider.checked = {phase.MINI:{"available":True}}
+    middle.select({"model":phase.MINI,"planningVariant":"agentic","useVisualCards":True,"stepLimit":3})
+    import httpx
+    from test_agent_provider import TOOLS
+    def unavailable(url, **kwargs):
+        return httpx.Response(503,request=httpx.Request("POST",url))
+    middle.provider._post = unavailable
+    with pytest.raises(ValueError):
+        middle.for_turn(session)(tools=TOOLS,instructions="Test.",data={"fixture":1},max_output_tokens=90)
+    middle.close(session)
+    audit = middle.audit()
+    assert audit["attempts"][:-1] == first_audit["attempts"]
+    unknown = audit["attempts"][-1]
+    assert unknown["status"] == "http_error" and unknown["cost_usd"] is None
+    child_key, child_pub = tmp_path/"child.key", tmp_path/"child.pub"
+    child_pub.write_text(init_key(child_key),encoding="ascii")
+    def build(a=audit, proof=saved_proof, old=public_bytes(middle_public), new=public_bytes(child_pub)):
+        return spec.build_settlement(a,challenge,proof,new,grant.receipt,grant.manifest,previous_public=old)
+    child = build()
+    for changed in ("call_id","latency_ms","hits"):
+        altered = copy.deepcopy(audit)
+        altered["attempts"][0][changed] = 123
+        with pytest.raises(ValueError):
+            build(altered)
+    for field,value in (("cost_usd",0),("reserved_usd",0),("http_status",200),("status","pending"),
+                        ("response_id","resp_false"),("output_tokens",1),("error_class","function_output")):
+        altered = copy.deepcopy(audit)
+        altered["attempts"][-1][field] = value
+        with pytest.raises(ValueError):
+            build(altered)
+    with pytest.raises(ValueError):
+        build({**audit,"carryIn":{**audit["carryIn"],"costNanousd":0}})
+    with pytest.raises(ValueError):
+        build(proof=prior)
+    with pytest.raises(ValueError):
+        build(old=public_bytes(grant.public_key))
+    with pytest.raises(ValueError):
+        build(new=public_bytes(grant.public_key))
+    final_path = tmp_path/"final.json"
+    publish_settlement(tmp_path/"next.key.issued",final_path,child)
+    monkeypatch.setattr(spec,"FOLLOWUP_PINS",((final_path,checksum(child)),))
+    final = phase.PhaseEvaluation(tmp_path/"final.sqlite",grant.receipt,child_pub,grant.manifest)
+    final_challenge = final.challenge(session)
+    terms = final_challenge["carryIn"]
+    assert terms["calls"] == 8 and terms["imageCalls"] == 1 and terms["receiptSha256"] == checksum(child)
+    assert terms["unresolvedCalls"] == 1 and terms["unresolvedReservedNanousd"] == round(unknown["reserved_usd"]*phase.BILLION)
+    assert terms["committedNanousd"] == terms["costNanousd"] + terms["unresolvedReservedNanousd"]
+    assert terms["committedNanousd"] == round(audit["committed_usd"]*phase.BILLION)
+    final.activate(session,sign_once(final_challenge,child_key,receipt=grant.receipt,public_key=child_pub,manifest=grant.manifest))
+    resumed = final.audit()
+    assert resumed["carryIn"] == terms and resumed["attempts"] == audit["attempts"]
+    assert resumed["cost_usd"] == audit["cost_usd"] and resumed["committed_usd"] == audit["committed_usd"]
+    assert resumed["attempts"][-1]["cost_usd"] is None
+    assert resumed["attempts"][-1]["reserved_usd"] == unknown["reserved_usd"]
+    assert build() == child  # old proof remains verifiable with its archived public key after rotation
+    with pytest.raises(ValueError):
+        phase.grant_terms(grant.receipt,public_bytes(middle_public),grant.manifest)
+    final.close(session)

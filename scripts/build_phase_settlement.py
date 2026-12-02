@@ -36,13 +36,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("audit", "issued", "proof", "next-public-key", "out"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--previous-public-key", type=Path,
+                        help="Public verifier used by a predecessor whose ledger already included a carry.")
     opts = parser.parse_args()
     audit, issued, proof = (json.loads(path.read_text("utf-8-sig")) for path in (opts.audit, opts.issued, opts.proof))
     result = build_settlement(audit, issued, proof, public_bytes(opts.next_public_key), RELEASE / "receipt.json",
-                              CARD_MANIFEST)
+                              CARD_MANIFEST, previous_public=public_bytes(opts.previous_public_key)
+                              if opts.previous_public_key else None)
     publish_settlement(opts.issued, opts.out, result)
     print("Canonical settlement SHA256", checksum(result))
-    print("Prior attempts, image attempts, settled USD", audit["calls"], audit["image_calls"], audit["cost_usd"])
+    print("Prior attempts, image attempts, known USD, committed USD", audit["calls"], audit["image_calls"],
+          audit["cost_usd"], audit["committed_usd"])
 
 
 if __name__ == "__main__":

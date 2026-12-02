@@ -220,10 +220,15 @@ class StudioService:
             self.evidence.check_current()
         index = self._index()
         warnings = list(state.warnings)
+        language = state.settings["language"]
         actual_count=len(state.selected)+(self._cover_count(state) if state.selected else 0)
         if actual_count < state.settings["count"] and state.topic:
             if self._native(state):
-                warnings.append(f"{actual_count} of {state.settings['count']} requested slides are ready for editable export.")
+                requested = state.settings["count"]
+                warnings.append({
+                    "zh": f"请求制作 {requested} 页，已有 {actual_count} 页可以导出为可编辑的 PowerPoint。",
+                    "ar": f"يمكن تصدير {actual_count} من أصل {requested} شرائح مطلوبة بصيغة قابلة للتحرير.",
+                }.get(language, f"{actual_count} of {requested} requested slides are ready for editable export."))
             else:
                 warnings.append(f"{actual_count} of {state.settings['count']} requested slides have evidence.")
         if BUDGET.search(state.topic) and not _budget_covered(state.topic, state.selected):
@@ -235,11 +240,16 @@ class StudioService:
         if any(s["digest"] and s["method"] == "compilation" for s in slides):
             warnings.append("Compilation uses the local bilingual digest pages; original publisher slides are linked in the source report.")
         if sources_differ and slides:
-            if self.evidence:
-                warnings.append("Verified excerpts retain their original language. Arabic headings and reading direction apply to Arabic presentation text.")
+            if self._native(state):
+                warnings.append({
+                    "zh": "封面使用中文。引用的原始幻灯片及图表标签保留出版时的语言。",
+                    "ar": "يُعرض الغلاف بالعربية من اليمين إلى اليسار. تحتفظ الشرائح الأصلية وتسميات الرسوم بلغة الناشر.",
+                }.get(language, "The cover follows the selected language. Original pages and chart labels retain the publisher’s language."))
+            elif self.evidence:
+                warnings.append("Verified excerpts retain their original language.")
             elif not state.adaptations:
                 warnings.append("Offline mode retains the original evidence language. Select Ollama or OpenAI for translated slide prose.")
-            if any(row["method"] == "compilation" for row in slides):
+            if not self._native(state) and any(row["method"] == "compilation" for row in slides):
                 warnings.append("Compiled original slides and visual labels retain the source language.")
         stats = {key:index.stats[key] for key in ("decks","slides","planningCandidates","technicallyCopyable",
                                                  "nativeEligible","intendedUse","retrievalStrategy") if key in index.stats}

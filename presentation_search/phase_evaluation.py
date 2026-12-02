@@ -65,15 +65,32 @@ class PhaseProvider(AcceptanceProvider):
                 for a in self._settlement["attempts"]:
                     db.execute("INSERT INTO diagnostics VALUES(?,?,?)",
                                (a["call_id"], a["function_name"], a["error_class"]))
-                    if a["model"] in self.cache_write_rates:
+                    if "cache_write_30m_tokens" in a:
                         db.execute("INSERT INTO cache_writes VALUES(?,?,?)",
                                    (a["call_id"], a["cache_write_30m_tokens"], a["cache_write_12h_tokens"]))
+                if "committedNanousd" in self._settlement:
+                    db.execute("CREATE TABLE phase_carry_commitment (committedNanousd INTEGER NOT NULL, "
+                               "unresolvedReservedNanousd INTEGER NOT NULL, unresolvedCalls INTEGER NOT NULL)")
+                    db.execute("INSERT INTO phase_carry_commitment VALUES (?,?,?)", (
+                        self._settlement["committedNanousd"], self._settlement["unresolvedReservedNanousd"],
+                        self._settlement["unresolvedCalls"]))
 
     def _carry_digest(self, carry, run_id, release_id):
         if (carry is not self._settlement or carry["runId"] != run_id or carry["releaseReceiptSha256"] != release_id
-                or not continuation.SETTLEMENT_SHA256):
+                or not carry.get("receiptSha256")):
             raise ValueError("Unverified phase settlement.")
-        return continuation.SETTLEMENT_SHA256
+        return carry["receiptSha256"]
+
+    @classmethod
+    def read_audit(cls, ledger_path):
+        audit = super().read_audit(ledger_path)
+        if "carryIn" in audit:
+            from pathlib import Path
+            with closing(sqlite3.connect(Path(ledger_path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                db.row_factory = sqlite3.Row
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='phase_carry_commitment'").fetchone():
+                    audit["carryIn"].update(dict(db.execute("SELECT * FROM phase_carry_commitment").fetchone()))
+        return audit
 
     def check_models(self):
         for model, rates in self.rates.items():
@@ -151,8 +168,7 @@ def grant_terms(receipt, public_key, manifest):
     terms = original_terms(receipt, public_key, manifest)
     carry = continuation.load_settlement(receipt, public_key, manifest)
     if carry is not None:
-        terms["carryIn"] = {"receiptSha256": continuation.SETTLEMENT_SHA256, "calls": len(carry["attempts"]),
-                            "imageCalls": carry["imageCalls"], "costNanousd": carry["costNanousd"]}
+        terms["carryIn"] = continuation.carry_terms(carry)
     return terms
 
 

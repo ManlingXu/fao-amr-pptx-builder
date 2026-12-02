@@ -2,6 +2,8 @@
 
 The Teams Mode candidate helps presenters select and assemble complete, editable slides from public antimicrobial resistance presentations. Its search index covers 4,621 verified original slides across 179 presentations. A future FAO Teams and Copilot Studio pilot requires organizational approval and tenant access. [Integrated Teams agent and current release](docs/INTEGRATED_TEAMS_AGENT.md) · [Earlier leadership rehearsal](docs/LEADERSHIP_READINESS.md)
 
+The [hosted leadership evaluation](docs/LEADERSHIP_PHASE_ACCEPTANCE.md) records the current candidate’s evidence coverage, model usage, template checks and release decision.
+
 **[Open the Render demo](https://amr-studio-demo.onrender.com/)** · [Browse the public Evidence Library](https://amr-studio-demo.onrender.com/library/) · [Project context and verified inventory](docs/PROJECT_CONTEXT.md) · [Instructions for contributors and agents](AGENTS.md)
 
 **中文：** Render 领导层演示提供 Teams 风格的对话体验，可从公共 AMR 课件检索证据并导出带原始页码的可编辑简报。FAO 的 Teams/Copilot Studio 试点仍需组织审批和租户验证。[中文入门](docs/START_HERE_CN.md) · [中文 V2 流程](docs/V2_WORKFLOW_CN.md)
