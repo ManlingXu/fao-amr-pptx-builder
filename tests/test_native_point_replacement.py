@@ -25,6 +25,7 @@ def mixed_editions(tmp_path):
 @pytest.mark.parametrize("profile", ["seeded","agentic"])
 @pytest.mark.parametrize(("language","message"), [
     ("en", "Replace slide three with another original slide on East from the same reporting edition. Keep the other source slides in order."),
+    ("en", "Replace slide three with an original from the same initiative about East. Keep the opening and closing slides."),
     ("zh", "请只将第三页替换为同一版本中有关 East 的另一张原始幻灯片。其他页保持原顺序。"),
     ("ar", "من فضلك استبدل الشريحة الثالثة بشريحة أصلية أخرى عن East من الإصدار نفسه. أبق الشرائح الأخرى بالترتيب نفسه."),
 ])
@@ -84,3 +85,14 @@ def test_required_predecessor_cannot_be_removed_by_point_edit(mixed_editions):
     result=svc.turn(state,"Replace slide three with East from the same edition.")
     assert (state.selected,state.storyline,state.excluded) == before
     assert result["agentTrace"][-1]["result"]["issue"] == "required_by_existing_slide"
+
+
+def test_same_initiative_is_bound_to_the_source_of_the_replaced_original():
+    from presentation_search.native_replacement import parse_replacement
+
+    edit = parse_replacement(
+        "Replace slide three with an original from the same initiative about how to communicate "
+        "clearly with a community audience. Keep the opening and closing slides."
+    )
+    assert edit.same_edition
+    assert edit.query == "how to communicate clearly with a community audience"

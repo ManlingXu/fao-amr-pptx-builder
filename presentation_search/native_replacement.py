@@ -32,9 +32,12 @@ _ARABIC = re.compile(
 _KEEP = re.compile(r"(?:[.,;:!?،，。；]\s*|\s+(?:and|و)\s*|\s+و)(?:please\s+)?"
                    r"(?:keep|retain|leave|preserve|do not change|其他|其余|其餘|其餘|保留其他|保持其他|"
                    r"أبق|ابق|اترك|احتفظ|حافظ)", re.I)
-_SAME = re.compile(r"\b(?:(?:from|within|in|of|using)\s+(?:the\s+)?)?(?:same|current)\s+(?:reporting\s+)?"
-                   r"(?:edition|source|report|presentation)\b|(?:同一|相同)(?:报告|報告)?版本(?:中|内|內)?|"
-                   r"(?:من|في)\s+(?:الإصدار|الاصدار|التقرير|المصدر)\s+(?:نفسه|ذاته)", re.I)
+_SAME = re.compile(
+    r"\b(?:(?:from|within|in|of|using)\s+(?:the\s+)?)?(?:same|current)\s+(?:reporting\s+)?"
+    r"(?:edition|source|report|presentation|initiative|project|programme|program)\b|"
+    r"(?:同一|相同)(?:(?:报告|報告)?版本|项目|項目|倡议|倡議)(?:中|内|內)?|"
+    r"(?:من|في)\s+(?:(?:الإصدار|الاصدار|التقرير|المصدر|المشروع|البرنامج)\s+(?:نفسه|ذاته)|"
+    r"المبادرة\s+(?:نفسها|ذاتها))", re.I)
 _SCAFFOLD = re.compile(r"^\s*(?:(?:another|a different|an?|one)\s+)?(?:(?:original|source|editable)\s+)*"
                        r"(?:slides?|pages?|original)\b\s*(?:(?:on|about|covering|showing|illustrating)\s+)?|"
                        r"^\s*(?:有关|有關|关于|關於)|(?:的)?(?:另一[张張个個]|一[张張个個])?(?:原始|原版)?(?:幻灯片|幻燈片|投影片|[页頁])\s*$|"
