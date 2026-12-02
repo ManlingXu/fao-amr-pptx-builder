@@ -1,5 +1,7 @@
 # Controlled Teams staging acceptance
 
+The [December 3 hosted release review](HOSTED_TEAMS_RELEASE_REVIEW.md) records the subsequent independent acceptance budget, seven browser-submitted AI turns and production decision.
+
 On 1 December 2026 the Frankfurt Free staging service served commit `34b8fc84a50559e5165ea58543a2b438d4b60481`, deploy `dep-dc71ait9el5s739v9keg`. An authenticated operator exercised model planning, natural-language revision, preview, template changes and editable downloads through the Teams front door. The production service remained at `1342671da793` with automatic deployment off. The candidate is available for a limited personal test. Two acceptance criteria remain open. [Staging](https://amr-teams-controlled-staging-uq1u.onrender.com/) · [Reviewed application commit](https://github.com/ManlingXu/fao-amr-pptx-builder/commit/34b8fc84a50559e5165ea58543a2b438d4b60481) · [Draft PR](https://github.com/ManlingXu/fao-amr-pptx-builder/pull/13)
 
 ## Results
