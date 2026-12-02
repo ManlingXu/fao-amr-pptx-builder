@@ -559,7 +559,7 @@ def _available_artwork(slide, layout, master, candidates, width, height):
     return accepted
 
 
-def _import_artwork(node, choice, template, prefix, rels, *, overlays=None):
+def _import_artwork(node, choice, template, prefix, rels, *, overlays=None, front=False):
     if overlays is None and choice.background is not None:
         node.find(P+"cSld").insert(0, deepcopy(choice.background))
     tree = _tree(node)
@@ -584,10 +584,15 @@ def _import_artwork(node, choice, template, prefix, rels, *, overlays=None):
             _rel(rels, rid, kind, "/"+prefix+path, external)
             child.set(attr, rid)
         # Place the design behind all native source evidence.
-        tree.insert(2+index, copy)
+        if front:
+            ext = tree.find(P+"extLst")
+            tree.insert(tree.index(ext) if ext is not None else len(tree), copy)
+        else:
+            tree.insert(2+index, copy)
 
 
-def _merged_package(source, template, layouts, layout_overrides=None, roles=None, presentation_title=None):
+def _merged_package(source, template, layouts, layout_overrides=None, roles=None, presentation_title=None,
+                    source_pages=None, language="en"):
     """Build a virtual OPC source; only selected dependencies reach final output."""
     blobs = {name: source.zip.read(name) for name in source.names}
     types = _parse(blobs["[Content_Types].xml"])
@@ -652,6 +657,7 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
     width, height = _dims(target_size)
     used, decisions, warnings = [], [], []
     profile = profile_design(template, layouts) if roles else {}
+    themes = {item["masterPart"]:item for item in _master_themes(template,layouts)} if source_pages else {}
     for slide_number, part in enumerate(source.slides, 1):
         rels = source.rels(part)
         layout_links = [(rid, target) for rid, (kind, target, ext) in rels.items()
@@ -669,6 +675,36 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
         has_title = any(_role(s) in {"title", "ctrTitle"} for s in _tree(node))
         role = (roles or {}).get(slide_number)
         choice = profile.get(role)
+        if slide_number in (source_pages or {}):
+            from .template_frame import add_source_frame
+            record = source_pages[slide_number]
+            old_name = _layout_name((old_layout,old_layout_node,None,old_master))
+            if role in {"content","visual"} and old_layout_node.get("type") == "secHead":
+                role = "divider"
+            title = title_shape(node)
+            if (role == "content" and title is not None and
+                    re.fullmatch(r"thank you[!.]?|acknowledg[e]?ments|questions[?？]?|谢谢[！!]?|致谢|شكر[ًاا]+", record["title"].strip(), re.I)
+                    and not node.findall(".//"+P+"graphicFrame")):
+                role = "closing"
+            choice = profile.get(role)
+            role_match = "unavailable" if choice is None else "ambiguous" if choice.ambiguous else "matched"
+            matched = role
+            if choice is None or choice.ambiguous:
+                matched, choice = "content", profile.get("content")
+            if choice is None or choice.ambiguous:
+                matched, choice = None, None
+            master_part = choice.layout[2] if choice else layouts[0][2]
+            frame_rels = _parse(blobs[_rels_name(part)])
+            frame = add_source_frame(node, template, choice, themes.get(master_part,{}), prefix, frame_rels,
+                                     record,(width,height),language)
+            used.append(old_name)
+            decisions.append({"slide":slide_number,"role":role,"layout":old_name,"templateRole":matched,
+                              "templateLayout":_layout_name(choice.layout) if choice else None,
+                              "templateMasterPart":master_part,"exampleSlide":choice.ordinal if choice else None,
+                              "roleFallback":matched != role,"requestedRoleMatch":role_match,**frame})
+            blobs[part] = _xml(node)
+            blobs[_rels_name(part)] = _xml(frame_rels)
+            continue
         explicit_layout = slide_number in (layout_overrides or {})
         if explicit_layout:
             choice = None
@@ -745,9 +781,19 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
         blobs[part] = _xml(node)
         blobs[_rels_name(part)] = _xml(new_rels)
         used.append(_layout_name((target, target_node, None, master_node)))
-        decisions.append({"slide": slide_number, "role": role, "layout": used[-1], "status": "adapted",
-                          "exampleSlide": choice.ordinal if choice else None,
-                          "directArtwork": len(choice.artwork) if choice else 0})
+        decision = {"slide": slide_number, "role": role, "layout": used[-1], "status": "adapted",
+                    "exampleSlide": choice.ordinal if choice else None,
+                    "directArtwork": len(choice.artwork) if choice else 0}
+        if role=="cover" and presentation_title is not None:
+            decision.update(templateLayoutPart=target,templateMasterPart=choice.layout[2] if choice else None,
+                            artwork=[{"name":shape_name(shape),"part":choice.part,"boundsEmu":list(direct_bounds(shape))}
+                                     for shape in choice.artwork] if choice else [])
+            for label,shape in (("title",original_title),("audience",caption)):
+                if shape is not None:
+                    decision[label]={"boundsEmu":list(_bounds(_resolved_transform(shape,target_node,master_node))),
+                                     "fontSizesPt":sorted({int(run.get("sz"))/100 for run in shape.iter(A+"rPr") if run.get("sz")}),
+                                     "rightToLeft":any(p.get("rtl") in {"1","true"} for p in shape.iter(A+"pPr"))}
+        decisions.append(decision)
     blobs[PRES] = _xml(root)
     blobs[_rels_name(PRES)] = _xml(pres_rels)
     blobs["[Content_Types].xml"] = _xml(types)
@@ -765,6 +811,7 @@ def apply_template(
     output: Path,
     layout_overrides: dict[int, str] | None = None,
     *, slide_roles: dict[int, str] | None = None, presentation_title: str | None = None,
+    source_pages: dict | None = None, language: str = "en",
 ) -> dict:
     """Apply a validated PPTX/POTX template, publishing a new PPTX atomically."""
     tmp = None
@@ -790,14 +837,15 @@ def apply_template(
             design = _open_template(stack, template)
             layouts = _layouts(design)
             overrides = _resolve_layout_overrides(layouts, len(original.slides), layout_overrides)
-            merged_data, used, decisions, warnings = _merged_package(original, design, layouts, overrides, roles, presentation_title)
+            merged_data, used, decisions, warnings = _merged_package(original, design, layouts, overrides, roles,
+                                                                      presentation_title, source_pages, language)
             archive = stack.enter_context(ZipFile(merged_data))
             merged = _Source(archive)
             picks = [(merged, merged.select(i)) for i in range(1, len(merged.slides) + 1)]
             with tempfile.NamedTemporaryFile(dir=output.parent, prefix=".template-", suffix=".pptx", delete=False) as f:
                 tmp = Path(f.name)
             with ZipFile(tmp, "w", compression=ZIP_DEFLATED) as dest:
-                draft = _Draft(dest)
+                draft = _Draft(dest, native_reuse=bool(source_pages))
                 draft.finish(picks, [merged])
             os.replace(tmp, output)
             return {"slide_count": len(picks), "template": {**metadata, "appliedLayouts": used, "slideDesigns": decisions},

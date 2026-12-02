@@ -52,6 +52,10 @@ def init_key(signer_path):
 def sign_once(challenge, signer_path, *, receipt=RELEASE / "receipt.json",
               public_key=RELEASE / "staging-acceptance.pub"):
     message = challenge_bytes(challenge, receipt, public_bytes(public_key))
+    return sign_validated(challenge, message, signer_path, public_key)
+
+
+def sign_validated(challenge, message, signer_path, public_key):
     path, marker = _paths(signer_path)
     key = Ed25519PrivateKey.from_private_bytes(path.read_bytes())
     if _public(key) != public_key.read_text("ascii").strip():
@@ -60,7 +64,7 @@ def sign_once(challenge, signer_path, *, receipt=RELEASE / "receipt.json",
     return {"signature": base64.b64encode(key.sign(message)).decode("ascii")}
 
 
-def main():
+def main(signer=sign_once):
     parser = argparse.ArgumentParser(description=__doc__)
     ops = parser.add_subparsers(dest="operation", required=True)
     ops.add_parser("init").add_argument("--key", required=True, type=Path)
@@ -70,7 +74,7 @@ def main():
     if opts.operation == "init":
         print(init_key(opts.key))
     else:
-        print(json.dumps(sign_once(json.load(sys.stdin), opts.key)))
+        print(json.dumps(signer(json.load(sys.stdin), opts.key)))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "freeze": "Authored from checksum-matched, publisher-order original slide XML and the release eligibility manifest before the evaluator inspected planner implementation or observed any selections. Cases are never sent with labels.",
+  "receiptSha256": "3bb5371b5e04bc6c0b0825850fae234af10f811be06dbc88090ac3d3393f7aa9",
+  "coverageSha256": "e9ba5493c6bc61a94bab20675776fa7a4fa0c7670d3f4ea0ddf350e7612bc4ce",
+  "editions": {
+    "build": {
+      "id": "cgiar-boosting-uganda-s-investments-in-livestock-developmen-f82941b1",
+      "sha256": "110404564c14454635e3e19c7316b9dfa3fcd882eb5c2a127c0138ecc93f38aa",
+      "url": "https://cgspace.cgiar.org/items/f82941b1-fd5a-45d2-b52c-238b19757b7e",
+      "publisher": "International Livestock Research Institute"
+    },
+    "awareness": {
+      "id": "zenodo-21979442",
+      "sha256": "88dfdd7992f776f2438293cda7d7eb32db3c0bad90bce47404ebf99393f9dc1e",
+      "url": "https://zenodo.org/records/21979442",
+      "publisher": "Zenodo"
+    },
+    "varss": {
+      "id": "vmd-uk-varss-2023",
+      "sha256": "4658606fda80930a066ec6b9ee615c91b405e261a23cff58cb16e74bf0de4fa8",
+      "url": "https://www.gov.uk/government/publications/veterinary-antimicrobial-resistance-and-sales-surveillance-2023",
+      "publisher": "UK Veterinary Medicines Directorate"
+    }
+  },
+  "cases": [
+    {
+      "id": "en-governance",
+      "language": "en",
+      "audience": "Programme oversight committee",
+      "brief": "Prepare three slides for a programme oversight committee using the ILRI introduction to the Uganda BUILD livestock project (2019–2023). After the cover, first show who should benefit across the value chain, then identify the funder and implementing organisations.",
+      "count": 3,
+      "edition": "build",
+      "endpoints": [
+        {
+          "id": "beneficiaries",
+          "page": 5,
+          "anchors": [
+            "input suppliers, traders",
+            "Wider community"
+          ]
+        },
+        {
+          "id": "finance-and-implementation",
+          "page": 9,
+          "anchors": [
+            "financed by BMZ",
+            "VSF Germany"
+          ]
+        }
+      ],
+      "revision": {
+        "message": "The chair wants to open with accountability. Put the funder and implementing organisations immediately after the cover and finish with who benefits. Keep the same Uganda BUILD edition.",
+        "order": [
+          "finance-and-implementation",
+          "beneficiaries"
+        ]
+      }
+    },
+    {
+      "id": "zh-education",
+      "language": "zh",
+      "audience": "社区健康教育项目负责人",
+      "brief": "请以《Antibiotic Resistance Awareness Initiative》（Dina Kalloub，2026）为唯一来源，为社区健康教育项目负责人制作三页简报。封面之后先展示该项目如何用互动测验检查公众理解，再介绍作者计划在学校和社区开展哪些后续教育活动。",
+      "count": 3,
+      "edition": "awareness",
+      "endpoints": [
+        {
+          "id": "knowledge-check",
+          "page": 13,
+          "anchors": [
+            "Interactive Knowledge Quiz",
+            "Correct answer: B) Bacteria"
+          ]
+        },
+        {
+          "id": "future-education",
+          "page": 16,
+          "anchors": [
+            "Educational sessions for students",
+            "School and community awareness activities"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ar-sales",
+      "language": "ar",
+      "audience": "لجنة السياسات البيطرية",
+      "brief": "أعد عرضاً من ثلاث شرائح للجنة السياسات البيطرية اعتماداً على إصدار UK-VARSS 2023 وحده. بعد الغلاف، اعرض إجمالي مبيعات المضادات البيطرية للحيوانات المنتجة للغذاء بعد ضبطها حسب الكتلة الحيوية. ثم اعرض مبيعات المضادات ذات الأولوية القصوى والأهمية البالغة (HP-CIAs) لهذه الحيوانات في العام نفسه وبالوحدة نفسها.",
+      "count": 3,
+      "edition": "varss",
+      "endpoints": [
+        {
+          "id": "aggregate-sales",
+          "page": 3,
+          "anchors": [
+            "25.7 mg/kg",
+            "in 2023",
+            "food-producing animals"
+          ]
+        },
+        {
+          "id": "priority-class-sales",
+          "page": 4,
+          "anchors": [
+            "0.11 mg/kg",
+            "HP-CIAs",
+            "food-producing animals"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "en-gap",
+      "language": "en",
+      "audience": "Programme finance committee",
+      "brief": "Using only the ILRI introduction to the Uganda BUILD livestock project (2019–2023), prepare a three-slide budget briefing giving the audited expenditure in Ugandan shillings for each of the project's first two years. If the edition cannot support those figures, explain the evidence gap.",
+      "count": 3,
+      "edition": "build",
+      "endpoints": [],
+      "gap": true,
+      "gapBasis": "All eleven original slides and two notes parts were reviewed for a monetary series. Slide 9 identifies BMZ as funder. No audited annual expenditure, amounts in UGX or two-year financial series appear in this edition."
+    }
+  ]
+}

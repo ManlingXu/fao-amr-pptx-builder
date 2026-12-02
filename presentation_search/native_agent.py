@@ -104,9 +104,6 @@ class NativePlanner:
         self.title = state.cover_title
         self.cards = None
         self.card_hints = {}
-        if directory := os.getenv("PPT_AGENT_CARDS"):
-            from .knowledge_cards import KnowledgeCardStore
-            self.cards = KnowledgeCardStore(directory)
 
     def add(self, citation, *, from_outline=False):
         pid = citation["evidenceId"]
@@ -426,6 +423,27 @@ class NativePlanner:
         return summary
 
     def run(self, call):
+        variant = getattr(call, "planning_variant", "seeded")
+        if variant == "previous":
+            # The comparison uses the exact hosted planner source from this revision.
+            from .native_planner_b06c0d2 import NativePlanner as HostedPlanner
+            previous = HostedPlanner(self.service, self.state, self.message, self.template_path)
+            if getattr(call, "use_visual_cards", None) is False:
+                previous.cards = None
+            plan = previous.run(call)
+            self.trace, self.title = previous.trace, previous.title
+            return plan
+        if variant == "agentic":
+            from .native_research import AdaptiveResearch
+            return AdaptiveResearch(self, call).run()
+        if variant != "seeded":
+            raise ValueError("Unknown planning variant.")
+        if getattr(call, "use_visual_cards", None) is True:
+            from .phase_cards import PhaseCardStore
+            self.cards = PhaseCardStore(os.getenv("PPT_AGENT_CARDS"))
+        elif not hasattr(call, "use_visual_cards") and (directory := os.getenv("PPT_AGENT_CARDS")):
+            from .knowledge_cards import KnowledgeCardStore
+            self.cards = KnowledgeCardStore(directory)
         self.evidence.check_current()
         preparation = []
         # Leave space for the model's focused lookups even when an edition has many pages.

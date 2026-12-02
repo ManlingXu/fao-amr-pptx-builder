@@ -129,6 +129,7 @@ class StudioHost:
         self.sessions = {}
         from presentation_search.native_evaluation import NativeEvaluation
         from presentation_search.acceptance_evaluation import AcceptanceEvaluation
+        from presentation_search.phase_evaluation import PhaseEvaluation
         from presentation_search.personal_restore import PersonalRestore
         self.evaluation = NativeEvaluation(ledger_dir/"agent-evaluation.sqlite",
                 ROOT/"examples/corpus_release/receipt.json", ROOT/"examples/corpus_release/integrated-holdouts.json",
@@ -136,6 +137,7 @@ class StudioHost:
                     os.getenv("RENDER") == "true" or os.getenv("PPT_AGENT_CONTINUATION_REQUIRED") == "1" else None))
         self.acceptance = AcceptanceEvaluation(ledger_dir / "automated-acceptance.sqlite",
                 self.evaluation.receipt, ROOT / "examples/corpus_release/staging-acceptance.pub")
+        self.phase = PhaseEvaluation(ledger_dir / "staging-planning-cards.sqlite", self.evaluation.receipt)
         self.personal_restore = PersonalRestore(self.evaluation, ledger_dir / "restored-personal.sqlite",
             ROOT / "examples/corpus_release/personal-restore-receipt.json", ROOT / "examples/corpus_release/personal-restore.pub")
         self.events = deque(maxlen=80)
@@ -178,11 +180,13 @@ class StudioHost:
         return bool(not self.evidence_config and os.getenv("PPT_STUDIO_ENABLE_OPENAI") == "1" and os.getenv("OPENAI_API_KEY")
                     and (role == "developer" or role == "user" and os.getenv("PPT_STUDIO_GUEST_OPENAI") == "1"))
 
-    def release(self, s, *, preserve_acceptance=False):
+    def release(self, s, *, preserve_grant=False):
         # A file or turn already in progress may finish before its directory is reclaimed.
         with s.lock:
-            if not preserve_acceptance and self.acceptance.holder(s):
-                self.acceptance.close(s)
+            if not preserve_grant:
+                for grant in (self.acceptance, self.phase):
+                    if grant.holder(s):
+                        grant.close(s)
             s.retired = True
             shutil.rmtree(s.folder, ignore_errors=True)
 
@@ -241,11 +245,11 @@ class StudioHost:
                     return token, s
         return self.new(role)
 
-    def remove(self, request, *, preserve_acceptance=False):
+    def remove(self, request, *, preserve_grant=False):
         with self.lock:
             old = self.sessions.pop(request.cookies.get(COOKIE), None)
         if old:
-            self.release(old, preserve_acceptance=preserve_acceptance)
+            self.release(old, preserve_grant=preserve_grant)
 
     def limit(self, request, bucket, ceiling):
         ip = request.client.host if request.client else "local"
@@ -270,7 +274,7 @@ class StudioHost:
 
     def status(self, s):
         role = s.role if s else None
-        native_agent = self.evaluation.active(s) or self.acceptance.active(s)
+        native_agent = self.evaluation.active(s) or self.acceptance.active(s) or self.phase.active(s)
         return {"authenticated": bool(s), "role": role, "sessionId": s.session_id if s else None,
                 "requiresLogin": not bool(s), "modelAvailable": self.enabled(role) or native_agent,
                 "nativeAgent":native_agent,
@@ -318,11 +322,11 @@ async def bounded_body(request, limit):
     return bytes(data)
 
 
-async def payload(request):
+async def payload(request, limit=65536):
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         raise HTTPException(415, "Send a JSON object.")
     try:
-        value = json.loads(await bounded_body(request, 65536))
+        value = json.loads(await bounded_body(request, limit))
     except (ValueError, UnicodeDecodeError):
         raise HTTPException(400, "Invalid JSON.")
     if not isinstance(value, dict):
@@ -445,6 +449,8 @@ def create_app(host: StudioHost, *, render_teams=False):
         host.evaluation.end_personal(previous)
         if host.acceptance.holder(previous):
             host.acceptance.close(previous)
+        if host.phase.holder(previous):
+            host.phase.close(previous)
         token, s = await run_in_threadpool(host.sign_in, req, role)
         host.record("Sign in", "Accepted")
         return signed(req, token, s)
@@ -471,17 +477,17 @@ def create_app(host: StudioHost, *, render_teams=False):
                 raise HTTPException(401, "Session ended.")
             operator = host.evaluation.operator_active(s)
             personal = host.evaluation.personal_session(s)
-            acceptance_id = s.session_id if host.acceptance.holder(s) else None
-            host.remove(req, preserve_acceptance=bool(acceptance_id))
+            signed_id = s.session_id if host.acceptance.holder(s) or host.phase.holder(s) else None
+            host.remove(req, preserve_grant=bool(signed_id))
             token, s = host.new(s.role)
             if operator:
                 host.evaluation.owner=s.session_id
             if personal:
                 host.evaluation.personal_owner=s.session_id
-            if acceptance_id:
+            if signed_id:
                 # The signed operator starts a fresh chat and rotates the HTTP cookie.
                 # Its grant remains bound to the same operator session and ledger.
-                s.session_id = acceptance_id
+                s.session_id = signed_id
         return signed(req, token, s)
 
     @app.post("/api/evaluation/{operation}")
@@ -499,7 +505,7 @@ def create_app(host: StudioHost, *, render_teams=False):
                 if operation=="challenge":
                     return host.evaluation.challenge(session)
                 if operation=="activate":
-                    if host.acceptance.holder(session):
+                    if host.acceptance.holder(session) or host.phase.holder(session):
                         raise HTTPException(403,"Use a separate session for the historical evaluation.")
                     if not host.evaluation.operator_active(session) and not host.evaluation.closed:
                         host.evaluation.verify_inputs(host.evidence())
@@ -548,7 +554,8 @@ def create_app(host: StudioHost, *, render_teams=False):
                 if operation == "close" and not body:
                     grant.close(session)
                     return grant.audit()
-                if (host.evaluation.personal_holder(session) or host.evaluation.owner == session.session_id):
+                if (host.evaluation.personal_holder(session) or host.evaluation.owner == session.session_id
+                        or host.phase.holder(session)):
                     raise HTTPException(403, "Use a separate operator session for this grant.")
                 if operation == "challenge" and not body:
                     host.evaluation.verify_inputs(host.evidence())
@@ -565,18 +572,64 @@ def create_app(host: StudioHost, *, render_teams=False):
         except (OSError, sqlite3.Error):
             raise HTTPException(503, "Staging acceptance records are unavailable.") from None
 
+    @app.post("/api/phase/{operation}")
+    async def phase_control(req: Request, operation: str):
+        session = host.lookup(req)
+        grant = host.phase
+        if (not render_teams or not host.evidence_config or host.local_auto or session.role != "user"
+                or not grant.configured() or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
+            raise HTTPException(403, "Staging operator authorization is required.")
+        if operation not in {"challenge", "activate", "models", "select", "estimate", "card", "audit", "close"}:
+            raise HTTPException(404, "Unknown phase operation.")
+        body = await payload(req, 4 * 1024 * 1024 if operation == "card" else 65536)
+
+        def run():
+            with session.lock, grant.lock:
+                if (session.retired or session.role != "user" or host.acceptance.holder(session)
+                        or host.evaluation.personal_holder(session) or host.evaluation.owner == session.session_id):
+                    raise HTTPException(403, "Use a separate signing session for this phase.")
+                if operation in {"challenge", "models", "audit", "close"} and body:
+                    raise HTTPException(400, "The operation requires an empty JSON object.")
+                if operation in {"challenge", "activate"}:
+                    host.evaluation.verify_inputs(host.evidence())
+                    if operation == "challenge":
+                        return grant.challenge(session)
+                    grant.activate(session, body)
+                    return {"active": True}
+                if operation == "audit":
+                    return grant.audit()
+                if operation == "close":
+                    grant.close(session)
+                    return grant.audit()
+                grant.require_owner(session)
+                if operation == "models":
+                    return grant.provider.check_models()
+                if operation == "select":
+                    return grant.select(body)
+                if operation == "estimate":
+                    return grant.provider.estimate(body)
+                return grant.card(body)
+        try:
+            return await run_in_threadpool(run)
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, "Staging phase records are unavailable.") from None
+
     @app.post("/api/personal-restore/{operation}")
     async def restore_personal(req: Request, operation: str):
         session = host.lookup(req)
         if (not render_teams or host.local_auto or not host.evidence_config or not host.personal_password
                 or not host.acceptance.configured() or session.role != "user" or host.acceptance.holder(session)
+                or host.phase.holder(session)
                 or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
             raise HTTPException(403, "Staging operator authorization is required.")
         body = await payload(req)
 
         def run():
             with session.lock:
-                if session.retired or session.role != "user" or host.acceptance.holder(session):
+                if (session.retired or session.role != "user" or host.acceptance.holder(session)
+                        or host.phase.holder(session)):
                     raise HTTPException(403, "A separate operator session is required.")
                 host.evaluation.verify_inputs(host.evidence())
                 if operation == "challenge" and not body:
@@ -598,7 +651,9 @@ def create_app(host: StudioHost, *, render_teams=False):
             # The personal owner can finish a deterministic export even after the last
             # planning turn. The callback below checks the entitlement before any reasoning.
             acceptance_session = host.acceptance.holder(s)
-            native_session = host.evaluation.operator_active(s) or host.evaluation.personal_holder(s) or acceptance_session
+            phase_session = host.phase.holder(s)
+            native_session = (host.evaluation.operator_active(s) or host.evaluation.personal_holder(s)
+                              or acceptance_session or phase_session)
             if settings.get("model") == "openai" and not (host.enabled(s.role) or native_session):
                 raise HTTPException(403, "OpenAI is disabled for this role.")
             custom = s.folder / "template.pptx"
@@ -611,7 +666,9 @@ def create_app(host: StudioHost, *, render_teams=False):
                     data = s.service.snapshot(s.state)
                 else:
                     extras = {"selection": selection} if selection is not None else {}
-                    if acceptance_session:
+                    if phase_session:
+                        extras["agent_call"] = host.phase.for_turn(s)
+                    elif acceptance_session:
                         extras["agent_call"] = host.acceptance.for_turn(s)
                     elif native_session:
                         extras["agent_call"] = host.evaluation.for_turn(s,message)
@@ -686,7 +743,14 @@ def create_app(host: StudioHost, *, render_teams=False):
             raise HTTPException(400, "Check the message, settings and action.")
         if "template" in body:
             settings["template"] = body["template"]
-        return await run_in_threadpool(present_turn, s, action, msg.strip(), settings, body.get("selection"))
+        args = (s, action, msg.strip(), settings, body.get("selection"))
+        if "requestId" in body and host.phase.holder(s):
+            try:
+                return await run_in_threadpool(host.phase.run_identified_turn, s, body["requestId"], args[1:],
+                                               lambda: present_turn(*args))
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from None
+        return await run_in_threadpool(present_turn, *args)
 
     @app.get("/api/files/{version}/{name}")
     def download(req: Request, version: str, name: str):

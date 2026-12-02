@@ -1,5 +1,27 @@
 # Native drawing support and rendering checks
 
+## Templates on complete publisher pages, 3 December 2026
+
+The Teams native exporter now applies the selected design to the content pages as well as the cover. The cover uses the matched layout or painted example. Content pages retain their publisher master, theme and drawings inside a larger canvas with the selected template's aspect ratio. An editable header outside the publisher page gives the source edition and original page and links to the publisher. The margins use the selected master’s body typeface, theme colors and eligible logos or bands. A simple accent rule is used when the reference provides no transferable footer. The slides and source objects can be edited in PowerPoint. At the same projection size, reserved space makes the original evidence smaller.
+
+An ordinary reference deck can contain a default-named rectangle painted on several slides. Matching its color, dimensions and edge position across distinct examples identifies a repeated band. A master-only content role can also inherit branding present on every example using that master. For scheme-colored bands the exporter resolves solid or gradient fills against the destination theme and records any omitted outline or effects. Raw example text and chart data stay in the reference. Each source and QA ledger entry records the matched role, layout, example, exact coordinates, colors, typeface and artwork. An unavailable visual, section or closing design falls back to the content role and is identified on the page record.
+
+The implementation follows Microsoft's slide → layout → master → theme relationships. Its choice to preserve a publisher master protects inherited figure colors, labels and attribution. Microsoft describes how a master and its related layouts control reusable design, as well as how an ordinary presentation can be saved as a POTX. [PresentationML package structure](https://learn.microsoft.com/en-us/office/open-xml/presentation/structure-of-a-presentationml-document) · [Customize a slide master](https://support.microsoft.com/en-us/powerpoint/training/customize-a-slide-master) · [Create and save a PowerPoint template](https://support.microsoft.com/en-gb/powerpoint/create-and-save-a-powerpoint-template?nochrome=true)
+
+The offline exercise used the working tree from `acb362f`, the pinned NSA template, an existing synthetic 16:9 forum reference and a synthetic 4:3 painted reference. The earlier exporter transferred zero template artwork objects to both content pages under NSA and the forum template. The updated exporter copied the NSA multicolor footer or the forum's original teal band to both pages. Ordinary PPTX and true POTX uploads produced equivalent content treatments. A second POTX export combined a wide public action-plan page with a 4:3 UK chart on a 4:3 canvas.
+
+| Compared publisher page | Publisher evidence checked in the editable output |
+|---|---|
+| ILRI, Harmonisation of data collection on antimicrobial use in livestock production, p. 4 | Two text objects, inherited ILRI/CGIAR marks, edition identity and publisher link. [Original](https://cgspace.cgiar.org/items/364cd610-f0c8-4087-a9b2-6bf50f91f1f7) |
+| Veterinary Medicines Directorate, UK-VARSS 2023, p. 4 | Native chart XML including labels, axes and series, byte-identical embedded workbook, four text shapes and page credit. [Original](https://www.gov.uk/government/publications/veterinary-antimicrobial-resistance-and-sales-surveillance-2023) |
+| ILRI, One Health and antimicrobial resistance, p. 21 | Three native pictures with matching bytes and crop coordinates, original title, logos and notes provenance on a mixed-size export. [Original](https://cgspace.cgiar.org/items/58910247-aea4-40f7-ad09-e749b5986c6b) |
+
+Across the four updated themed exports, all eight publisher-page comparisons passed and all 30 measured object positions matched to six decimal places of canvas width or height. The bundled offline renderer generated the actual slide images. These samples have no original speaker-note text. Synthetic tests separately check populated speaker notes, editing data, RTL captions, repeated branding and sparse section and closing pages. The new files have not been opened in desktop PowerPoint. The historical desktop checks below cover the earlier exporter.
+
+The exporter retains a common original-size canvas for a selection with a canvas-dependent background. It omits added margins where they would stretch an image or gradient, and identifies the page in the QA ledger. An incompatible combination of such original sizes stops template application with the reason. Full-page photos used as template backgrounds are usable on a master-based cover. For scientific pages, only identifiable margin artwork transfers.
+
+Run `python -m pytest tests/test_native_template_frame.py tests/test_native_studio.py tests/test_template_profile.py` from the repository root. Set `AMR_TEST_NSA_TEMPLATE` to the approved local NSA file to include the pinned artwork test.
+
 ## Classic slide comments, 1 December 2026
 
 The controlled demonstration ledger at `fd9f778` identified five pages whose first native-copy failure was a comment relationship. The review matched each original to its catalogue SHA-256 and exported each page individually. Three exports retained a classic text comment, its timestamp, position, author and source index. The two clinical scenario pages also retained the source timezone annotation.

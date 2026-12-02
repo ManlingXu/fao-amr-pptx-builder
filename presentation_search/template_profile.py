@@ -5,13 +5,14 @@ import re
 from hashlib import sha256
 from collections import Counter
 from dataclasses import dataclass
+from lxml import etree as ET
 
 from .assembly import A, P, R, _dims, _parse
 
 
 ROLES = ("cover", "content", "alternative", "divider", "visual", "closing")
 NAMES = {
-    "closing": r"thank\s*you|closing|questions\s*[?？]?$|gracias|merci|谢谢|致谢|شكرا|شكرًا",
+    "closing": r"thank\s*you|closing|acknowledg[e]?ments|questions\s*[?？]?$|gracias|merci|谢谢|致谢|شكرا|شكرًا",
     "divider": r"section|divider|chapter|章节|分节|قسم|فصل",
     "alternative": r"two content|comparison|two.column|comparaci[oó]n|两栏|比较|مقارنة",
     "visual": r"full.width|full.bleed|image.only|picture.only|大图|全幅|صورة كاملة",
@@ -166,14 +167,38 @@ def _safe_art(shape, bounds, width, height, image, repeats):
                 and re.search(r"\b(brand|banner|footer band|header band)\b|品牌|页眉色带|页脚色带", shape_name(shape), re.I))
 
 
+def _band_key(shape, width, height):
+    """Match ordinary reference decks whose repeated footer is named Rectangle 3."""
+    bounds = direct_bounds(shape)
+    if not bounds or shape.tag != P+"sp" or ph_role(shape) or shape_text(shape):
+        return None
+    x, y, w, h = bounds
+    geom = shape.find(P+"spPr/"+A+"prstGeom")
+    color = shape.find(P+"spPr/"+A+"solidFill/"+A+"srgbClr")
+    if (geom is None or geom.get("prst") != "rect" or color is None or len(color)
+            or not re.fullmatch(r"[a-fA-F0-9]{6}", color.get("val", ""))
+            or not _inside_margin(bounds, width, height)
+            or w < width*.75 or h > height*.08 or not (y+h <= height*.12 or y >= height*.88)):
+        return None
+    if any(n.tag in {A+"hlinkClick", A+"hlinkHover", P+"extLst"} or
+           any(k.startswith("{"+R+"}") for k in n.attrib) for n in shape.iter()):
+        return None
+    return (bounds, color.get("val").upper())
+
+
 def marginal_artwork(choice, source, width, height):
-    result = [(shape, choice.part) for shape in choice.artwork]
+    result = [(shape, choice.part) for shape in choice.artwork] + list(choice.shared_artwork)
     # This image was inspected in the pinned NSA template. It is a patterned
     # brand strip without text. A filename or common layout name proves neither.
     nsa_strip = "09f9ce994205f9f697ce11e8e5b6809a78225cc2859c45277f927e69d6c9c122"
     for part, node in ((choice.layout[0], choice.layout[1]), (choice.layout[2], choice.layout[3])):
         relations = source.rels(part)
         for shape in tree(node):
+            image = _image(shape, relations, source)
+            # Master/layout pictures repeat by inheritance even in an empty POTX.
+            if _safe_art(shape, direct_bounds(shape), width, height, image, Counter({image:2})) or _band_key(shape, width, height):
+                result.append((shape, part))
+                continue
             if shape.tag != P+"pic":
                 continue
             bounds = direct_bounds(shape)
@@ -200,13 +225,15 @@ class Choice:
     artwork: tuple = ()
     background: object = None
     ambiguous: bool = False
+    shared_artwork: tuple = ()
 
     def public(self):
         name = self.layout[1].find(P + "cSld").get("name", self.layout[1].get("type", "Layout"))
         return {"status": "ambiguous" if self.ambiguous else "matched", "layout": name,
                 "designSource": "example-slide" if self.ordinal is not None else "master-layout",
                 "layoutPart": self.layout[0], "masterPart": self.layout[2], "exampleSlide": self.ordinal,
-                "artworkCount": len(self.artwork), "directBackground": self.background is not None}
+                "artworkCount": len(self.artwork), "sharedArtworkCount":len(self.shared_artwork),
+                "directBackground": self.background is not None}
 
 
 def profile_design(source, layouts):
@@ -225,7 +252,7 @@ def profile_design(source, layouts):
     for layout in layouts:
         role, score = _layout_role(layout, width, height)
         offer(role, Choice(layout, score))
-    examples, repeated = [], Counter()
+    examples, repeated, bands = [], Counter(), Counter()
     for ordinal, part in enumerate(source.slides, 1):
         relations = source.rels(part)
         linked = [target for kind, target, ext in relations.values() if kind == R+"/slideLayout" and not ext]
@@ -234,10 +261,24 @@ def profile_design(source, layouts):
         node = _parse(source.zip.read(part))
         shapes = [(s, _image(s, relations, source)) for s in tree(node)]
         repeated.update({image for _, image in shapes if image})
+        bands.update({key for s, _ in shapes if (key := _band_key(s, width, height))})
         examples.append((ordinal, part, by_part[linked[0]], node, shapes))
+    recurring = {}
     for ordinal, part, layout, node, shapes in examples:
         role, score = _example_role(node, layout, ordinal, width, height)
-        art = tuple(s for s, image in shapes if _safe_art(s, direct_bounds(s), width, height, image, repeated))
+        art = tuple(s for s, image in shapes if _safe_art(s, direct_bounds(s), width, height, image, repeated)
+                    or bands[_band_key(s, width, height)] >= 2)
+        present = {}
+        for shape in art:
+            if shape.tag == P+"pic":
+                # Cropped pictures can pair identical bytes with different artwork.
+                fill = shape.find(P+"blipFill")
+                key = (_image(shape,source.rels(part),source),direct_bounds(shape),
+                       tuple(ET.tostring(n,method="c14n",exclusive=True) for n in fill if n.tag!=A+"blip"))
+            else:
+                key = tuple(ET.tostring(n,method="c14n",exclusive=True) for n in shape if n.tag in {P+"spPr",P+"style"})
+            present[key] = (shape,part)
+        recurring.setdefault(layout[2],[]).append(present)
         bg = node.find(P+"cSld/"+P+"bg")
         if bg is not None:
             # A full-slide photograph can be scientific material; import only simple painted fills.
@@ -245,6 +286,12 @@ def profile_design(source, layouts):
             if not all(n.tag in allowed for n in bg.iter()):
                 bg = None
         offer(role, Choice(layout, score, ordinal, part, node, art, bg))
+    for choice in choices.values():
+        # A master-only content role can borrow a footer that appears on every
+        # example using that master, including templates with no content sample.
+        sets = recurring.get(choice.layout[2],[])
+        if choice.ordinal is None and len(sets)>=2:
+            choice.shared_artwork = tuple(art for key,art in sets[0].items() if all(key in s for s in sets[1:]))
     return choices
 
 

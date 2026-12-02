@@ -54,6 +54,8 @@ def parse_template_request(message):
 
 def presentation_signature(state, slides, template_path):
     material = [state.topic, state.cover_title, state.settings, slides, [r["source_hash"] for r in state.selected]]
+    if state.settings["template"] != "original" and state.settings.get("mode") in {"hybrid","compilation"}:
+        material.append("publisher-frame-v1")
     if template_path and state.settings["template"] == "custom":
         material.append(hashlib.sha256(Path(template_path).read_bytes()).hexdigest())
     return hashlib.sha256(json.dumps(material, sort_keys=True, ensure_ascii=False).encode()).hexdigest()

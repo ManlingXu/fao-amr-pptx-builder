@@ -101,6 +101,9 @@ test('front door admits the operator header only for the staging control methods
   });
   try {
     assert.deepEqual(await post('/api/acceptance/challenge'), {auth:'synthetic'});
+    for (const op of ['challenge','activate','models','select','estimate','card','audit','close']) {
+      assert.deepEqual(await post('/api/phase/'+op), {auth:'synthetic'});
+    }
     assert.deepEqual(await post('/api/chat'), {auth:null});
     assert.deepEqual(await post('/api/v1/status'), {auth:null});
   } finally {

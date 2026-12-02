@@ -69,6 +69,9 @@ def challenge_bytes(challenge, receipt, public_key):
 
 
 class AcceptanceEvaluation:
+    provider_class = AcceptanceProvider
+    run_id = RUN
+
     def __init__(self, ledger, receipt, public_key):
         self.ledger, self.receipt, self.public_key = ledger, receipt, public_key
         self.lock = threading.RLock()
@@ -95,8 +98,14 @@ class AcceptanceEvaluation:
                 raise ValueError("The staging acceptance grant is unavailable.")
             if not os.getenv("OPENAI_API_KEY"):
                 raise ValueError("The staging server has no OpenAI credential.")
-            return {**grant_terms(self.receipt, public_bytes(self.public_key)), "boot": self.boot,
+            return {**self._terms(public_bytes(self.public_key)), "boot": self.boot,
                     "session": hashlib.sha256(session.session_id.encode()).hexdigest()}
+
+    def _terms(self, public_key):
+        return grant_terms(self.receipt, public_key)
+
+    def _message(self, challenge, public_key):
+        return challenge_bytes(challenge, self.receipt, public_key)
 
     def activate(self, session, proof):
         with self.lock:
@@ -106,14 +115,14 @@ class AcceptanceEvaluation:
             try:
                 raw = public_bytes(self.public_key)
                 Ed25519PublicKey.from_public_bytes(raw).verify(base64.b64decode(proof["signature"], validate=True),
-                                                              challenge_bytes(challenge, self.receipt, raw))
+                                                              self._message(challenge, raw))
             except (InvalidSignature, ValueError):
                 raise ValueError("Invalid signature for this staging boot and session.") from None
             key = os.getenv("OPENAI_API_KEY")
             if not key:
                 raise ValueError("The staging server has no OpenAI credential.")
-            scope = dict(run_id=RUN, operator_id=session.session_id, release_id=challenge["releaseReceiptSha256"])
-            provider = AcceptanceProvider(key, ledger_path=self.ledger)
+            scope = dict(run_id=self.run_id, operator_id=session.session_id, release_id=challenge["releaseReceiptSha256"])
+            provider = self.provider_class(key, ledger_path=self.ledger)
             provider.activate(**scope)
             self.scope, self.provider, self.owner = scope, provider, session.session_id
 

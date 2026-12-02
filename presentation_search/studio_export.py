@@ -277,14 +277,15 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
         target=inspect_template(template_path) if design!="original" else None
         size=(target["slideWidth"],target["slideHeight"]) if target else DEFAULT_SIZE
         draft=stage/"brief.pptx"
-        records, messages, fingerprints=build_native(evidence,rows,cards,topic,settings,work,draft,size)
+        records, messages, fingerprints=build_native(evidence,rows,cards,topic,settings,work,draft,size,
+                                                     template_frame=bool(target))
         warnings.extend(messages)
         content=[r for r in records if r["kind"]=="source_slide"]
         designs=[]
         if target:
             actual_size=tuple(content[0]["canvas_fit"]["output_emu"])
             if size!=actual_size:
-                template_path=fit_canvas(Path(template_path),work/"fitted-template.pptx",actual_size)
+                template_path=fit_canvas(Path(template_path),work/"fitted-template.pptx",actual_size,template=True)
             roles={}
             for record in records:
                 role=record["role"]
@@ -294,7 +295,8 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
                 roles[record["outputSlide"]]=role
             styled=work/"styled.pptx"
             try:
-                result=apply_template(draft,Path(template_path),styled,slide_roles=roles,presentation_title=topic)
+                result=apply_template(draft,Path(template_path),styled,slide_roles=roles,presentation_title=topic,
+                                      source_pages={r["outputSlide"]:r for r in content},language=settings["language"])
                 for original,record in zip(fingerprints,content,strict=True):
                     verify_native(original,styled,record["outputSlide"])
                 inspected=Presentation(styled)
@@ -306,6 +308,10 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
                 designs=result["template"].get("slideDesigns",[])
             except ValueError as exc:
                 warnings.append("The original slide designs were retained because template integrity could not be verified. "+str(exc))
+                designs=[{"slide":r["outputSlide"],"role":r["role"],"status":"source-preserved","reason":str(exc)}
+                         for r in records]
+            for record, design_decision in zip(records, designs, strict=True):
+                record["template_decision"] = design_decision
         deck=Presentation(draft)
         links=0
         for rec in content:

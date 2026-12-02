@@ -89,13 +89,37 @@ def test_default_plan_presents_complete_native_pages_from_different_canvases_bef
         # native bounding boxes. Fit its design to a canvas that holds the originals.
         custom=io.BytesIO()
         Presentation().save(custom)
-        assert client.post("/api/template",content=custom.getvalue(),headers={"content-type":"application/octet-stream"}).is_success
+        # A true template has a different presentation main-part content type,
+        # even though the session's internal upload name always ends in .pptx.
+        from presentation_search.templating import MAIN, POTX_MAIN
+        upload = io.BytesIO()
+        with ZipFile(custom) as src, ZipFile(upload,"w") as dst:
+            for name in src.namelist():
+                data = src.read(name)
+                if name == "[Content_Types].xml":
+                    data = data.replace(MAIN.encode(),POTX_MAIN.encode())
+                dst.writestr(name,data)
+        assert client.post("/api/template",content=upload.getvalue(),headers={
+            "content-type":"application/vnd.openxmlformats-officedocument.presentationml.template"}).is_success
         styled=client.post("/api/export",json={"settings":{"template":"custom"}})
         assert styled.is_success,styled.text
         files=styled.json()["versions"][-1]["files"]
         styled_deck=Presentation(io.BytesIO(client.get(files["pptx"]).content))
         assert styled_deck.slide_width>=Inches(13.333)
-        assert any("canvas" in w and "reflow" in w for w in client.get(files["qa"]).json()["warnings"])
+        styled_qa = client.get(files["qa"]).json()
+        assert any("canvas" in w and "reflow" in w for w in styled_qa["warnings"])
+        ledger = client.get(files["sources"]).json()
+        assert [r["template_decision"] for r in ledger] == styled_qa["template_designs"]
+        for pg, record in zip(list(styled_deck.slides)[1:],ledger[1:],strict=True):
+            decision = record["template_decision"]
+            x,y,w,h = decision["sourceViewportEmu"]
+            assert decision["status"] == "template-framed"
+            assert decision["headerEmu"][3] <= y+1 and y+h <= decision["footerEmu"][1]+1
+            caption = next(s for s in pg.shapes if s.name == "Source edition and original page")
+            assert caption.text == decision["citation"] and record["deckTitle"] in caption.text
+            assert caption.click_action.hyperlink.address == record["sourcePage"]
+            assert list(decision["sourceViewportEmu"][2:]) == record["canvas_fit"]["original_emu"]
+            assert next(sh.chart for sh in pg.shapes if sh.has_chart).part.chart_workbook.xlsx_part.blob
     entries[0].pop("reuse_approval")
     entries[0]["license"]="No reproduction"
     catalog.write_text(json.dumps(entries),encoding="utf-8")

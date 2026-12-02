@@ -44,14 +44,58 @@ def _scale_attributes(node, ratio, specification):
                     element.set(key, str(round(int(element.get(key)) * ratio)))
 
 
-def fit_canvas(path, fitted, size):
+def _background_needs_original_canvas(source, page_number):
+    """A canvas-relative picture or gradient may carry labels or a figure."""
+    slide = source.select(page_number)
+    owner = slide
+    for next_kind in ("slideLayout","slideMaster","theme"):
+        root = _parse(source.zip.read(owner))
+        bg = root.find(P+"cSld/"+P+"bg")
+        if bg is not None:
+            explicit = bg.find(P+"bgPr")
+            if explicit is not None:
+                return explicit.find(A+"solidFill") is None and explicit.find(A+"noFill") is None
+            ref = bg.find(P+"bgRef")
+            if ref is None:
+                return True
+            # A theme style reference can itself be a photograph or gradient.
+            master = owner
+            for kind in (("slideLayout","slideMaster") if owner==slide else
+                         ("slideMaster",) if root.tag==P+"sldLayout" else ()):
+                master = next((p for t,p,e in source.rels(master).values() if t==R+"/"+kind and not e), None)
+                if master is None:
+                    return True
+            theme = next((p for t,p,e in source.rels(master).values() if t==R+"/theme" and not e), None)
+            if theme is None:
+                return True
+            theme_root = _parse(source.zip.read(theme))
+            idx = int(ref.get("idx","0"))
+            if idx == 0:
+                return False
+            style = "bgFillStyleLst" if idx>=1001 else "fillStyleLst"
+            index = idx-1001 if idx>=1001 else idx-1
+            fills = theme_root.find(A+"themeElements/"+A+"fmtScheme/"+A+style)
+            return fills is None or index>=len(fills) or fills[index].tag not in {A+"solidFill",A+"noFill"}
+        owner = next((part for typ,part,ext in source.rels(owner).values() if typ==R+"/"+next_kind and not ext),None)
+        if owner is None:
+            break
+    return False
+
+
+def fit_canvas(path, fitted, size, *, template=False):
     """Fit each original master/layout/slide to a common canvas using a uniform scale."""
     with ZipFile(path) as original:
-        src = _Source(original)
+        if template:
+            from .templating import _TemplateZip
+            src = _Source(_TemplateZip(original))
+        else:
+            src = _Source(original)
         width, height = _dims(src.root.find(P+"sldSz"))
         if (width,height) == size and _dims(src.root.find(P+"notesSz")) == NOTE_SIZE:
             return path
-        scale = min(1.0,size[0]/width, size[1]/height)
+        scale = min(size[0]/width, size[1]/height)
+        if not template:
+            scale = min(1.0, scale)
         dx, dy = (size[0]-width*scale)/2, (size[1]-height*scale)/2
         with ZipFile(fitted,"w",compression=ZIP_DEFLATED) as target:
             for name in original.namelist():
@@ -248,10 +292,11 @@ def _cover(path, topic, audience, language, size):
     deck.save(path)
 
 
-def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFAULT_SIZE):
+def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFAULT_SIZE, *, template_frame=False):
     paths, snapshots, fingerprints, records, picks, originals = {}, {}, [], [], [], {}
     requested_size=size
     dimensions={}
+    background_limits = set()
     for row in rows:
         source=row["deck_id"]
         if row["format"]!="pptx":
@@ -267,12 +312,29 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
             snapshot.write_bytes(data)
             snapshots[source]=snapshot
             with ZipFile(snapshot) as archive:
-                dimensions[source]=_dims(_Source(archive).root.find(P+"sldSz"))
+                package = _Source(archive)
+                dimensions[source]=_dims(package.root.find(P+"sldSz"))
+                if template_frame:
+                    for selected in rows:
+                        if selected["deck_id"]==source and _background_needs_original_canvas(package, selected["slide_number"]):
+                            background_limits.add((source,selected["slide_number"]))
             width,height=dimensions[source]
             size=max(size[0],width),max(size[1],height)
             original_pages=extract_pages(snapshot,source,expected_sha256=row["source_hash"],
                                          page_numbers=[r["slide_number"] for r in rows if r["deck_id"]==source])
             originals[source]={p["page_number"]:p for p in original_pages}
+    if background_limits:
+        # A larger uploaded design alone must never stretch a publisher's
+        # full-page picture relative to its editable foreground annotations.
+        size = tuple(max(s[axis] for s in dimensions.values()) for axis in (0,1))
+        if any(dimensions[source]!=size for source,_ in background_limits):
+            raise ValueError("These source sizes would stretch a publisher background relative to its annotations. "
+                             "This template cannot preserve the complete pages on a single canvas.")
+    elif template_frame:
+        # Reserve top and bottom margins without shrinking scientific objects. Keep
+        # the uploaded design's aspect ratio when original canvases differ.
+        from .template_frame import framed_canvas
+        size = framed_canvas(requested_size, dimensions.values())
     for source,path in snapshots.items():
         paths[source]=fit_canvas(path,path.parent/"fit.pptx",size)
     has_cover = settings["count"] >= 2
@@ -309,9 +371,15 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
                         "role":row.get("role","content"),"selection_reason":row["reason"],
                         "canvas_fit":{"original_emu":list(dimensions[source]),"output_emu":list(size),"scale":1.0},
                         "dependency_page_ids":row.get("dependency_page_ids",[])})
+        if (source,n) in background_limits:
+            records[-1]["canvas_fit"]["frame_limit"]="Canvas-dependent publisher background"
+        elif background_limits:
+            records[-1]["canvas_fit"]["canvas_limit"]="Another selected page requires its original background proportions"
     warnings=assemble_slides(picks,output,native_reuse=True)["warnings"]
-    if requested_size!=size:
+    if requested_size!=size and not background_limits:
         warnings.append("The common canvas was enlarged to preserve original text, chart and group sizes and prevent paragraph reflow.")
+    if background_limits:
+        warnings.append("Extra template margins were omitted because a selected publisher background depends on the slide dimensions.")
     # Add provenance to notes without modifying any publisher slide/chart XML.
     deck=Presentation(output)
     for pos,record in enumerate(records):

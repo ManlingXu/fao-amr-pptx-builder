@@ -113,7 +113,7 @@ def _matches(value, schema):
     return type(value) is bool if kind == "boolean" else value is None
 
 
-def _usage(result, model, max_output):
+def _usage(result, model, max_output, *, rates, input_limit, write_rates):
     usage = result.get("usage")
     if result.get("model") != model or result.get("service_tier") != "default" or not isinstance(usage, dict):
         return None
@@ -124,10 +124,27 @@ def _usage(result, model, max_output):
     if not all(type(count) is int and count >= 0 for count in tokens):
         return None
     inputs, cached, outputs = tokens
-    if cached > inputs or inputs > CONTEXT_LIMIT or outputs > max_output:
+    if cached > inputs or inputs > input_limit or outputs > max_output:
         return None
-    price_in, price_cache, price_out = RATES[model]
-    return (*tokens, (inputs - cached) * price_in + cached * price_cache + outputs * price_out)
+    price_in, price_cache, price_out = rates[model]
+    writes = details.get("cache_write_tokens", 0)
+    write_counts = None
+    write_cost = 0
+    if model in write_rates:
+        # Responses reports disjoint reads, 30m writes and 12h writes. Each write
+        # rate replaces the ordinary input rate for that token.
+        lifetimes = details.get("cache_write_tokens_details")
+        if not isinstance(lifetimes, dict) or "cache_write_tokens" not in details or "cached_tokens" not in details:
+            return None
+        write_counts = (lifetimes.get("ttl_30m_tokens"), lifetimes.get("ttl_12h_tokens"))
+        if (type(writes) is not int or any(type(n) is not int or n < 0 for n in write_counts)
+                or sum(write_counts) != writes or cached + writes > inputs):
+            return None
+        write_cost = sum(n * price for n, price in zip(write_counts, write_rates[model]))
+    elif type(writes) is not int or writes != 0:
+        return None
+    cost = (inputs - cached - writes) * price_in + cached * price_cache + write_cost + outputs * price_out
+    return (*tokens, cost), write_counts
 
 
 def _unique_fields(pairs):
@@ -157,6 +174,12 @@ class EvaluationProvider:
     call_limit = CALL_LIMIT
     image_limit = IMAGE_LIMIT
     nanousd_limit = USD_LIMIT * BILLION
+    rates = RATES
+    cache_write_rates = {}
+    text_model = MINI
+    image_model = NANO
+    reservation_input_tokens = CONTEXT_LIMIT
+    max_prompt_bytes = 256_000
 
     def __init__(self, api_key, *, ledger_path, post=None):
         self._key = api_key
@@ -180,6 +203,9 @@ class EvaluationProvider:
             db.execute("CREATE TABLE IF NOT EXISTS carry_in(receiptSha256 TEXT PRIMARY KEY, calls INTEGER, "
                        "imageCalls INTEGER, costNanousd INTEGER)")
             db.execute("CREATE TABLE IF NOT EXISTS diagnostics(call_id TEXT PRIMARY KEY, function_name TEXT, error_class TEXT)")
+            if self.cache_write_rates:
+                db.execute("CREATE TABLE IF NOT EXISTS cache_writes(call_id TEXT PRIMARY KEY, "
+                           "cache_write_30m_tokens INTEGER NOT NULL, cache_write_12h_tokens INTEGER NOT NULL)")
 
     @contextmanager
     def _transaction(self):
@@ -227,14 +253,18 @@ class EvaluationProvider:
             "SELECT 1 FROM evaluation WHERE scope=? AND owner=? AND closed=0",
             (scope, _digest(self._boot))).fetchone() is not None
 
+    def reservation(self, model, max_output):
+        price_in, _, price_out = self.rates[model]
+        worst_input = max((price_in, *self.cache_write_rates.get(model, ())))
+        return self.reservation_input_tokens * worst_input + max_output * price_out
+
     def _allowance(self, db, model, max_output):
         calls, committed, images = db.execute(
             "SELECT COUNT(*), COALESCE(SUM(COALESCE(cost,reserved)),0), "
-            "COUNT(CASE WHEN model=? THEN 1 END) FROM attempts", (NANO,)).fetchone()
-        # Bound images, schemas and all provider framing at the uncached full-context rate.
-        amount = CONTEXT_LIMIT * RATES[model][0] + max_output * RATES[model][2]
+            "COUNT(CASE WHEN model=? THEN 1 END) FROM attempts", (self.image_model,)).fetchone()
+        amount = self.reservation(model, max_output)
         if (calls < self.call_limit and committed + amount <= self.nanousd_limit
-                and (model != NANO or images < self.image_limit)):
+                and (model != self.image_model or images < self.image_limit)):
             return amount
         return 0
 
@@ -242,7 +272,7 @@ class EvaluationProvider:
         scope = _scope(run_id, operator_id, release_id)
         try:
             with self._transaction() as db:
-                return bool(self._active(db, scope) and self._allowance(db, MINI, 900))
+                return bool(self._active(db, scope) and self._allowance(db, self.text_model, 900))
         except sqlite3.Error:
             return False
 
@@ -292,15 +322,15 @@ class EvaluationProvider:
         tools = json.loads(_json(tools))
         schemas = _tools_by_name(tools)
         user_content = [{"type": "input_text", "text": _json(data)}]
-        if len((_json(tools) + instructions + user_content[0]["text"]).encode()) > 256_000:
+        if len((_json(tools) + instructions + user_content[0]["text"]).encode()) > self.max_prompt_bytes:
             raise ValueError("The evaluation request is too large.")
-        model = MINI
+        model = self.text_model
         if image_png is not None:
             if not isinstance(image_png, bytes) or len(image_png) > 8_000_000 or not image_png.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise ValueError("A bounded public PNG is required.")
             user_content.append({"type": "input_image", "detail": "high",
                                  "image_url": "data:image/png;base64," + base64.b64encode(image_png).decode("ascii")})
-            model = NANO
+            model = self.image_model
         body = {"model": model, "service_tier": "default", "store": False,
                 "instructions": DATA_BOUNDARY + instructions, "input": [{"role": "user", "content": user_content}],
                 "tools": tools, "tool_choice": "required", "parallel_tool_calls": False,
@@ -314,7 +344,7 @@ class EvaluationProvider:
 
     def _send(self, call_id, model, body, schemas):
         started = time.monotonic()
-        reply, usage, status = None, None, "transport_error"
+        reply, usage, write_counts, status = None, None, None, "transport_error"
         http_status, response_id = None, None
         function_name, error_class = None, "transport"
         try:
@@ -330,9 +360,11 @@ class EvaluationProvider:
             remote_id = result.get("id")
             if isinstance(remote_id, str) and re.fullmatch(r"resp_[a-zA-Z0-9_-]{1,128}", remote_id):
                 response_id = remote_id
-            usage = _usage(result, model, body["max_output_tokens"])
+            measured = _usage(result, model, body["max_output_tokens"], rates=self.rates,
+                              input_limit=self.reservation_input_tokens, write_rates=self.cache_write_rates)
             error_class = "usage_unverified"
-            if usage is not None:
+            if measured is not None:
+                usage, write_counts = measured
                 error_class = "function_output" if result.get("status") == "completed" else "response_incomplete"
                 calls = [item for item in result.get("output",[]) if isinstance(item,dict) and item.get("type") == "function_call"]
                 if len(calls) == 1 and isinstance(calls[0].get("name"),str) and calls[0]["name"] in schemas:
@@ -353,6 +385,8 @@ class EvaluationProvider:
                            (status, elapsed, *(usage or (None,) * 4), reply, call_id))
                 db.execute("INSERT INTO receipts VALUES(?,?,?)", (call_id, http_status, response_id))
                 db.execute("INSERT INTO diagnostics VALUES(?,?,?)", (call_id, function_name, error_class))
+                if write_counts is not None:
+                    db.execute("INSERT INTO cache_writes VALUES(?,?,?)", (call_id, *write_counts))
         if reply is None:
             raise ValueError("The Responses attempt did not produce a usable function call.")
         return {**json.loads(reply), "call_id": call_id, "cached": False}
@@ -371,9 +405,13 @@ class EvaluationProvider:
                               output_tokens,reserved,cost,hits,http_status,response_id,function_name,error_class FROM attempts
                               LEFT JOIN receipts USING(call_id) LEFT JOIN diagnostics USING(call_id) ORDER BY attempts.rowid""").fetchall()
             prior = db.execute("SELECT * FROM carry_in").fetchone()
+            write_counts = {}
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cache_writes'").fetchone():
+                write_counts = {r["call_id"]: dict(r) for r in db.execute("SELECT * FROM cache_writes")}
         attempts, costs, committed, hits = [], 0, 0, 0
         for row in rows:
             entry = dict(row)
+            entry.update(write_counts.get(entry["call_id"], {}))
             cost, reserve = entry.pop("cost"), entry.pop("reserved")
             entry["cost_usd"] = cost / BILLION if cost is not None else None
             entry["reserved_usd"] = reserve / BILLION
