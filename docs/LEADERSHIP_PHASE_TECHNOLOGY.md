@@ -1,6 +1,6 @@
 # Technology choices for the leadership presentation pilot
 
-3 December 2026. This review uses the native Teams checkout based on `acb362f`, the retained staging receipts and public technical documentation. The near-term decision is whether a bounded planner can find the right original pages, put them in the requested order and explain a shortfall within the Free host's limits. Independent reviewers still need to judge scientific relevance and presentation quality. [Hosted results](HOSTED_TEAMS_RELEASE_REVIEW.md) · [Native architecture](INTEGRATED_TEAMS_AGENT.md)
+3 December 2026. This review uses the native Teams checkout based on `acb362f`, the retained staging receipts and public technical documentation. The near-term decision is whether a bounded planner can find the right original pages, put them in the requested order and explain a shortfall within the Free host's limits. The matched export comparison and model-routing decision are recorded in the [leadership acceptance results](LEADERSHIP_PHASE_ACCEPTANCE.md). Independent reviewers still need to judge scientific relevance and presentation quality. [Earlier hosted evaluation](HOSTED_TEAMS_RELEASE_REVIEW.md) · [Native architecture](INTEGRATED_TEAMS_AGENT.md)
 
 ## Retrieval and planning
 
