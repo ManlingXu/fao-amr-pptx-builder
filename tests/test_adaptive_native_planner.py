@@ -120,13 +120,17 @@ def test_held_primary_and_supported_alternative_remain_distinct(planning):
     assert planner.trace[1]["inputs"]["questionId"] == "Q1"
 
 
-def test_visual_variant_discovers_all_fifty_real_cards_and_keeps_interpretations_separate(planning, monkeypatch):
+def test_visual_variant_discovers_all_fifty_real_cards_and_keeps_interpretations_separate(planning, monkeypatch, tmp_path):
     from presentation_search.native_research import AdaptiveResearch
     from presentation_search.phase_cards import PhaseCardStore
+    from scripts.restore_phase_cards import restore
 
     svc, state, _ = planning
     state.topic = "Public health education"
-    cards = list(PhaseCardStore().iter_tool_cards())
+    store = tmp_path / "settled"
+    assert restore(store) == 43
+    monkeypatch.setenv("PPT_AGENT_CARDS", str(store))
+    cards = list(PhaseCardStore(store).iter_tool_cards())
     for c in cards:
         loc = c["locator"]
         svc.evidence.pages[loc["sourceId"], loc["sha256"], loc["originalSlide"]] = c["id"]
@@ -138,7 +142,8 @@ def test_visual_variant_discovers_all_fifty_real_cards_and_keeps_interpretations
     active = AdaptiveResearch(planner, callback)
     catalogue = active.compact_cards()
     assert len(catalogue) == 50
-    handle = next(c["card"] for c in catalogue if c["unreviewedRole"])
+    handle = next(h for h, c in active.cards.items()
+                  if any("livelihoods" in field["excerpt"] for field in c["checkedFields"]))
     card = active.cards[handle]
     loc = card["locator"]
     page = {"sourceId":loc["sourceId"], "sourceSha256":loc["sha256"], "evidenceId":card["id"],
@@ -150,10 +155,21 @@ def test_visual_variant_discovers_all_fifty_real_cards_and_keeps_interpretations
     monkeypatch.setattr(svc.evidence, "_read", unavailable)
     opened = active.open_cards([handle])["matched"][0]
     checked = card["checkedFields"][0]
-    active.questions["Q1"] = {"query":checked["excerpt"], "queries":[checked["excerpt"]]}
-    row = active.inspect(["Q1"], [opened])["inspections"][0]
+    active.questions["Q1"] = {"question":"这项计划怎样帮助小农户改善生计？", "position":"any", "queries":["小农户生计"]}
+    active.questions["Q2"] = {"question":"Did expenditure increase by 87%?", "position":"any", "queries":["outlays"]}
+    row = active.inspect(["Q1", "Q2"], [opened])["inspections"][0]
     assert row["unreviewedVisualInterpretation"] and row["renderInspection"]
     assert row["passages"] and all(p["basis"] == "literal-in-pinned-source-object" for p in row["passages"])
+    passage, = row["passages"]
+    assert passage["text"] == checked["excerpt"] and passage["queryTermMatches"] == []
+    assert passage["candidateForQuestions"] == ["Q1", "Q2"]
+    assert all(c["status"] == "unconfirmed" for c in active.validate([opened], [])["coverage"])
+    bindings = [dict(question=qid, page=opened, evidence=passage["key"]) for qid in ("Q1","Q2")]
+    audit = active.validate([opened], bindings)
+    supported, unsupported = audit["coverage"]
+    assert supported["status"] == "supported" and supported["evidenceIds"] == [checked["objectId"]]
+    assert supported["sourceVerified"] and supported["topicFit"] == "model-attested"
+    assert unsupported["status"] == "unconfirmed" and "unsupported_measure_or_outcome" in audit["gapReasons"]
 
 
 @pytest.mark.parametrize(("language","revision"), [
@@ -183,7 +199,7 @@ def test_revision_keeps_prior_middle_page_and_places_verified_endpoints(planning
         inspected = history[-1]["result"]["inspections"]
         binding = []
         for page, qid in zip(inspected, ("Q1","Q2")):
-            proof = next(p for p in page["passages"] if p["question"] == qid)
+            proof = next(p for p in page["passages"] if qid in p["queryTermMatches"])
             binding.append(dict(question=qid, page=page["page"], evidence=proof["key"]))
         return action("RevisePresentationPlan", pages=["P2","P1","P3"], title="Reporting farms", gap=False, coverage=binding)
     respond.planning_variant = "agentic"
@@ -415,3 +431,21 @@ def test_template_review_finishes_in_one_call_and_retains_the_existing_original(
     inspect.planning_variant = "agentic"
     picked, gap = planner.run(inspect)
     assert picked == state.storyline and not gap and planner.trace[0]["result"]["retainedPreviousIds"]
+
+
+def test_original_source_passages_can_be_assessed_without_shared_vocabulary(planning):
+    from presentation_search.native_research import AdaptiveResearch
+    svc, state, _ = planning
+    active = AdaptiveResearch(NativePlanner(svc, state, state.topic), lambda **_: None)
+    registered = active.execute("ResearchBrief", {"questions":[
+        {"question":"Wie viele Betriebe nahmen an der Erhebung teil?", "query":"participating farms", "position":"any"}],
+        "edition":"any"})
+    key = registered["questions"][0]["matched"][0]
+    active.questions["Q1"]["queries"] = ["teilnehmende Betriebe"]
+    row = active.inspect(["Q1"], [key])["inspections"][0]
+    assert row["originalAvailable"] and "checkedFields" not in row
+    proof = next(p for p in row["passages"] if "participating farms" in p["text"])
+    assert not proof["queryTermMatches"] and proof["basis"] == "verbatim"
+    checked = active.validate([key], [{"question":"Q1", "page":key, "evidence":proof["key"]}])["coverage"][0]
+    assert checked["topicFit"] == "model-attested" and checked["sourceVerified"]
+    assert checked["evidenceIds"] and checked["evidenceKeys"] == [proof["key"]]

@@ -219,6 +219,10 @@ class PhaseEvaluation(AcceptanceEvaluation):
         return bool(self.selection and super().active(session))
 
     def select(self, body):
+        if body == {"profile": "leadership-review"}:
+            # Matched hosted exports favored Sol with seeded candidates. The usual
+            # account check, signed step ceiling and ledger still authorize dispatch.
+            body = {"model":SOL, "planningVariant":"seeded", "useVisualCards":False, "stepLimit":2}
         required = {"model", "planningVariant", "useVisualCards"}
         if (set(body) not in (required, required | {"stepLimit"})
                 or not isinstance(body["planningVariant"], str) or body["planningVariant"] not in STEPS

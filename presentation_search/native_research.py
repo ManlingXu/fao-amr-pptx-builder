@@ -10,7 +10,7 @@ from .evidence_metadata import publication_year
 from .evidence_search import _fold, _terms
 from .native_agent import DESTINATIONS, FLAG, INSTRUCTIONS, PAGES, TEXT, TOOLS, tool
 from .presentation_tools import parse_template_request
-from .studio_evidence import _claims
+from .studio_evidence import _claims, _expanded, _supports_request
 
 
 def array(item, limit, minimum=0):
@@ -34,8 +34,9 @@ ALTERNATIVE = tool("FindEligibleAlternative", "Search for a separately supported
                    "held original. Inspect the replacement on its own merits before selecting it.",
                    {"question":SHORT, "page":TEXT, "query":SHORT, "edition":SHORT})
 INSPECT = tool("InspectCandidates", "Read pinned source passages and structural evidence from up to six "
-               "candidate or neighboring pages for the specified questions. Each evidence key binds one "
-               "question, one original and one passage. Returned interpretation is only a planning cue.",
+               "candidate or neighboring pages. An evidence key identifies a passage on one original. Assess "
+               "its meaning for the specified questions, including across languages. Visual interpretations "
+               "and lexical matches are planning cues.",
                {"questions":array(SHORT, 8, 1), "pages":array(TEXT, 6, 1)})
 OPEN_CARDS = tool("OpenVisualCards", "Open candidates from the compact visual-card catalogue using its issued "
                   "card handles. Their fields and images are bound to a specific pinned edition and original page.",
@@ -118,6 +119,7 @@ class AdaptiveResearch:
     def __init__(self, planner, call):
         self.p, self.call = planner, call
         self.questions, self.proofs, self.originals, self.alternatives = {}, {}, {}, {}
+        self.passage_keys = {}
         self.found_candidates = False
         self.cards, self.card_by_page = {}, {}
         self.history = []
@@ -223,6 +225,8 @@ class AdaptiveResearch:
     def inspect(self, questions, pages):
         if not set(questions) <= self.questions.keys() or not set(pages) <= self.p.pool.keys():
             raise ValueError("Use issued question and page keys.")
+        qids = list(dict.fromkeys(questions))
+        query_terms = {qid:set().union(*(_terms(_fold(query)) for query in self.questions[qid]["queries"])) for qid in qids}
         rows = []
         for key in dict.fromkeys(pages):
             page = self.p.pool[key]
@@ -241,28 +245,33 @@ class AdaptiveResearch:
             if card:
                 row.update(checkedFields=card["checkedFields"], renderInspection=card["renderInspection"],
                            unreviewedVisualInterpretation=card["visualAnnotation"])
-            for qid in dict.fromkeys(questions):
-                queries = self.questions[qid]["queries"]
-                passages = []
-                if original:
-                    for claim in _claims(original, page.get("objectIds", []), queries[-1]):
+            passages = []
+            if card:
+                passages.extend((c["excerpt"], c["kind"], [c["objectId"]], c["basis"])
+                                for c in card["checkedFields"] if c.get("basis") == "literal-in-pinned-source-object")
+            if original:
+                for qid in qids:
+                    for claim in _claims(original, page.get("objectIds", []), self.questions[qid]["queries"][-1]):
                         refs = claim["references"]
                         passages.append((claim["text"], refs[0]["kind"], [r["object_id"] for r in refs], claim["basis"]))
-                if card:
-                    passages.extend((c["excerpt"], c["kind"], [c["objectId"]], c["basis"])
-                                    for c in card["checkedFields"] if c.get("basis") == "literal-in-pinned-source-object")
-                terms = set().union(*(_terms(_fold(q)) for q in queries))
-                for excerpt, kind, oids, basis in passages:
-                    if LIMITED.search(excerpt) or not terms.intersection(_terms(_fold(excerpt))):
-                        continue
-                    proof = {"question":qid, "page":key, "objectIds":list(dict.fromkeys(oids)), "excerpt":excerpt,
-                             "basis":basis, "kind":kind}
-                    token = next((k for k, v in self.proofs.items() if v == proof), None)
-                    if token is None:
-                        token = "E" + str(len(self.proofs) + 1)
-                        self.proofs[token] = proof
-                    if not any(item["key"] == token for item in row["passages"]):
-                        row["passages"].append({"key":token, "question":qid, "kind":kind, "basis":basis, "text":excerpt})
+            emitted = set()
+            for excerpt, kind, oids, basis in passages:
+                if not excerpt.strip() or not oids or LIMITED.search(excerpt):
+                    continue
+                identity = (pid, tuple(dict.fromkeys(oids)), basis, kind, excerpt)
+                if identity in emitted:
+                    continue
+                emitted.add(identity)
+                token = self.passage_keys.get(identity)
+                if token is None:
+                    token = self.passage_keys[identity] = "E" + str(len(self.proofs) + 1)
+                    self.proofs[token] = {"page":key, "objectIds":list(identity[1]), "excerpt":excerpt,
+                                          "basis":basis, "kind":kind, "inspectedFor":set()}
+                self.proofs[token]["inspectedFor"].update(qids)
+                excerpt_terms = _terms(_fold(excerpt))
+                row["passages"].append({"key":token, "candidateForQuestions":qids, "kind":kind, "basis":basis, "text":excerpt,
+                                        "queryTermMatches":[qid for qid in qids if query_terms[qid] & excerpt_terms],
+                                        **({"question":qids[0]} if len(qids) == 1 else {})})
             rows.append(row)
         return {"inspections":rows}
 
@@ -298,8 +307,9 @@ class AdaptiveResearch:
             if self.cards and searched:
                 selected.append(OPEN_CARDS)
         if can_finish:
-            selected.extend(tool(name, "Finalize the ordered original pages. Bind supported questions to specific "
-                                 "inspected evidence keys. Leave out unsupported filler, report gaps and give a concise title.",
+            selected.extend(tool(name, "Finalize the ordered source pages. For each coverage binding, confirm that "
+                                 "the cited passage directly answers the question, reading its meaning across languages. "
+                                 "A verified passage may be irrelevant. Leave unsupported questions unbound. Report gaps.",
                                  {"pages":PAGES, "gap":FLAG, "title":TEXT, "coverage":BINDINGS}) for name in sorted(self.final))
         bound = self.p.bind_page_parameters(selected)
         offered = []
@@ -407,9 +417,15 @@ class AdaptiveResearch:
         by_question = {}
         for binding in bindings:
             proof = self.proofs.get(binding["evidence"])
-            if (not proof or proof["question"] != binding["question"] or proof["page"] != binding["page"]
+            if (not proof or binding["question"] not in proof["inspectedFor"] or proof["page"] != binding["page"]
                     or binding["page"] not in keys):
                 reasons.append("invalid_evidence_binding")
+                continue
+            # The model assesses meaning, while exact percentages and specified outcomes
+            # still have to co-occur in the source passage used to support the question.
+            question = self.questions[binding["question"]]["question"]
+            if not _supports_request(_expanded(question), [{"text":proof["excerpt"]}]):
+                reasons.append("unsupported_measure_or_outcome")
                 continue
             by_question.setdefault(binding["question"], []).append(binding)
         slots = {"opening":keys[:1], "closing":keys[-1:], "body":keys[1:-1], "any":keys}
@@ -422,7 +438,9 @@ class AdaptiveResearch:
             considered = usable or positioned or matched
             check = {"questionId":qid, "questionSha256":digest(question["question"]), "position":question["position"],
                      "status":status, "pageIds":self.p.page_ids(b["page"] for b in considered),
+                     "evidenceKeys":list(dict.fromkeys(b["evidence"] for b in considered)),
                      "evidenceIds":list(dict.fromkeys(oid for b in considered for oid in self.proofs[b["evidence"]]["objectIds"])),
+                     "sourceVerified":bool(considered), "topicFit":"model-attested" if considered else "unconfirmed",
                      "evidenceBasis":"model-assessed topic fit to a source-validated passage" if considered else "none"}
             held_ids = [self.alternatives[(qid, b["page"])] for b in usable if (qid, b["page"]) in self.alternatives]
             if held_ids:
@@ -480,6 +498,8 @@ class AdaptiveResearch:
             summary["inspections"] = [{"pageIds":self.p.page_ids([row["page"]]), "originalAvailable":row["originalAvailable"],
                                        "objects":row["objects"], "checkedCard":bool(row.get("checkedFields")),
                                        "visualInterpretation":bool(row.get("unreviewedVisualInterpretation")),
+                                       "verifiedPassages":len(row["passages"]),
+                                       "withoutQueryTermOverlap":sum(not ref["queryTermMatches"] for ref in row["passages"]),
                                        "evidenceIds":list(dict.fromkeys(oid for ref in row["passages"]
                                            for oid in self.proofs[ref["key"]]["objectIds"]))}
                                       for row in result["inspections"]]
@@ -510,7 +530,8 @@ class AdaptiveResearch:
                 return data
             inspections = step["result"].get("inspections")
             if inspections:
-                compact = [{"page":r["page"], "previouslyInspected":[{"key":v["key"], "question":v["question"]}
+                compact = [{"page":r["page"], "previouslyInspected":[{"key":v["key"], "candidateForQuestions":
+                            v.get("candidateForQuestions") or [v["question"]]}
                             for v in r["passages"]]} for r in inspections]
                 data["toolResults"][i] = {"tool":step["tool"], "result":{"inspections":compact}}
         if not fits():
@@ -565,8 +586,8 @@ class AdaptiveResearch:
                 subjects = [{"question":self.questions[c["questionId"]]["question"], "position":c["position"]} for c in rows]
                 retained = [s for s in page.get("planningSubjects", []) if s["question"] not in {n["question"] for n in subjects}]
                 page["planningSubjects"] = (subjects + retained)[:8]
-                page["objectIds"] = list(dict.fromkeys(oid for ref in args["coverage"] if ref["page"] == key
-                                         and ref["evidence"] in self.proofs for oid in self.proofs[ref["evidence"]]["objectIds"]))
+                page["objectIds"] = list(dict.fromkeys(oid for check in rows for token in check["evidenceKeys"]
+                                            if self.proofs[token]["page"] == key for oid in self.proofs[token]["objectIds"]))
                 alternatives = list(dict.fromkeys(pid for c in rows for pid in c.get("alternativeForIds", ())))
                 if alternatives:
                     page["editableAlternativeFor"] = alternatives

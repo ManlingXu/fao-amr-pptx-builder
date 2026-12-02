@@ -403,17 +403,19 @@ def writer_lock(output):
 
 
 def run(client, *, holdout, output, originals, model, cases, arms, max_calls, max_usd,
-        previous_model=MINI, on_reset=None):
+        previous_model=MINI, on_reset=None, step_limit=None):
     """Use an already-signed client. Both ceilings apply to the entire shared signed ledger."""
     with writer_lock(Path(output)):
-        return _run(client, holdout, output, originals, model, cases, arms, max_calls, max_usd, previous_model, on_reset)
+        return _run(client, holdout, output, originals, model, cases, arms, max_calls, max_usd, previous_model, on_reset, step_limit)
 
 
-def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_usd, previous_model, on_reset):
+def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_usd, previous_model, on_reset, step_limit):
     if not __debug__:
         raise ValueError("PPTX verification requires Python assertions.")
     if not (0 < max_calls <= 240 and 0 < max_usd <= 5):
         raise ValueError("Supply the approved global ceilings within the signed limits.")
+    if step_limit is not None and (type(step_limit) is not int or not 1 <= step_limit <= 6):
+        raise ValueError("Invalid reduced planning step limit.")
     holdout, output, originals = Path(holdout), Path(output), Path(originals)
     fixture, release_digest = preflight(holdout, originals)
     frozen = digest(holdout.read_bytes().replace(b"\r\n", b"\n"))
@@ -432,7 +434,8 @@ def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_
         raise ValueError("Active release and signed planning allowance do not match the holdout.")
     journal = Checkpoint(output / "checkpoint.json", {
         "session": digest(session["sessionId"].encode()), "origin": origin, "release": release_digest,
-        "cards": audit["cardManifestSha256"], "holdout": frozen, "model": model, "previousModel": previous_model})
+        "cards": audit["cardManifestSha256"], "holdout": frozen, "model": model, "previousModel": previous_model,
+        **({"stepLimit":step_limit} if step_limit is not None else {})})
     if journal.data["active"]:
         old_case, old_arm = journal.data["active"]
         phases = ["brief", "revision"] if case_map[old_case].get("revision") else ["brief"]
@@ -458,6 +461,8 @@ def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_
             if selected_model not in available:
                 raise ValueError("The operator-selected text snapshot is unavailable.")
             selection = {"model": selected_model, "planningVariant": variant, "useVisualCards": cards}
+            if step_limit is not None and arm not in {"A", "B"}:
+                selection["stepLimit"] = min(step_limit, audit["max_steps"][variant])
             if ctl(client, "select", **selection) != selection:
                 raise ValueError("Phase selector did not confirm the requested arm.")
             if not journal.data["active"]:
@@ -497,7 +502,7 @@ def _run(client, holdout, output, originals, model, cases, arms, max_calls, max_
                     if ctl(client, "audit")["calls"] != before["calls"]:
                         raise ValueError("The signed ledger changed after the estimate. Reconcile before continuing.")
                     if arm != "A":
-                        calls = before["max_steps"][variant]
+                        calls = selection.get("stepLimit", before["max_steps"][variant])
                         estimate = ctl(client, "estimate", model=selected_model, kind="text", calls=calls)
                         save(dest / "estimate.json", estimate)
                         if (not estimate["fits"] or before["calls"] + calls > max_calls
@@ -572,6 +577,7 @@ def main():
     parser.add_argument("--originals", type=Path, required=True)
     parser.add_argument("--model")
     parser.add_argument("--previous-model", default=MINI)
+    parser.add_argument("--step-limit", type=int)
     parser.add_argument("--cases", help="Comma-separated holdout IDs")
     parser.add_argument("--arms", help="Comma-separated arms A through E")
     parser.add_argument("--max-calls", type=int)

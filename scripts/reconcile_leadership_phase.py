@@ -54,6 +54,8 @@ def recover_chat(client, *, output, holdout=HOLDOUT, observed_offline_503=False,
         key = pending["id"]
         selection = {"model":journal["binding"]["previousModel" if arm == "B" else "model"],
                      "planningVariant":ARMS[arm][0], "useVisualCards":ARMS[arm][1]}
+        if "stepLimit" in journal["binding"] and arm not in {"A", "B"}:
+            selection["stepLimit"] = min(journal["binding"]["stepLimit"], 6 if ARMS[arm][0] == "agentic" else 3)
         phases = {turn_key(frozen, case_id, arm, p, selection, journal.get("campaign")):p
                   for p in ("brief","revision")}
         if key not in phases:

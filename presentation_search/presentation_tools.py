@@ -34,6 +34,17 @@ def parse_template_request(message):
     """Recognize a complete design-only instruction; a compound brief remains in the normal router."""
     text = " ".join(unicodedata.normalize("NFKC", message).casefold().split()).strip(" .!。！")
     text = re.sub(r"[\u064b-\u065f\u0670]", "", text)
+    preserve = (
+        r"(?:please )?(?:keep|preserve|retain) (?:the )?(?:same |existing |current )?"
+        r"(?:content|(?:original )?(?:slides|pages))(?: and (?:their|the) order)?(?: unchanged)?"
+        r"|(?:保留|保持)(?:现有|原有|当前)?(?:内容|幻灯片|页面)(?:及其顺序|和顺序)?(?:不变)?"
+        r"|(?:احتفظ|أبق) (?:بالمحتوى الحالي|بالشرائح الأصلية)(?: وترتيبها)?"
+    )
+    clauses = re.split(r"\s*(?:[.。!！,，،;；]|\band\b(?=\s+(?:apply|use|switch|change)))\s*", text)
+    design_clauses = [clause for clause in clauses if clause and not re.fullmatch(preserve, clause)]
+    if len(design_clauses) != 1:
+        return None
+    text = design_clauses[0]
     prefixes = (
         r"(?:please\s+)?(?:use|apply|restore|switch(?: back)? to|change(?: the (?:theme|template|design))? to)\s+(?:(?:the|my|a)\s+)?",
         r"(?:请|請)?(?:把(?:模板|设计|設計))?(?:切换(?:到|为)|切換(?:到|為)|改为|改為|换成|換成|应用|應用|使用|套用|恢复|恢復)\s*",

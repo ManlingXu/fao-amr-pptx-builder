@@ -19,7 +19,9 @@ SETTLEMENT_PATH = RELEASE / "staging-phase-settlement.json"
 SETTLEMENT_SHA256 = "3b77f4704f4bb54e88b34fa0c7625fa14b5c6463e3ca88b876a6c965e19158a3"
 # Later receipts each carry the entire cumulative ledger. Only pinned receipts authorize a boot.
 FOLLOWUP_PINS = ((RELEASE / "staging-phase-final-settlement.json",
-                  "62e40014a06cc85c9603506fd8f257ad599b475323ea052e98ac0df4fb3c815c"),)
+                  "62e40014a06cc85c9603506fd8f257ad599b475323ea052e98ac0df4fb3c815c"),
+                 (RELEASE / "staging-phase-release-settlement.json",
+                  "eb16a7e666c113134f530eb5da5ecfd620f616631ee1fffa61a079e82fd39a1b"))
 
 
 def _require(ok, message):

@@ -117,6 +117,8 @@ def test_one_successor_carries_identical_attempt_prefix_and_limits(history, tmp_
     assert restored["usd_limit"]==5 and restored["calls"]==7 and restored["image_calls"]==1
     assert restored["cost_usd"]==restored["committed_usd"]==audit["cost_usd"]
     nxt.provider.checked={model:{"available":True} for model in (phase.FULL,phase.MINI,phase.NANO)}
+    nxt.provider.checked[phase.SOL] = {"available":True}
+    assert nxt.select({"profile":"leadership-review"}) == {"model":phase.SOL, "planningVariant":"seeded", "useVisualCards":False, "stepLimit":2}
     selection = {"model":phase.MINI, "useVisualCards":True, "planningVariant":"agentic"}
     assert nxt.select(selection) == selection and nxt.for_turn(session).max_reasoning_steps == 6
     for bad in (0,-1,7,True,"3"):

@@ -24,6 +24,19 @@ def test_standalone_template_intent(request_text, design):
     assert parse_template_request(request_text) == design
 
 
+@pytest.mark.parametrize("message,expected", [
+    ("Keep the same original pages and their order. Apply the NSA template.", "nsa"),
+    ("Keep the existing content and use my custom template", "custom"),
+    ("保留原有内容和顺序，应用 NSA 模板。", "nsa"),
+    ("احتفظ بالشرائح الأصلية وترتيبها، استخدم قالب NSA", "nsa"),
+    ("Replace slide three. Apply the NSA template.", None),
+    ("Keep the existing content and add two charts. Apply the NSA template.", None),
+])
+def test_template_switch_with_preservation_instruction(message, expected):
+    from presentation_search.presentation_tools import parse_template_request
+    assert parse_template_request(message) == expected
+
+
 def reference_design(path):
     template = Presentation()
     for label in ("Presentation title", "Section divider", "Thank you"):
