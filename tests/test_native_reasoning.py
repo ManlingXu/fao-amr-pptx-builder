@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import pytest
@@ -37,6 +38,7 @@ def test_native_tool_loop_can_search_inspect_select_and_restyle_without_model(tm
     assert all(t["origin"] == "deterministic" for t in search["preparation"])
     assert [t["call"] for t in planned["agentTrace"]] == ["r1", "r2", "r3"]
     assert search["skillsExercised"] == ["research"] and "template" in search["skillsSupplied"]
+    assert search["inputs"]["querySha256"] == hashlib.sha256(b"Surveillance results").hexdigest()
     assert inspection["skillsExercised"] == ["inspection"] and inspection["result"]["objects"]["text"]
     assert selection["result"]["selectedIds"] == [planned["slides"][0]["id"]]
     assert "Surveillance results" not in json.dumps(planned["agentTrace"])
@@ -104,6 +106,29 @@ def test_select_schema_lists_only_issued_pages_and_research_recovers(tmp_path):
     assert plan["model_used"] and len(calls)==2
     assert svc.evidence.edition_scope("Source ID: vmd-uk-varss-2022.") == {"vmd-uk-varss-2022"}
     assert svc.evidence.edition_scope("Source ID: missing-edition.") == {"missing-edition"}
+
+
+def test_edition_outline_prioritizes_named_title_among_similar_hits(tmp_path, monkeypatch):
+    from presentation_search.native_agent import NativePlanner
+
+    cfg, pages, _ = library(tmp_path)
+    catalogue = json.loads(cfg["evidence_catalogue"].read_bytes())
+    for row, title in zip(catalogue, ["Companion to the regional survey report", "Regional survey report"]):
+        row.update(title=title, license="CC BY 4.0")
+    cfg["evidence_catalogue"].write_text(json.dumps(catalogue))
+    svc = StudioService(tmp_path, tmp_path/"drafts", **cfg)
+    state = svc.new_session()
+    state.topic = "Summarize the Regional survey report for a briefing"
+    hits = [{**svc.evidence.page_citation(p), "role":"findings", "objectIds":[], "dependencies":[],
+             "selectionReason":"Matched the requested topic"} for p in (pages[0],pages[-1])]
+    monkeypatch.setattr(svc.evidence, "storyline", lambda *args, **kwargs: hits)
+    planner = NativePlanner(svc, state, state.topic)
+    def select(**request):
+        first, named = request["data"]["candidates"][:2]
+        assert not first["editionTitleInBrief"] and named["editionTitleInBrief"]
+        return {"name":"SelectSlides", "arguments":{"pages":[named["key"]], "gap":True, "title":"Survey"}}
+    planner.run(select)
+    assert planner.trace[0]["preparation"][1]["anchorIds"] == [pages[-1]["page_id"]]
 
 
 @pytest.mark.parametrize(("language", "revision", "first", "last"), [
