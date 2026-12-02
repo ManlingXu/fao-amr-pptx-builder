@@ -10,6 +10,8 @@
 !examples/corpus_release/integrated-holdouts.json
 !examples/corpus_release/staging-continuation.json
 !examples/corpus_release/staging-acceptance.pub
+!examples/corpus_release/staging-phase.pub
+!examples/corpus_release/staging-phase*-settlement.json
 !examples/corpus_release/personal-restore.pub
 !examples/corpus_release/personal-restore-receipt.json
 !examples/public_corpus/
@@ -18,6 +20,7 @@
 !examples/knowledge_cards/
 !examples/knowledge_cards/pins.json
 !examples/knowledge_cards/pilot.json
+!examples/knowledge_cards/phase-*.json
 !deploy/
 !deploy/render/
 !deploy/render/**
