@@ -3,6 +3,32 @@
   const node=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
   const btn=(label,fn,cls='')=>{const el=node('button',cls,label);el.type='button';el.onclick=fn;return el;};
   const templates={briefing:'Briefing',nsa:'NSA template',custom:'Uploaded template'};
+  async function loadRenderedImage(image,url,page,current,notify){
+    for(let attempt=0;attempt<2;attempt++){
+      image.src=url+(attempt?(url.includes('?')?'&':'?')+'retry=1':'');
+      try{
+        await image.decode();
+        if(attempt&&current())notify('Opening PowerPoint…');
+        return;
+      }
+      catch{
+        if(!current())return;
+        // Same-origin Resource Timing exposes the HTTP status without a second
+        // download. Older browsers may report zero or omit it.
+        const status=performance.getEntriesByName(image.src,'resource').at(-1)?.responseStatus||0;
+        const retryable=!status||(status>=200&&status<300)||[408,502,503,504].includes(status);
+        if(!attempt&&retryable){
+          notify('Waiting to retry the preview for slide '+page+'…');
+          await new Promise(resolve=>setTimeout(resolve,3000));
+          if(!current())return;
+          continue;
+        }
+        if(status>=400)throw Error('Slide '+page+' preview is unavailable (HTTP '+status+').');
+        if(status>=200&&status<300)throw Error('The image returned for slide '+page+' could not be decoded.');
+        throw Error('The preview image for slide '+page+' could not be loaded.');
+      }
+    }
+  }
   async function show(first,restyle){
     const dia=node('dialog','deck-review'),shell=node('div','review-shell');
     dia.setAttribute('aria-label','Full PowerPoint preview');
@@ -77,18 +103,16 @@
           reader=next;count=next.count;
         }
         if(token!==tokens)return;
+        // A draft's URL survives revisions. Chromium can reuse a decoded image
+        // from the document even when the response had Cache-Control: no-store.
+        const draftQuery=v.id==='preview'&&window.NATIVE_RENDERED_PAGES?'?view='+crypto.randomUUID():'';
         for(let i=0;i<count;i++){
           let paper,title,sourceLink;
           if(window.NATIVE_RENDERED_PAGES){
             paper=document.createElement('img');paper.className='native-preview-page';
-            paper.alt='Rendered PowerPoint slide '+(i+1);paper.src='/api/rendered/'+encodeURIComponent(v.id)+'/'+(i+1)+'.png';
-            try{await paper.decode();}
-            catch(error){
-              if(token!==tokens)return;
-              // Retry a single read after an interrupted image transfer.
-              paper.src='/api/rendered/'+encodeURIComponent(v.id)+'/'+(i+1)+'.png?retry=1';
-              await paper.decode();
-            }
+            paper.alt='Rendered PowerPoint slide '+(i+1);
+            await loadRenderedImage(paper,'/api/rendered/'+encodeURIComponent(v.id)+'/'+(i+1)+'.png'+draftQuery,
+              i+1,()=>token===tokens,notify);
             title=v.rows?.[i]?.title||v.rows?.[i]?.deckTitle||(i===0?'Presentation':'Slide '+(i+1));
           }else{
             ({paper,title,sourceLink}=await reader.render(i));

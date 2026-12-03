@@ -62,12 +62,17 @@ async function openDraftPreview(){
 async function waitForExportPreview(response) {
  const version=(await response.json()).versions.at(-1);
  if(!version?.id)throw Error('Missing published version');
- await page.waitForFunction(({id,count})=>{
+ const ready=await page.waitForFunction(({id,count})=>{
    const dialog=document.querySelector('dialog.deck-review');
+   if(dialog?.querySelector('.review-versions')?.value!==id)return false;
+   const status=dialog.querySelector('.review-status');
+   if(status?.querySelector('button'))return {error:status.textContent};
    const images=[...dialog.querySelectorAll('.review-page img')];
    return dialog.dataset.readyVersion===id && images.length===count &&
      images.every(img=>img.complete && img.naturalWidth>0 && img.src.includes('/'+id+'/'));
  },{id:version.id,count:testCase.count},{timeout:200000});
+ const result=await ready.jsonValue();
+ if(result.error)throw Error('The saved export could not be previewed. '+result.error);
 }
 try{
  await page.goto(origin+'/',{waitUntil:'domcontentloaded'});r.browser=ctx.browser().version();save();
