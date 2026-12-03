@@ -231,7 +231,7 @@ def test_seeded_planner_searches_each_requested_original_in_one_call(topic_libra
     queries = ["public policy", "community awareness", "training", "classroom", "monitoring",
                "records", "sales", "reporting", "outreach"]
     args = {"editionFromPage":"any", "topics":[
-        {"position":"opening" if i == 0 else "closing" if i == 8 else "body", "query":q}
+        {"position":"opening" if i == 0 else "closing" if i == 8 else "body", "briefPhrase":q, "query":q}
         for i, q in enumerate(queries)]}
     assert _matches(args, lookup["parameters"])
     assert len(planner.execute("SearchOutlineTopics", args)["topics"]) == len(queries)
@@ -297,3 +297,52 @@ def test_focused_search_keeps_a_continuations_required_context(topic_library, mo
     planner.execute("SearchOutlineTopics", {"editionFromPage":"any", "topics":[
         {"position":"body", "query":"reports by region"}]})
     assert set(planner.keys) == {context["evidenceId"]}
+
+
+@pytest.mark.parametrize("quote", [None, "survey region reports", "invented material"])
+def test_focused_search_preserves_a_listed_subject_when_a_paraphrase_dilutes_it(topic_library, monkeypatch, quote):
+    from presentation_search.native_agent import NativePlanner
+
+    svc, pages = topic_library
+    brief = "Include survey region reports, farmer attendance, and community education."
+    planner = NativePlanner(svc, svc.new_session(), brief)
+    queries = []
+    def search(query, *args):
+        queries.append(query)
+        p = pages[1] if query == "survey region reports" else pages[0]
+        return [dict(svc.evidence.page_citation(p), role="findings", dependencies=[], objectIds=[])]
+    monkeypatch.setattr(svc.evidence, "storyline", search)
+    topics = [{"position":"body", "query":q} for q in (
+        "One Health antimicrobial resistance stewardship surveillance national programme", "farmers", "outreach")]
+    if quote is not None:
+        topics[0]["briefPhrase"] = quote
+    result = planner.execute("SearchOutlineTopics", {"editionFromPage":"any", "topics":topics})
+    first = result["topics"][0]
+    assert first["briefPhrase"] == "survey region reports"
+    assert planner.pool[first["matches"][0]["key"]]["evidenceId"] == pages[1]["page_id"]
+    assert set(queries) >= {"survey region reports", topics[0]["query"]}
+    assert "invented material" not in queries
+    trace = planner.trace_lookup(result)["topics"][0]
+    assert trace["briefPhraseSource"] == ("quoted" if quote == first["briefPhrase"] else "listed")
+    assert trace["briefPhraseMatchIds"] == [pages[1]["page_id"]]
+    assert "survey region reports" not in json.dumps(trace)
+
+
+def test_paraphrase_quotes_are_bound_to_actual_brief_and_keep_the_existing_scope(topic_library, monkeypatch):
+    from presentation_search.native_agent import NativePlanner
+
+    svc, _ = topic_library
+    state = svc.new_session()
+    state.topic = "Can the report explain regional reporting coverage?"
+    state.evidence_scope = {"vmd-uk-varss-2024"}
+    planner = NativePlanner(svc, state, "Use that evidence.")
+    queries = []
+    def search(query, count, blocked, scope, min_year):
+        assert scope == state.evidence_scope and blocked == svc.evidence.blocked_native
+        queries.append(query)
+        return []
+    monkeypatch.setattr(svc.evidence, "storyline", search)
+    planner.execute("SearchOutlineTopics", {"editionFromPage":"any", "topics":[
+        {"position":"any","briefPhrase":"regional reporting coverage","query":"regional coverage survey"},
+        {"position":"any","briefPhrase":"invented material","query":"unavailable information"}]})
+    assert set(queries) == {"regional reporting coverage", "regional coverage survey", "unavailable information"}

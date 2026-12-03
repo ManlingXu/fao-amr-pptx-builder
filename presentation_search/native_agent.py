@@ -28,10 +28,14 @@ FLAG = {"type":"boolean"}
 DESTINATIONS = ("opening", "body", "closing", "any")
 TOPIC_SEARCH = {
     "type": "array", "minItems": 1, "maxItems": 20,
-    "items": {"type": "object", "additionalProperties": False, "required": ["position", "query"],
+    "items": {"type": "object", "additionalProperties": False, "required": ["position", "briefPhrase", "query"],
               "properties": {"position": {"type": "string", "enum": list(DESTINATIONS)},
+                             "briefPhrase": {"type": "string", "maxLength": 120,
+                                             "description":"Copy the specific subject verbatim from the presenter's brief or latest request, in the presenter's language."},
                              "query": {"type": "string", "minLength": 1, "maxLength": 120}}}
 }
+LISTED_SUBJECTS = re.compile(r"(?:^|[.!?。！？؟]\s*)\s*(?:(?:include|cover|address|discuss)\s+|"
+                             r"(?:包括|涵盖|涵蓋)|(?:اشمل|تضمين|تناول)\s+)([^.!?。！？؟]+)", re.I)
 
 
 def tool(name, description, fields):
@@ -200,6 +204,38 @@ class NativePlanner:
             raise ValueError("A model selection must use distinct issued candidate keys within the requested count.")
         return [self.pool[k] for k in keys]
 
+    def listed_subjects(self, topics):
+        body = [i for i,t in enumerate(topics) if t["position"] == "body"]
+        if len(body) >= 2:
+            for text in (self.message, self.state.topic):
+                for listing in LISTED_SUBJECTS.finditer(text):
+                    parts = [re.sub(r"^(?:and\s+|以及|و\s+)", "", p.strip(), flags=re.I)
+                             for p in re.split(r"[,，、،;；]", listing.group(1))]
+                    if len(parts) == len(body) and all(0 < len(p) <= 120 for p in parts):
+                        return dict(zip(body, parts))
+        return {}
+
+    def topic_hits(self, query, blocked, scope, citations):
+        if self.state.pinned:
+            pages = [self.pool[k] for k in self.previous if k and (not scope or self.pool[k]["sourceId"] in scope)]
+        else:
+            pages = self.evidence.storyline(query, 7, blocked, scope, self.state.settings["min_year"])
+        terms = _terms(_fold(_expanded(query)))
+        matches = []
+        for citation in pages:
+            if citation["evidenceId"] in blocked:
+                continue
+            citations[citation["evidenceId"]] = citation
+            indexed = self.evidence.index.get_page(citation["evidenceId"])
+            visible = " ".join(o["text"] for o in indexed["objects"] if o["kind"] in {"text", "table", "chart"})
+            title_hits = sorted(terms & _terms(_fold(citation["pageTitle"])))
+            visible_hits = sorted(terms & _terms(_fold(visible)))
+            if title_hits or visible_hits or not self.state.pinned:
+                matches.append({"citation": citation, "titleTerms": title_hits[:12], "visibleTerms": visible_hits[:12],
+                                "basis":"literalMatch" if title_hits or visible_hits else "curatorRankOnly"})
+        return sorted(matches, key=lambda hit: (len(set(hit["visibleTerms"]) | set(hit["titleTerms"])),
+                                                len(hit["titleTerms"])), reverse=True)
+
     def search_outline_topics(self, args):
         anchor, topics = args["editionFromPage"], args["topics"]
         if anchor != "any" and anchor not in self.pool:
@@ -215,34 +251,37 @@ class NativePlanner:
         blocked = self.state.excluded | self.evidence.blocked_native
         groups, ranked_groups = [], []
         citations = {}
-        for item in topics:
+        listed = self.listed_subjects(topics)
+        texts = [_fold(" ".join(s.split())) for s in (self.message, self.state.topic)]
+        for i, item in enumerate(topics):
             query = item["query"].strip()
             expanded = _expanded(query)
             group = {"position": item["position"], "query": query, "matches": []}
             if expanded != query:
                 group["expandedQuery"] = expanded
             groups.append(group)
-            if self.state.pinned:
-                pages = [self.pool[k] for k in self.previous if k and (not scope or self.pool[k]["sourceId"] in scope)]
-            else:
-                # The existing curator preserves original context dependencies and the reuse filters.
-                pages = self.evidence.storyline(query, 7, blocked, scope, self.state.settings["min_year"])
-            terms = _terms(_fold(expanded))
-            matches = []
-            for citation in pages:
-                if citation["evidenceId"] in blocked:
-                    continue
-                citations[citation["evidenceId"]] = citation
-                indexed = self.evidence.index.get_page(citation["evidenceId"])
-                visible = " ".join(o["text"] for o in indexed["objects"] if o["kind"] in {"text", "table", "chart"})
-                title_hits = sorted(terms & _terms(_fold(citation["pageTitle"])))
-                visible_hits = sorted(terms & _terms(_fold(visible)))
-                if title_hits or visible_hits or not self.state.pinned:
-                    matches.append({"citation": citation, "titleTerms": title_hits[:12], "visibleTerms": visible_hits[:12],
-                                    "basis":"literalMatch" if title_hits or visible_hits else "curatorRankOnly"})
-            matches.sort(key=lambda hit: (len(set(hit["visibleTerms"]) | set(hit["titleTerms"])),
-                                          len(hit["titleTerms"])), reverse=True)
-            ranked_groups.append(matches)
+            quote = item.get("briefPhrase")
+            phrase = " ".join(quote.split()) if isinstance(quote, str) else ""
+            origin = "quoted"
+            if not (0 < len(phrase) <= 120 and any(_fold(phrase) in s for s in texts)):
+                phrase = listed.get(i, "")
+                origin = "listed"
+            searches = [query]
+            if phrase:
+                group["briefPhrase"] = phrase
+                group["briefPhraseSource"] = origin
+                if _fold(phrase) != _fold(query):
+                    searches.insert(0, phrase)
+            # Search the presenter's words independently: a model paraphrase can
+            # add a sector or geography that suppresses the distinguishing subject.
+            lanes = [self.topic_hits(q, blocked, scope, citations) for q in searches]
+            merged = {}
+            for rank in zip_longest(*lanes):
+                for search, hit in zip(searches, rank):
+                    if hit:
+                        hit["matchedQuery"] = "briefPhrase" if search == phrase else "query"
+                        merged.setdefault(hit["citation"]["evidenceId"], hit)
+            ranked_groups.append(list(merged.values())[:max(map(len, lanes))])
         # Share the finite handle pool across topics before issuing lower-ranked alternatives.
         for rank in zip_longest(*ranked_groups):
             for group, hit in zip(groups, rank):
@@ -430,8 +469,11 @@ class NativePlanner:
             if field in result:
                 summary[field + "Ids"] = self.page_ids(result[field])
         if "topics" in result:
-            summary["topics"] = [{"position": t["position"], "matchedIds": self.page_ids(m["key"] for m in t["matches"])}
-                                 for t in result["topics"]]
+            summary["topics"] = [{"position": t["position"], "matchedIds": self.page_ids(m["key"] for m in t["matches"]),
+                                  **({"briefPhraseSource": t["briefPhraseSource"],
+                                      "briefPhraseMatchIds": self.page_ids(m["key"] for m in t["matches"]
+                                                                          if m.get("matchedQuery") == "briefPhrase")}
+                                     if t.get("briefPhraseSource") else {})} for t in result["topics"]]
         if "editions" in result:
             summary["editionIds"] = [e["id"] for e in result["editions"]]
         for field in ("originalPage", "objects", "sources", "pages", "sourceSlots", "edition", "positionChecks"):
