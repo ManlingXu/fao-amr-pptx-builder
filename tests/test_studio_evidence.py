@@ -220,3 +220,30 @@ def test_generic_original_title_uses_quotable_heading_and_topic_matching_passage
     assert title=="Annual farm survey" and ref["excerpt"]==title and ref["object_id"]=="2"
     claims=_claims(page,["3"],"orchard irrigation survey")
     assert [c["text"] for c in claims]==["The orchard irrigation survey reached six districts."]
+
+
+def test_navigation_heading_uses_original_quiz_title_even_when_request_mentions_answer():
+    from presentation_search.studio_evidence import _heading
+    text = ["Interactive Knowledge Quiz", "Question 1", "Correct answer: B) No"]
+    page = {"title":"Slide 13", "objects":[{"kind":"text","object_id":str(i),"text":t} for i,t in enumerate(text)]}
+    title, ref = _heading(page, "Show the correct answer for question 1")
+    assert (title, ref["object_id"], ref["excerpt"]) == (text[0], "0", text[0])
+
+
+def test_named_source_title_without_placeholder_is_verified_against_original(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from presentation_search.evidence_ingest import extract_pages
+    from presentation_search.studio_evidence import _heading
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    slide.shapes.add_textbox(Inches(1), Inches(3), Inches(7), Inches(1)).text = "Public outreach plans"
+    title_shape = slide.shapes.add_textbox(Inches(0), Inches(0), Inches(8), Inches(1))
+    title_shape.name = "Title 1"
+    title_shape.text = "Public programme direction"
+    file = tmp_path / "edition.pptx"
+    deck.save(file)
+    page = extract_pages(file, "education")[0]
+    title, ref = _heading(page, "outreach plans")
+    assert title == "Public programme direction" and ref["excerpt"] == title
+    assert ref["object_id"] == page["objects"][1]["object_id"]

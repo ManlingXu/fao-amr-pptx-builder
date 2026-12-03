@@ -48,6 +48,7 @@ _PERCENT = re.compile(r"(?<![\d.])(\d+(?:[.,]\d+)?)\s*(?:%|٪|percent\b|per cent
 _PLACEHOLDER = re.compile(r"(?:slide|page|diapositive)\s*\d+", re.I)
 _CREDIT = re.compile(r"^(?:©|https?://|(?:sources?|references?)\s*:|UK[- ]?VARSS report\b)", re.I)
 _SALES = re.compile(r"\bsales?\b|\bsold\b|\bventas\b|مبيعات|销售", re.I)
+_KNOWLEDGE_CHECK = re.compile(r"\bknowledge[ -]+checks?\b|知识测验|知識測驗|اختبار المعرفة", re.I)
 
 
 def _supports_request(query, claims):
@@ -70,6 +71,8 @@ def _expanded(query):
     # Arabic terms. The English pivots use words already stored in the FTS index.
     arabic = re.sub(r"[\u0640\u064b-\u0652\u0670]", "", normalized)
     pivots = dict.fromkeys(english for ar, english in _ARABIC_TERMS.items() if ar in arabic)
+    if _KNOWLEDGE_CHECK.search(arabic):
+        pivots["quiz"] = None
     return " ".join([normalized, *pivots]).strip()
 
 
@@ -94,15 +97,14 @@ def _heading(page, query):
                 start = obj["text"].find(title)
                 return title, _ref(obj, "text", obj["text"], start, start+len(title))
         return title, None
-    choices = []
+    # Keep navigation labels stable when a different brief selects the same original.
+    # Publisher text order is available even in snapshots without title placeholders.
     for obj in words:
         text = obj["text"].strip()
-        if (not 5 <= len(text) <= 104 or "\n" in text or _CREDIT.match(text) or _PLACEHOLDER.fullmatch(text)
+        if (not 2 <= len(text) <= 104 or "\n" in text or _CREDIT.match(text) or _PLACEHOLDER.fullmatch(text)
+                or re.match(r"^(?:(?:question|answer|correct answer|问题|答案|السؤال|الإجابة)\s*[:：\d]|[A-D][).]\s)", text, re.I)
                 or text[-1] in ".!?。！？,;:" or not any(ch.isalpha() for ch in text)):
             continue
-        choices.append((_relevance(text, query), min(10,len(text.split())), obj, text))
-    if choices:
-        _, _, obj, text = max(choices, key=lambda item:item[:2])
         start = obj["text"].find(text)
         return text, _ref(obj, "text", obj["text"], start, start+len(text))
     for obj in page["objects"]:

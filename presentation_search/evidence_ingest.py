@@ -338,6 +338,12 @@ def _ppt_objects(pkg, slide, part, page):
             ph = shape.find("p:nvSpPr/p:nvPr/p:ph", NS)
             if ph is not None and ph.get("type") in ("title", "ctrTitle"):
                 page["title"] = text.strip()
+            elif ph is None and page["title"] == f"Slide {page['page_number']}":
+                # Some publishers detach their title from the master but retain its PowerPoint name.
+                prop = shape.find("p:nvSpPr/p:cNvPr", NS)
+                if (prop is not None and prop.get("hidden") not in {"1", "true"}
+                        and re.fullmatch(r"(?:Title|标题|標題|标题框|العنوان)\s*\d+", prop.get("name", ""), re.I)):
+                    page["title"] = text.strip()
             _append(page, "text", text, **meta)
         table = shape.find("a:graphic/a:graphicData/a:tbl", NS)
         if table is not None:
