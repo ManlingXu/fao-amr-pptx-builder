@@ -1,4 +1,5 @@
 """Render authorized presentation snapshots for a session-local Teams preview."""
+import gc
 import hashlib
 import io
 import os
@@ -115,6 +116,19 @@ def renderer():
     return None
 
 
+def _release_render_memory():
+    # Export leaves unreachable slide/relationship cycles. Reclaim them before
+    # Impress or Poppler shares the host's memory limit with the Python process.
+    gc.collect()
+    if sys.platform == "linux":
+        import ctypes
+        trim = getattr(ctypes.CDLL(None), "malloc_trim", None)
+        if trim is not None:
+            trim.argtypes = [ctypes.c_size_t]
+            trim.restype = ctypes.c_int
+            trim(0)
+
+
 def rendered_page(source, cache, number, command):
     if not command or not 1 <= number <= 20:
         raise ValueError("Rendered page unavailable.")
@@ -133,10 +147,12 @@ def rendered_page(source, cache, number, command):
             folder.mkdir(exist_ok=True)
             pdf = folder / "preview.pdf"
             image = folder / f"{number}.png"
+            if image.is_file():
+                return image
+            _release_render_memory()
             if not pdf.exists():
                 convert_to_pdf(source, pdf)
-            if not image.exists():
-                render_page(pdf, number, image)
+            render_page(pdf, number, image)
             return image
         if folder.exists():
             file = folder / f"{number}.png"
@@ -147,6 +163,7 @@ def rendered_page(source, cache, number, command):
             images = Path(tmp) / "pages"
             images.mkdir()
             render_source = tiff_preview_source(source, Path(tmp) / "appearance-preview.pptx")
+            _release_render_memory()
             subprocess.run([*command, str(render_source.resolve()), str(images.resolve())], timeout=100,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            check=True)

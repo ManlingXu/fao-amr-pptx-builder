@@ -85,20 +85,44 @@ def test_preview_preserves_high_bit_depth_grayscale_values(tmp_path):
 
 
 def test_impress_preview_caches_pdf_and_renders_only_requested_pages(tmp_path, monkeypatch):
+    import gc
+    import weakref
     from scripts import render_impress_preview
     source = tmp_path / "input.pptx"
     source.write_bytes(b"fixture")
-    converted, pages = [], []
+    converted, pages, launches = [], [], []
+    def release():
+        launches.append("release")
+        release_memory()
+    release_memory = native_preview._release_render_memory
+    monkeypatch.setattr(native_preview, "_release_render_memory", release)
+    class ExportGraph:
+        pass
+    graph = ExportGraph()
+    graph.relationship = graph
+    ref = weakref.ref(graph)
     def convert(deck, pdf):
+        launches.append("impress")
+        assert ref() is None
         converted.append(deck)
         pdf.write_bytes(b"pdf")
     def raster(pdf, page, image):
+        launches.append("poppler")
         assert pdf.read_bytes() == b"pdf"
         pages.append(page)
         image.write_bytes(str(page).encode())
     monkeypatch.setattr(render_impress_preview, "convert_to_pdf", convert)
     monkeypatch.setattr(render_impress_preview, "render_page", raster)
-    for page in [3, 1, 3]:
-        result = native_preview.rendered_page(source, tmp_path / "cache", page, ("python", "render_impress_preview.py"))
-        assert result.read_bytes() == str(page).encode()
+    automatic = gc.isenabled()
+    gc.disable()
+    try:
+        del graph
+        assert ref() is not None
+        for page in [3, 1, 3]:
+            result = native_preview.rendered_page(source, tmp_path / "cache", page, ("python", "render_impress_preview.py"))
+            assert result.read_bytes() == str(page).encode()
+    finally:
+        if automatic:
+            gc.enable()
     assert converted == [source] and pages == [3, 1]
+    assert launches == ["release", "impress", "poppler", "release", "poppler"]
