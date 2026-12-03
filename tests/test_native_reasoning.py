@@ -207,3 +207,93 @@ def test_positioned_search_finds_content_under_identical_headings(tmp_path, lang
     audit = conflict["agentTrace"][-1]["result"]
     assert audit["evidenceGap"] and not audit["modelReportedGap"]
     assert [c["retrievalCheck"] for c in audit["positionChecks"]].count("matchedElsewhere") == 2
+
+
+@pytest.fixture
+def topic_library(tmp_path):
+    cfg, pages, _ = library(tmp_path)
+    catalogue = json.loads(cfg["evidence_catalogue"].read_bytes())
+    for edition in catalogue:
+        edition["license"] = "CC BY 4.0"
+    cfg["evidence_catalogue"].write_text(json.dumps(catalogue))
+    return StudioService(tmp_path, tmp_path/"drafts", **cfg), pages
+
+
+def test_seeded_planner_searches_each_requested_original_in_one_call(topic_library):
+    from presentation_search.agent_provider import _matches
+    from presentation_search.native_agent import NativePlanner, TOOLS
+
+    svc, _ = topic_library
+    state = svc.new_session()
+    state.settings["count"] = 10
+    planner = NativePlanner(svc, state, "Prepare a ten-slide survey briefing.")
+    lookup = next(t for t in planner.bind_page_parameters(TOOLS) if t["name"] == "SearchOutlineTopics")
+    queries = ["public policy", "community awareness", "training", "classroom", "monitoring",
+               "records", "sales", "reporting", "outreach"]
+    args = {"editionFromPage":"any", "topics":[
+        {"position":"opening" if i == 0 else "closing" if i == 8 else "body", "query":q}
+        for i, q in enumerate(queries)]}
+    assert _matches(args, lookup["parameters"])
+    assert len(planner.execute("SearchOutlineTopics", args)["topics"]) == len(queries)
+    assert planner.trace_inputs(args)["positions"] == [t["position"] for t in args["topics"]]
+    oversized = {**args, "topics": args["topics"] * 2}
+    assert not _matches(oversized, lookup["parameters"])
+    with pytest.raises(ValueError, match="positioned subject"):
+        planner.execute("SearchOutlineTopics", oversized)
+
+
+def test_focused_search_reserves_candidate_room_for_later_topics(topic_library, monkeypatch):
+    from presentation_search.native_agent import NativePlanner
+
+    svc, pages = topic_library
+    state = svc.new_session()
+    planner = NativePlanner(svc, state, "Prepare a survey briefing.")
+    planner.pool_limit = 2
+    # Reproduce competition for two remaining candidate handles. Each question
+    # has several valid matches, in two different editions.
+    def search(query, *args):
+        return [dict(svc.evidence.page_citation(p), role="findings", dependencies=[], objectIds=[])
+                for p in (pages[:3] if "2022" in query else pages[3:])]
+    monkeypatch.setattr(svc.evidence, "storyline", search)
+    result = planner.execute("SearchOutlineTopics", {"editionFromPage":"any", "topics":[
+        {"position":"opening", "query":"farms 2022"}, {"position":"closing", "query":"farms 2024"}]})
+    assert all(t["matches"] for t in result["topics"])
+    assert {p["sourceId"] for p in planner.pool.values()} == {"vmd-uk-varss-2022", "vmd-uk-varss-2024"}
+
+
+@pytest.mark.parametrize("query", ["classroom knowledge check", "课堂知识测验", "اختبار المعرفة للطلاب"])
+def test_knowledge_check_search_retrieves_quizzes_from_other_source_languages(query):
+    from presentation_search.studio_evidence import _expanded
+    from presentation_search.evidence_search import _terms, _fold
+
+    expanded = _expanded(query)
+    assert expanded.startswith(query)
+    assert "quiz" in _terms(_fold(expanded))
+
+
+def test_focused_search_prioritizes_support_in_original_content_over_a_partial_heading(topic_library):
+    from presentation_search.native_agent import NativePlanner
+
+    svc, pages = topic_library
+    state = svc.new_session()
+    state.evidence_scope = {"vmd-uk-varss-2022"}
+    planner = NativePlanner(svc, state, "Prepare a survey briefing.")
+    result = planner.execute("SearchOutlineTopics", {"editionFromPage":"any", "topics":[
+        {"position":"body", "query":"Surveillance results 1, survey region reports East"}]})
+    top = result["topics"][0]["matches"][0]
+    assert planner.pool[top["key"]]["evidenceId"] == pages[1]["page_id"]
+
+
+def test_focused_search_keeps_a_continuations_required_context(topic_library, monkeypatch):
+    from presentation_search.native_agent import NativePlanner
+
+    svc, pages = topic_library
+    planner = NativePlanner(svc, svc.new_session(), "Survey follow-up.")
+    planner.pool_limit = 1
+    context, continuation = [dict(svc.evidence.page_citation(p), role="findings", dependencies=[], objectIds=[])
+                             for p in pages[:2]]
+    continuation["dependencies"] = [context["evidenceId"]]
+    monkeypatch.setattr(svc.evidence, "storyline", lambda *args: [context, continuation])
+    planner.execute("SearchOutlineTopics", {"editionFromPage":"any", "topics":[
+        {"position":"body", "query":"reports by region"}]})
+    assert set(planner.keys) == {context["evidenceId"]}
