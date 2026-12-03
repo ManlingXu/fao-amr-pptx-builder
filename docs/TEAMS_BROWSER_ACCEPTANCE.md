@@ -15,6 +15,12 @@ The programme-director brief requests a cover and nine distinct original pages s
 
 For the ten-page Sol export, source hashes and literal excerpts matched the originals, including 60 text objects, four pictures and three grouped objects. An independent editorial review still needs to assess the distinction between harmonised resistance surveillance and harmonised use reporting across editions. Twenty geometry findings on three slides matched the publisher originals. The check found no newly introduced geometry warnings in this file. Object equality does not establish semantic entailment.
 
+## Named-source Chinese brief
+
+A Chinese education brief explicitly requested five slides drawn only from the *Antibiotic Resistance Awareness Initiative*. The first hosted Sol run exported a cover and one original. The global search had lost the named-edition constraint. The rerun on `a798ab1` used the same brief and model, completed the five-page preview and exported the cover plus original pages 3, 15, 13 and 16 of the requested edition. The PPTX verification matched 58 native text objects. Sol chose both the outline search and final selection, using two paid responses, USD 0.022078 and 8.998 seconds of provider latency. The original pages remain in their published language. Page 15 describes health education as a learning outcome. Human review should judge its fit for the public communication segment. In the fixed-selection comparison, page 14 was available as an alternative.
+
+Source-use directives in English, Chinese and Arabic now resolve against verified catalogue titles before candidate generation. Explicit, ambiguous quoted sources result in an evidence gap. A request to draw on multiple unspecified sources retains broad search across the corpus.
+
 ## Template and source review
 
 The updated original-format cover uses a grouped title and audience line. Measured subtitle contrast on the rendered sample rose from 3.41:1 to 7.50:1. Eight earlier programme-director source pages were compared across three exported designs. Their publisher objects, notes and source links survived all 24 comparisons. Desktop PowerPoint was unavailable. The bundled workstation renderer reported unsupported WMF and a mixed Arabic/Latin word-order discrepancy. The hosted renderer uses LibreOffice, and Arabic originals retain their published text.
@@ -24,3 +30,8 @@ The full-preview Source drawer looks up an original by source ID, edition digest
 ## Operations
 
 The local owner access page offers entry to the actual hosted Teams app through an existing signed grant. Browser access is described in the [deployment guide](DEPLOYMENT.md). Ordinary hosted sign-in is also available. Free Render instances can lose local filesystem state on restart or idle spin-down. The signing key and issuance record stay outside the deployment. Each controlled successor boot checks the previous ledger including unresolved reservations. [Render Free service lifecycle](https://render.com/docs/free#spinning-down-on-idle)
+
+
+## Automated testing budget at closure
+
+The closed grant recorded 180 cumulative attempts, USD 1.27636485 in provider-usage-based charges and USD 1.69 held for four earlier responses without verifiable usage. The maximum commitment is USD 2.96636485 of the USD 5 phase allowance. The remaining USD 2.03363515 carries into the personal browser handoff. The eight additional Sol calls in this development cycle cost USD 0.151937. The financial records come from the application ledger and do not reconcile the account invoice. The separately reserved four-turn trial was unclaimed. [Signed continuation receipt](../examples/corpus_release/staging-phase-browser-owner-settlement.json)

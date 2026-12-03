@@ -23,3 +23,7 @@ Dates and revisions below identify which runtime produced the evidence. Keep new
 - The 120-deck example collection and the 40-page/six-deck browser starter remain documented examples. The [current inventory](PROJECT_CONTEXT.md#inventory-at-the-audited-release) describes the leadership build.
 - Developer Mode applies to local Studio. A public developer page on the leadership host was deliberately retired. An inherited link or screenshot is insufficient evidence that the view ships.
 - Entra, SharePoint delivery, exact plan-revision approval and Copilot topics describe the Python integration design and tenant acceptance work. The hosted browser demonstration has its own request, revision and delivery path.
+
+### 3 December 2026 · Hosted Teams acceptance
+
+The programme-director brief reached ten slides after each outline topic could search the presenter’s own wording. A Chinese single-source brief reached five slides after the search respected the named edition. Both tests produced editable presentations on controlled staging. [Test cases, limitations and expenditure](TEAMS_BROWSER_ACCEPTANCE.md)
