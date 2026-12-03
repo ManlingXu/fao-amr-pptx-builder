@@ -346,3 +346,86 @@ def test_paraphrase_quotes_are_bound_to_actual_brief_and_keep_the_existing_scope
         {"position":"any","briefPhrase":"regional reporting coverage","query":"regional coverage survey"},
         {"position":"any","briefPhrase":"invented material","query":"unavailable information"}]})
     assert set(queries) == {"regional reporting coverage", "regional coverage survey", "unavailable information"}
+
+
+@pytest.mark.parametrize("brief", [
+    "Use only the original slides from Antibiotic Resistance Awareness Initiative.",
+    "Prepare a briefing using the presentation titled “Antibiotic Resistance Awareness Initiative” for teachers.",
+    "只使用 Antibiotic Resistance Awareness Initiative 的原始幻灯片。",
+    "请使用《Antibiotic Resistance Awareness Initiative》为教师制作简报。",
+    "استخدم فقط الشرائح الأصلية من «Antibiotic Resistance Awareness Initiative» للمعلمين.",
+])
+def test_exact_source_directive_restricts_seed_and_focused_search_to_one_edition(topic_library, brief):
+    svc, _ = topic_library
+    title = "Antibiotic Resistance Awareness Initiative"
+    ids = list(svc.evidence.sources)
+    svc.evidence.sources[ids[0]]["title"] = title
+    svc.evidence.sources[ids[1]]["title"] = title + " companion guide"
+    state = svc.new_session()
+    def replay(**request):
+        data = request["data"]
+        rows = data["candidates"]
+        assert {r["editionId"] for r in rows} <= {ids[0]}
+        if not data["toolResults"]:
+            return {"name":"SearchOutlineTopics", "arguments":{"editionFromPage":"any", "topics":[
+                {"position":"body","briefPhrase":"","query":"survey results"}]}}
+        assert rows
+        return {"name":"SelectSlides", "arguments":{"pages":[rows[0]["key"]], "gap":True, "title":"Survey"}}
+    replay.max_reasoning_steps = 2
+    plan = svc.turn(state, brief, {"count":5, "model":"openai"}, agent_call=replay)
+    assert state.evidence_scope == {ids[0]}
+    assert {s["source_id"] for s in plan["slides"]} == {ids[0]}
+
+
+@pytest.mark.parametrize("brief", [
+    "Discuss the Regional Survey Report in a broader review.",
+    "Use the Regional Survey Reporter for examples.",
+    "Do not use the Regional Survey Report.",
+    "Do not use original slides from the Regional Survey Report.",
+    "Use the Regional Survey Report alongside other public sources.",
+    "Use the Regional Survey Report. Also include other public sources.",
+    "使用《Regional Survey Report》。同时使用其他公共来源。",
+    "استخدم «Regional Survey Report». استخدم مصادر أخرى كذلك.",
+    "比较 Regional Survey Report 与多个其他来源。",
+    "لا تستخدم Regional Survey Report.",
+])
+def test_mention_partial_title_or_broader_request_does_not_restrict_the_edition(topic_library, brief):
+    svc, _ = topic_library
+    svc.evidence.sources[next(iter(svc.evidence.sources))]["title"] = "Regional Survey Report"
+    assert not svc.evidence.edition_scope(brief)
+
+
+def test_duplicate_named_title_requires_an_edition_identifier(topic_library):
+    svc, _ = topic_library
+    for row in svc.evidence.sources.values():
+        row["title"] = "Regional Survey Report"
+    scope = svc.evidence.edition_scope("Use only Regional Survey Report.")
+    assert scope and not scope.intersection(svc.evidence.sources)
+    assert svc.evidence.edition_scope("Use only Regional Survey Report, source ID: vmd-uk-varss-2024.") == {"vmd-uk-varss-2024"}
+
+
+def test_exclusive_missing_quoted_editions_do_not_widen_a_search(topic_library):
+    svc, _ = topic_library
+    for brief in ("Use only the report “Unavailable Edition”.",
+                  "只使用《Unavailable Edition》的原始幻灯片。",
+                  "استخدم حصراً تقرير «Unavailable Edition»."):
+        scope = svc.evidence.edition_scope(brief)
+        assert scope and not scope.intersection(svc.evidence.sources)
+    assert not svc.evidence.edition_scope('Use “work together” as a heading.')
+
+
+def test_two_catalogue_titles_can_be_requested_together(topic_library):
+    svc, _ = topic_library
+    ids = list(svc.evidence.sources)
+    svc.evidence.sources[ids[0]]["title"] = "Regional Survey"
+    svc.evidence.sources[ids[1]]["title"] = "Regional Survey Report"
+    assert svc.evidence.edition_scope("Use only Regional Survey Report.") == {ids[1]}
+    assert svc.evidence.edition_scope("Use Regional Survey and Regional Survey Report.") == set(ids)
+
+
+def test_exclusive_source_title_precedes_a_report_year_mentioned_in_the_topic(topic_library):
+    svc, _ = topic_library
+    sid = "vmd-uk-varss-2022"
+    svc.evidence.sources[sid]["title"] = "Regional Survey Report"
+    brief = "Use only Regional Survey Report. Does this source mention UK-VARSS 2024?"
+    assert svc.evidence.edition_scope(brief) == {sid}

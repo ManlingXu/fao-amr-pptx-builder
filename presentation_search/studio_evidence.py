@@ -14,6 +14,7 @@ from pathlib import Path, PureWindowsPath
 from .brief_index import read_verified_manifest
 from .evidence_ingest import extract_pages, read_visual_asset
 from .evidence_metadata import publication_year, validate_source_uri
+from .edition_scope import explicit_title_scope
 from .evidence_disk import open_evidence_index
 from datetime import date
 from .demo_permissions import CONTROLLED_DEMO, PUBLIC_USE, load_demo_register
@@ -454,6 +455,9 @@ class StudioEvidence:
         # report the missing edition instead of widening to a global search.
         scope.update(s.casefold() if s.casefold() in self.sources else s.casefold().rstrip(".") for s in re.findall(
             r"\b(?:source[_ ]id|edition[_ ]id)\s*[:=]\s*([a-z0-9][a-z0-9._-]{0,119})", query, re.I))
+        named = explicit_title_scope(query, self.sources)
+        if named:
+            return scope or named
         years = {next(v for v in match.groups() if v) for match in _REPORT_YEAR.finditer(query)}
         if years:
             scope.update("vmd-uk-varss-" + year for year in years)

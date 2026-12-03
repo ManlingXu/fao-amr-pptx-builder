@@ -7,6 +7,7 @@ import re
 from . import planning_skills
 from .agent_provider import _json, _matches
 from .evidence_metadata import publication_year
+from .edition_scope import title_key
 from .evidence_search import _fold, _terms
 from .native_agent import DESTINATIONS, FLAG, INSTRUCTIONS, PAGES, TEXT, TOOLS, tool
 from .presentation_tools import parse_template_request
@@ -73,10 +74,6 @@ SOURCE_CUE = re.compile(r"(?:\b(?:report|publication|document|deck|source|editio
 PERIOD = re.compile(r"(?<!\d)(\d{4})\s*年?\s*(?:[-‐‑‒–—/]|through|to|至|到|إلى|الى)\s*(\d{4})(?!\d)")
 PUBLICATION = re.compile(r"\b(?:strateg(?:y|ies)|plans?|workplans?|frameworks?|programmes?|reports?|assessments?|reviews?|surveys?)\b"
                          r"|(?:计划|計劃|规划|規劃|战略|戰略|框架|报告|報告)|(?:خطة|استراتيجية|تقرير|دراسة|اطار)")
-
-
-def title_key(text):
-    return " ".join(re.findall(r"[^\W_]+", _fold(text), re.UNICODE))
 
 
 def named_editions(brief, sources):
