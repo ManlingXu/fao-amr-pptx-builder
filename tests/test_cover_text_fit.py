@@ -1,6 +1,7 @@
 import pytest
 from pptx import Presentation
 from pptx.enum.shapes import PP_PLACEHOLDER
+from pptx.enum.text import MSO_ANCHOR
 from pptx.util import Inches
 
 from presentation_search.native_slides import _cover
@@ -20,6 +21,10 @@ def test_long_cover_title_and_audience_fit_in_separate_native_boxes(tmp_path, la
     original, template, styled = [tmp_path/(s+".pptx") for s in ("original","template","styled")]
     size = (Inches(13+1/3), Inches(7.5))
     _cover(original, title, "National public health leadership", language, size)
+    cover = Presentation(original).slides[0]
+    assert cover.shapes.title.text_frame.vertical_anchor == MSO_ANCHOR.BOTTOM
+    assert str(cover.placeholders[1].text_frame.paragraphs[0].runs[0].font.color.rgb) == "45585B"
+    assert not cover.slide_layout.placeholders.get(idx=1)._element.xpath("./p:txBody/a:lstStyle//a:tint")
     reference_design(template)
     from presentation_search.native_slides import fit_canvas
     wide = fit_canvas(template, tmp_path/"wide.pptx", size)

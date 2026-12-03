@@ -3,6 +3,7 @@
 const reads = /^\/api\/(?:session|status|history|files\/[\w.-]+\/[\w.-]+|preview\/[\w.:/-]+|rendered\/[\w.-]+\/\d+\.png)$/;
 const writes = /^\/api\/(?:chat|export|template|reset|login|logout|evaluation\/(?:challenge|activate|audit|card|close))$/;
 const stagingOrigin = 'https://amr-teams-controlled-staging-uq1u.onrender.com';
+const ownerOrigin = 'http://127.0.0.1:8769';
 const acceptance = /^\/api\/acceptance\/(?:challenge|activate|audit|close)$/;
 const phase = /^\/api\/phase\/(?:challenge|activate|models|select|estimate|card|audit|close)$/;
 const personalRestore = /^\/api\/personal-restore\/(?:challenge|activate)$/;
@@ -10,7 +11,8 @@ const evaluation = /^\/api\/evaluation\/(?:challenge|activate|audit|card|close)$
 
 export function operatorRoute(method, url) {
   return method === 'POST' && (evaluation.test(url.pathname)
-    || url.origin === stagingOrigin && (acceptance.test(url.pathname) || personalRestore.test(url.pathname) || phase.test(url.pathname)));
+    || url.origin === stagingOrigin && (acceptance.test(url.pathname) || personalRestore.test(url.pathname)
+        || phase.test(url.pathname) || url.pathname === '/api/owner-handoff/prepare'));
 }
 
 export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
@@ -25,21 +27,29 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
     const url=new URL(request.url), method=request.method;
     const get=method==='GET'||method==='HEAD';
     const operator = operatorRoute(method, url) && url.origin === origin;
+    const claim = url.pathname === '/api/owner-handoff/claim' && method === 'POST'
+      && origin === stagingOrigin && url.origin === origin && !url.search;
+    if(url.pathname.startsWith('/api/owner-handoff/') && !claim && !(operator && !url.search)) {
+      return new Response(null,{status:404});
+    }
     if((url.pathname.startsWith('/api/acceptance/') || url.pathname.startsWith('/api/personal-restore/')
         || url.pathname.startsWith('/api/phase/')) && !operator) {
       return new Response(null,{status:404});
     }
-    if (!(operator || get && (url.pathname==='/edition.js' || reads.test(url.pathname)) || method==='POST' && writes.test(url.pathname))) {
+    if (!(operator || claim || get && (url.pathname==='/edition.js' || reads.test(url.pathname)) || method==='POST' && writes.test(url.pathname))) {
       if(url.pathname.startsWith('/api/live/'))return new Response('Offline native slide workflow',{status:404});
       return null;
     }
-    if (!get && (request.headers.get('sec-fetch-site')==='cross-site' ||
+    if (claim && request.headers.get('origin') !== ownerOrigin) {
+      return new Response('Open your private owner access page.',{status:403});
+    }
+    if (!claim && !get && (request.headers.get('sec-fetch-site')==='cross-site' ||
         request.headers.has('origin') && request.headers.get('origin')!==origin)) {
       return new Response('Same-origin request required',{status:403});
     }
     const headers=new Headers();
     const cookie=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('ppt_studio_session='));
-    if(cookie)headers.set('cookie',cookie);
+    if(cookie && !claim)headers.set('cookie',cookie);
     if(operator && request.headers.has('x-amr-evaluation')){
       headers.set('x-amr-evaluation',request.headers.get('x-amr-evaluation'));
     }
@@ -56,6 +66,11 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
       }
       for(const value of response.headers.getSetCookie()){
         if(value.startsWith('ppt_studio_session='))out.append('set-cookie',value+(origin.startsWith('https://')?'; Secure':''));
+      }
+      if(claim && response.ok && out.has('set-cookie')){
+        await response.body?.cancel();
+        out.set('location','/');
+        return new Response(null,{status:303,headers:out});
       }
       return new Response(response.body,{status:response.status,headers:out});
     }catch{return new Response('The native presentation service is unavailable.',{status:503});}

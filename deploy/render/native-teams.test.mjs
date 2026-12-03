@@ -100,6 +100,7 @@ test('front door admits the operator header only for the staging control methods
     req.end();
   });
   try {
+    assert.deepEqual(await post('/api/owner-handoff/prepare'), {auth:'synthetic'});
     assert.deepEqual(await post('/api/acceptance/challenge'), {auth:'synthetic'});
     for (const op of ['challenge','activate','models','select','estimate','card','audit','close']) {
       assert.deepEqual(await post('/api/phase/'+op), {auth:'synthetic'});
@@ -109,4 +110,31 @@ test('front door admits the operator header only for the staging control methods
   } finally {
     await new Promise(resolve => app.close(resolve));
   }
+});
+
+test('only the fixed workstation origin can complete a browser handoff on staging', async () => {
+  const stage = 'https://amr-teams-controlled-staging-uq1u.onrender.com';
+  const path = '/api/owner-handoff/claim';
+  let count = 0;
+  const adapter = nativeTeamsAdapter(upstream, stage, (url, init) => {
+    count++;
+    assert.equal(url.pathname, path);
+    assert.equal(init.headers.get('cookie'), null);
+    assert.equal(init.headers.get('x-amr-evaluation'), null);
+    assert.equal(init.headers.get('origin'), upstream);
+    return new Response('{}', {headers:{'set-cookie':'ppt_studio_session=synthetic; HttpOnly; SameSite=Strict; Path=/'}});
+  });
+  const post = (origin, url=stage+path) => adapter(new Request(url, {method:'POST',
+    headers:{origin, 'sec-fetch-site':'cross-site', cookie:'ppt_studio_session=other','x-amr-evaluation':'other'},
+    body:new URLSearchParams({code:'synthetic'})}));
+  for(const origin of [stage, 'null', 'http://localhost:8769', 'https://other.example']) {
+    assert.equal((await post(origin)).status,403);
+  }
+  assert.equal((await post('http://127.0.0.1:8769',site+path)).status,404);
+  assert.equal((await post('http://127.0.0.1:8769',stage+path+'?code=x')).status,404);
+  const response = await post('http://127.0.0.1:8769');
+  assert.equal(response.status,303);
+  assert.equal(response.headers.get('location'),'/');
+  assert.match(response.headers.get('set-cookie'),/HttpOnly; SameSite=Strict; Path=\/; Secure/);
+  assert.equal(count,1);
 });

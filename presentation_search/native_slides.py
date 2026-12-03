@@ -9,7 +9,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree as ET
 from pptx import Presentation
-from pptx.enum.text import MSO_ANCHOR
+from pptx.dml.color import RGBColor
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Pt
 
 from .assembly import A, P, R, PRES, COMMENTS, _Source, _classic_comments, _dims, _parse, _xml, assemble_slides
@@ -269,30 +270,47 @@ def verify_native(original, output, position):
             "groups":expected[("shape","grpSp")],"original_notes_runs":len(notes)}
 
 
-def _cover(path, topic, audience, language, size):
+def _cover(path, topic, audience, language, size, *, original_design=True):
     deck=Presentation()
     deck.slide_width, deck.slide_height=size
     page=deck.slides.add_slide(deck.slide_layouts[0])
     width, height = size
-    for shape, text, top, box_height, preferred in (
-            (page.shapes.title, topic, .19, .45, 40), (page.placeholders[1], audience, .68, .16, 20)):
-        shape.left, shape.top = round(width*.075), round(height*top)
-        shape.width, shape.height = round(width*.85), round(height*box_height)
+    if original_design:
+        # Some preview engines apply the stock subtitle layout tint even to
+        # explicitly colored runs. This layout belongs only to the generated cover.
+        subtitle_layout = page.slide_layout.placeholders.get(idx=1)
+        for tint in subtitle_layout._element.xpath("./p:txBody/a:lstStyle//a:tint"):
+            tint.getparent().remove(tint)
+    title_box = (.12, .43, 42) if original_design else (.19, .45, 40)
+    audience_box = (.58, .22, 21) if original_design else (.68, .16, 20)
+    for shape, text, (top, box_height, preferred) in (
+            (page.shapes.title, topic, title_box), (page.placeholders[1], audience, audience_box)):
+        is_title = shape.shape_id == page.shapes.title.shape_id
+        shape.width, shape.height = round(width*(.73 if original_design else .85)), round(height*box_height)
+        inset = round(width*.075)
+        shape.left = width-shape.width-inset if original_design and language.startswith("ar") else inset
+        shape.top = round(height*top)
         shape.text = text
         shape.text_frame.word_wrap = True
-        shape.text_frame.vertical_anchor = MSO_ANCHOR.TOP
+        shape.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM if original_design and is_title else MSO_ANCHOR.TOP
         size_pt = cover_font_size(text, shape.width, shape.height, preferred)
         for para in shape.text_frame.paragraphs:
+            if original_design:
+                para.alignment = PP_ALIGN.LEFT
             if language.lower().startswith("ar") or re.search(r"[\u0600-\u06ff]", para.text):
                 props=para._p.get_or_add_pPr()
                 props.set("rtl","1")
                 props.set("algn","r")
             for run in para.runs:
                 run.font.size = Pt(size_pt)
+                if original_design:
+                    run.font.bold = is_title
+                    run.font.color.rgb = RGBColor.from_string("173E47" if is_title else "45585B")
     deck.save(path)
 
 
-def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFAULT_SIZE, *, template_frame=False):
+def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFAULT_SIZE, *, template_frame=False,
+                 layout_sources=None):
     paths, snapshots, fingerprints, records, picks, originals = {}, {}, [], [], [], {}
     requested_size=size
     dimensions={}
@@ -340,7 +358,7 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
     has_cover = settings["count"] >= 2
     if has_cover:
         cover=work/"cover.pptx"
-        _cover(cover,topic,settings["audience"],settings["language"],size)
+        _cover(cover,topic,settings["audience"],settings["language"],size,original_design=not template_frame)
         picks.append((fit_canvas(cover,work/"cover-fit.pptx",size),1))
         records.append({"kind":"cover","outputSlide":1,"title":topic,"source_id":None,
                         "assemblyMode":"generated cover","role":"cover"})
@@ -361,6 +379,8 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
             raise ValueError("Whole-slide reuse could not be verified for this original page.")
         fingerprints.append(inventory(snapshots[source],n))
         picks.append((paths[source],n))
+        if layout_sources is not None:
+            layout_sources[len(picks)] = (snapshots[source], n)
         records.append({"kind":"source_slide","outputSlide":len(picks),"page_id":row["slide_id"],
                         "source_id":source,"source_sha256":row["source_hash"],"original_page":n,
                         "sourcePage":row["source_url"],"deckTitle":row["deck_title"],"slideNumber":n,

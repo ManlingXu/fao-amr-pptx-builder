@@ -278,6 +278,7 @@ class StudioHost:
         return {"authenticated": bool(s), "role": role, "sessionId": s.session_id if s else None,
                 "requiresLogin": not bool(s), "modelAvailable": self.enabled(role) or native_agent,
                 "nativeAgent":native_agent,
+                "ownerBrowserHandoff":bool(s and self.phase.configured()),
                 "personalTrial":self.evaluation.personal_status(s),
                 "runtime": "local", "tunnelEnabled": self.tunnel}
 
@@ -403,6 +404,44 @@ def create_app(host: StudioHost, *, render_teams=False):
                             secure=req.url.hostname not in LOCAL, path="/")
         return response
 
+    if render_teams:
+        # A transfer only attaches a browser to an existing session on this boot.
+        # Losing this table cannot restore a session, a grant or its spend ledger.
+        transfers = {}
+
+        @app.post("/api/owner-handoff/prepare")
+        async def prepare_browser(req: Request):
+            session = host.lookup(req)
+            if (session.role != "user" or host.local_auto or not host.phase.configured()
+                    or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))
+                    or host.evaluation.personal_holder(session) or host.evaluation.operator_active(session)
+                    or host.acceptance.holder(session)):
+                raise HTTPException(403, "Owner browser handoff is unavailable.")
+            if await payload(req) != {}:
+                raise HTTPException(400, "Expected an empty handoff request.")
+            token = req.cookies[COOKIE]
+            with host.lock:
+                now = time.monotonic()
+                for code in [c for c, (t, expiry) in transfers.items() if expiry <= now or t == token]:
+                    del transfers[code]
+                code = secrets.token_urlsafe(32)
+                transfers[code] = (token, now + 60)
+            return {"code": code}
+
+        @app.post("/api/owner-handoff/claim")
+        async def claim_browser(req: Request):
+            if req.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
+                raise HTTPException(415, "Open the session from your owner access page.")
+            match = re.fullmatch(rb"code=([A-Za-z0-9_-]{43})", await bounded_body(req, 128))
+            with host.lock:
+                transfer = transfers.pop(match[1].decode("ascii"), None) if match else None
+                now = time.monotonic()
+                token = transfer[0] if transfer and transfer[1] > now else None
+                session = host.sessions.get(token)
+                if not session or session.retired or session.touched + TTL <= now:
+                    raise HTTPException(410, "This browser handoff has expired. Open your owner access page again.")
+            return signed(req, token, session)
+
     @app.get("/api/status")
     @app.get("/api/session")
     def status(req: Request):
@@ -442,6 +481,8 @@ def create_app(host: StudioHost, *, render_teams=False):
             except ValueError as exc:
                 raise HTTPException(409, str(exc)) from None
             return signed(req, token, session)
+        if body.get("personalOnly") is True:
+            raise HTTPException(401, "Check the personal trial password and that your offer is active.")
         if role not in ("developer", "user") or not isinstance(password, str) or not hmac.compare_digest(
                 host.passwords[role].encode(), password.encode()):
             host.record("Sign in", "Declined")

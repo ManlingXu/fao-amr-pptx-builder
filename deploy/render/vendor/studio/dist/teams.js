@@ -744,13 +744,25 @@
     const form=el('form'),grid=el('div',null,'form-grid'),error=el('p',null,'error-msg');
     error.setAttribute('role','alert');
     const role=nativeTeams?{value:'user'}:selectField('Your role',[['user','Participant'],['developer','Developer']], 'user',grid,true);
+    const access=nativeTeams?selectField('Session type',[
+      ['offline','Offline workspace'],['personal','Personal AI trial']
+    ],'offline',grid,true):null;
     const pw=field('Access password','password','',grid,true);pw.required=true;pw.autocomplete='current-password';
     const footer=el('div',null,'form-foot'),submit=el('button','Sign in','regular-btn primary');submit.type='submit';
-    form.append(el('p','Enter the access password provided by the person running this demo.'),grid,error,footer);footer.append(submit);
+    const hint=el('p','Enter the access password provided by the person running this demo.');
+    if(access){
+      access.onchange=()=>{
+        hint.textContent=access.value==='personal'
+          ? 'Use the personal trial password only when your offer is active. Signing in starts its 45-minute window for up to four reasoning turns.'
+          : 'Use the participant password for offline search, preview and PowerPoint export. To use GPT-6.2 Sol, open your private owner access page on the prepared computer.';
+      };
+      access.onchange();
+    }
+    form.append(hint,grid,error,footer);footer.append(submit);
     form.onsubmit=async e=>{
       e.preventDefault();submit.disabled=true;
       try {
-        const s=await api('POST','/api/login',{role:role.value,password:pw.value});
+        const s=await api('POST','/api/login',{role:role.value,password:pw.value,...(access?{participantOnly:access.value==='offline',personalOnly:access.value==='personal'}:{})});
         const same=!!s.sessionId && s.sessionId===session.sessionId;
         if(!same){forgetMessages();transcript=[];settings={...defaults};custom=false;}
         session=s;requiredLogin=false;close();

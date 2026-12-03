@@ -65,6 +65,8 @@ def parse_template_request(message):
 
 def presentation_signature(state, slides, template_path):
     material = [state.topic, state.cover_title, state.settings, slides, [r["source_hash"] for r in state.selected]]
+    if state.settings.get("mode") in {"hybrid","compilation"}:
+        material.append("native-layout-review-v2")
     if state.settings["template"] != "original" and state.settings.get("mode") in {"hybrid","compilation"}:
         material.append("publisher-frame-v1")
     if template_path and state.settings["template"] == "custom":
@@ -126,6 +128,7 @@ def _validate(service, state, upload):
     service.evidence.selection(refs, state.topic, min_year=state.settings["min_year"], reviewed=state.selected, native=True)
     with ExitStack() as stack:
         originals = {}
+        layout_sources = {}
         for pos, (row, record) in enumerate(zip(state.selected, records[cover:], strict=True), cover+1):
             source, digest, page = row["deck_id"], row["source_hash"], row["slide_number"]
             expected = (source, digest, page, row["slide_id"], row["source_url"], pos)
@@ -140,6 +143,7 @@ def _validate(service, state, upload):
                     if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                         raise ValueError("The source edition checksum changed.")
             verify_native(inventory(originals[source], page), pptx, pos)
+            layout_sources[pos] = (originals[source], page)
             notes = deck.slides[pos-1].notes_slide
             text = notes.notes_text_frame.text
             if digest not in text or row["slide_id"] not in text:
@@ -148,8 +152,9 @@ def _validate(service, state, upload):
                     notes.part.rels[rid].target_ref == row["source_url"]
                     for rid in notes._element.xpath(".//a:hlinkClick/@r:id")):
                 raise ValueError("The publisher hyperlink is missing from presentation notes.")
+        layout = validate_layout(pptx, native_sources=layout_sources)
     return {"versionId":key, "verifiedSourceSlides":len(refs), "slideCount":len(records),
-            "layout":validate_layout(pptx)["summary"]}
+            "layout":layout["summary"]}
 
 
 def execute_presentation_tool(service, state, name, arguments, *, authorized_action=None, template_path=None, zh=False, unpublished=False):

@@ -277,8 +277,9 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
         target=inspect_template(template_path) if design!="original" else None
         size=(target["slideWidth"],target["slideHeight"]) if target else DEFAULT_SIZE
         draft=stage/"brief.pptx"
+        layout_sources = {}
         records, messages, fingerprints=build_native(evidence,rows,cards,topic,settings,work,draft,size,
-                                                     template_frame=bool(target))
+                                                     template_frame=bool(target),layout_sources=layout_sources)
         warnings.extend(messages)
         content=[r for r in records if r["kind"]=="source_slide"]
         designs=[]
@@ -325,7 +326,7 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
                            for rid in page.notes_slide._element.xpath(".//a:hlinkClick/@r:id")):
                     raise ValueError("A native slide lost its publisher link in the notes.")
                 links+=1
-        layout=validate_layout(draft)
+        layout=validate_layout(draft, native_sources=layout_sources)
         source_count=len({r["source_sha256"] for r in content})
         qa={"requested_slides":settings["count"],"actual_slides":len(records),"coverage_gap":max(0,settings["count"]-len(records)),
             "source_hashes_and_excerpts_verified":True,"claim_verification":"original-field equality",

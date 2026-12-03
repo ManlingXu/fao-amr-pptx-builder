@@ -34,6 +34,18 @@ render deploys create $stageId --commit $reviewedCommit --wait --output text --c
 
 Activation requires an authenticated reviewer session and the independent operator token. Retain the attempt journal to reconcile uncertain dispatches.
 
+### Owner browser access to controlled staging
+
+The private owner HTML page has separate buttons for the offline participant workspace and the signed GPT-6.2 Sol review. Opening the page submits zero prompts. The Sol button activates or resumes the existing boot-bound grant. The page shows the remaining maximum from the release's reconciled receipt. The server checks its current ledger before offering the two-step Sol profile. Sign out in Teams to end that grant. The four-turn personal trial has its own explicit sign-in on the staging website.
+
+On the prepared Windows computer, run the following operator command from the matching checkout as the owner. Use the existing restricted signer directory and access file. Place the generated HTML in a directory restricted to that user, outside Git. Keep the helper running while the owner opens sessions. After restarting it, reopen the same HTML file to load its refreshed local access secret.
+
+```powershell
+python -m scripts.owner_browser --private "$ownerSignerDirectory" --access "$stagingAccessFile" --entry "$privateEntryHtml"
+```
+
+The helper binds to `127.0.0.1:8769`. An explicit button click signs in with the protected participant credential or uses the original phase signer and its exclusive issuance marker. A one-use code valid for 60 seconds transfers the existing session to the staging browser over a form POST. The browser receives a secure HTTP-only session cookie. A staging restart invalidates sessions and transfer codes. Reconcile a previously issued grant before attempting further paid access. On another device, or while the helper is unavailable, open staging and choose **Offline workspace** with the participant password. [Owner helper](../scripts/owner_browser.py) · [Staging](https://amr-teams-controlled-staging-uq1u.onrender.com/)
+
 ### Personal Teams trial on the remaining allowance
 
 The staging continuation carries 15 settled Responses attempts totaling USD 0.01357155. The 12 image attempts exhaust the vision allowance. The three earlier planning attempts, usage, latencies, provider IDs and original release are fixed in the [continuation receipt](../examples/corpus_release/staging-continuation.json). Staging verifies the receipt at startup of the evaluation and includes the original rows in each audit. Up to 21 further planning requests fit within the shared 36-call ceiling, subject to the same USD 3 reservation check.

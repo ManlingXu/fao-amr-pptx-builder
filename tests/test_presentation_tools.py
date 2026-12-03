@@ -120,7 +120,10 @@ def test_five_session_tools_use_real_export_preview_and_source_validation(tmp_pa
     generated = run("GeneratePresentation", authorized_action="GeneratePresentation")
     styled = run("ApplyTemplate", authorized_action="ApplyTemplate")
     assert generated["versionId"] == styled["versionId"] and len(state.versions) == 1
-    assert run("ValidatePresentation", authorized_action="ValidatePresentation")["verifiedSourceSlides"] == 2
+    validated = run("ValidatePresentation", authorized_action="ValidatePresentation")
+    assert validated["verifiedSourceSlides"] == 2
+    assert validated["layout"] == state.versions[-1]["qa_summary"]
+    assert validated["layout"]["publisherIssues"] + validated["layout"]["exportIssues"] == validated["layout"]["issues"]
     assert state.selected == original_order
     design_bytes = upload.read_bytes()
     upload.write_bytes(design_bytes + b"changed edition")

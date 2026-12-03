@@ -103,3 +103,26 @@ def test_dense_text_is_a_review_warning_not_a_claim_of_overflow(tmp_path: Path):
     assert "overflow" not in issue["reason"].lower()
     assert report["summary"]["warnings"] == 1
     assert report["summary"]["slidesNeedingReview"] == 1
+
+
+def test_native_layout_attributes_original_bleed_and_detects_a_changed_overlap(tmp_path):
+    from presentation_search.native_slides import fit_canvas
+
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.shapes.add_textbox(Inches(1), -Inches(.04), Inches(3), Inches(1)).text = "Publisher title"
+    slide.shapes.add_textbox(Inches(3), Inches(.2), Inches(2), Inches(1)).text = "Publisher label"
+    original = _save(prs, tmp_path, "publisher.pptx")
+    fitted = fit_canvas(original, tmp_path/"wide.pptx", (Inches(13), prs.slide_height))
+    sources = {1:(original, 1)}
+    before = validate_layout(fitted, native_sources=sources)
+    assert before["summary"]["publisherIssues"] == 2 and before["summary"]["exportIssues"] == 0
+    assert all(i["originalPage"] == 1 for i in before["slides"][0]["issues"])
+
+    output = Presentation(fitted)
+    output.slides[0].shapes[1].left -= Inches(.2)
+    output.slides[0].shapes.add_textbox(-Inches(.2), Inches(4), Inches(2), Inches(.4)).text = "Added label"
+    after = validate_layout(_save(output, tmp_path), native_sources=sources)
+    assert after["summary"]["publisherIssues"] == 1 and after["summary"]["exportIssues"] == 2
+    assert {i["code"] for i in after["slides"][0]["issues"] if i["origin"] == "export"} == {
+        "shape_overlap", "shape_outside_canvas"}

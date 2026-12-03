@@ -17,12 +17,12 @@ def save(path, data):
     temporary.replace(path)
 
 
-def operator_client(private, secrets):
+def operator_client(private, secrets, *, trust_env=True):
     secret = json.loads(secrets.read_text(encoding="utf-8-sig"))
     cookie_path = private / "leadership-phase-session"
     client = httpx.Client(base_url=ORIGIN, headers={"Origin": ORIGIN,
         "X-AMR-Evaluation": secret["PPT_AGENT_EVALUATION_TOKEN"]}, timeout=httpx.Timeout(360, connect=30),
-        follow_redirects=False)
+        follow_redirects=False, trust_env=trust_env)
     if cookie_path.exists():
         client.cookies.set("ppt_studio_session", cookie_path.read_text("ascii"),
                            domain=httpx.URL(ORIGIN).host, path="/")

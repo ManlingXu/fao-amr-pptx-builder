@@ -5,6 +5,7 @@ They do not attempt to reproduce PowerPoint's font metrics or rendering engine.
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,6 +21,7 @@ _DENSE_TEXT_WORDS = 180
 @dataclass(frozen=True)
 class _ShapeGeometry:
     index: int
+    shape_id: int
     name: str
     left: int
     top: int
@@ -57,6 +59,7 @@ def _words(shape) -> int:
 def _geometry(shape, index: int) -> _ShapeGeometry:
     return _ShapeGeometry(
         index=index,
+        shape_id=shape.shape_id,
         name=str(shape.name),
         left=int(shape.left),
         top=int(shape.top),
@@ -96,8 +99,7 @@ def _outside_canvas(shape: _ShapeGeometry, slide_width: int, slide_height: int) 
     )
 
 
-def _validate_slide(slide, slide_number: int, slide_width: int, slide_height: int) -> dict:
-    shapes = [_geometry(shape, index) for index, shape in enumerate(slide.shapes, 1)]
+def _validate_slide(shapes, slide_number: int, slide_width: int, slide_height: int) -> dict:
     issues: list[dict] = []
 
     for shape in shapes:
@@ -154,15 +156,60 @@ def _validate_slide(slide, slide_number: int, slide_width: int, slide_height: in
     return {"slideNumber": slide_number, "issues": issues}
 
 
-def validate_layout(path: Path) -> dict:
-    """Return a JSON-serializable heuristic layout report for *path*."""
+def _shapes(slide):
+    return [_geometry(shape, index) for index, shape in enumerate(slide.shapes, 1)]
+
+
+def _issue_shapes(issue, shapes):
+    indexes = issue["shapeIndexes"] if "shapeIndexes" in issue else [issue["shapeIndex"]]
+    return tuple(shapes[i-1] for i in indexes)
+
+
+def _mark_origins(slides, geometry, width, height, native_sources):
+    # Load only editions with an actual output finding, one edition at a time.
+    by_edition = defaultdict(list)
+    for slide in slides:
+        for issue in slide["issues"]:
+            issue["origin"] = "export"
+        pos = slide["slideNumber"]
+        if pos in native_sources and slide["issues"]:
+            path, page = native_sources[pos]
+            by_edition[path].append((slide, page))
+    for path, pages in by_edition.items():
+        original = Presentation(path)
+        sw, sh = original.slide_width, original.slide_height
+        # Native assembly keeps publisher shapes at 1:1, centered on the output.
+        dx, dy = (width - sw) / 2, (height - sh) / 2
+        if dx < 0 or dy < 0:
+            continue
+        for report, page in pages:
+            source_shapes = _shapes(original.slides[page-1])
+            baseline = {}
+            for issue in _validate_slide(source_shapes, page, sw, sh)["issues"]:
+                shapes = _issue_shapes(issue, source_shapes)
+                baseline[issue["code"], tuple(s.shape_id for s in shapes)] = shapes
+            for issue in report["issues"]:
+                shapes = _issue_shapes(issue, geometry[report["slideNumber"]-1])
+                match = baseline.get((issue["code"], tuple(s.shape_id for s in shapes)))
+                if match and all(
+                    current.name == source.name and current.word_count == source.word_count and
+                    abs(current.left - source.left - dx) <= 1 and abs(current.top - source.top - dy) <= 1 and
+                    current.width == source.width and current.height == source.height
+                    for current, source in zip(shapes, match)
+                ):
+                    issue.update(origin="publisher", originalPage=page)
+
+
+def validate_layout(path: Path, *, native_sources=None) -> dict:
+    """Compare native pages with pinned (path, original page) entries keyed by output position."""
     presentation = Presentation(path)
     slide_width = int(presentation.slide_width)
     slide_height = int(presentation.slide_height)
-    slides = [
-        _validate_slide(slide, number, slide_width, slide_height)
-        for number, slide in enumerate(presentation.slides, 1)
-    ]
+    geometry = [_shapes(slide) for slide in presentation.slides]
+    slides = [_validate_slide(shapes, number, slide_width, slide_height)
+              for number, shapes in enumerate(geometry, 1)]
+    if native_sources is not None:
+        _mark_origins(slides, geometry, slide_width, slide_height, native_sources)
     issues = [issue for slide in slides for issue in slide["issues"]]
     return {
         "slideWidth": slide_width,
@@ -174,8 +221,14 @@ def validate_layout(path: Path) -> dict:
             "errors": sum(issue["severity"] == "error" for issue in issues),
             "warnings": sum(issue["severity"] == "warning" for issue in issues),
             "slidesNeedingReview": sum(bool(slide["issues"]) for slide in slides),
+            **({"publisherIssues": sum(i["origin"] == "publisher" for i in issues),
+                "exportIssues": sum(i["origin"] == "export" for i in issues)}
+               if native_sources is not None else {}),
         },
         "limitations": [
-            "Text density and shape overlap are heuristic checks; PowerPoint rendering is not measured."
+            "Text density and shape overlap are heuristic checks; PowerPoint rendering is not measured.",
+            *(["Issue origins compare top-level shape bounds and issue codes with the original page. "
+               "They do not measure text flow, rotation, or objects inherited from a master or layout."]
+              if native_sources is not None else []),
         ],
     }
