@@ -132,6 +132,42 @@
       }
       parent.append(title,bar);
     }
+    async function addEvidenceCard(marker,version,position,row){
+      try{
+        const response=await fetch('/api/preview/cards/'+encodeURIComponent(version)+'/'+position,
+          {credentials:'same-origin',cache:'no-store'});
+        if(!response.ok||response.status===204)return;
+        const card=await response.json(),loc=card.locator;
+        if(!marker.isConnected||loc?.sourceId!==row.source_id||loc.sha256!==row.source_sha256||
+           loc.originalSlide!==(row.original_page??row.page))return;
+        const section=node('section','review-evidence-card');
+        section.append(node('h4','','Checked source evidence'));
+        for(const field of card.checkedFields){
+          const quote=node('blockquote','',field.excerpt);
+          section.append(quote,node('small','',field.kind+' · '+field.objectId));
+        }
+        const cues=card.readingCues;
+        if(cues){
+          const more=node('details','additional-sources');
+          more.append(node('summary','','AI reading cues (unreviewed)'),node('p','','Model · '+cues.model));
+          const list=node('dl','review-reading-cues');
+          for(const [key,label] of [['visualKinds','Visual elements'],['layout','Layout'],['readability','Readability'],
+            ['relationship','Text and visuals'],['sequenceUse','Slide sequence'],['fieldSupport','Excerpt visibility'],
+            ['caveats','Cautions']]){
+            if(!cues[key])continue;
+            const values=Array.isArray(cues[key])?cues[key]:[cues[key]];
+            const item=node('div');
+            item.append(node('dt','',label),node('dd','',values.map(v=>v.replaceAll('-',' ')).join(', ')));
+            list.append(item);
+          }
+          more.append(list);
+          section.append(more);
+        }
+        marker.replaceWith(section);
+      }catch{
+        // The edition, notes and source links remain available if this optional read fails.
+      }
+    }
     function showSources(){
       hideDrawer();
       const row=rowAt(current),{primaryReference,supportingReferences}=window.SlideSources.rolesFor(row);
@@ -141,6 +177,11 @@
       sourceEntry(drawer,primaryReference);
       if(row?.source_id){
         drawer.append(node('p','','Source edition · '+row.source_sha256));
+        if(window.NATIVE_TEAMS){
+          const marker=document.createComment('Pinned evidence card');
+          drawer.append(marker);
+          void addEvidenceCard(marker,active.id,current+1,row);
+        }
         for(const claim of row.claims||[]){
           const entry=node('details','additional-sources');
           entry.append(node('summary','',claim.text));

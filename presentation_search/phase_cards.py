@@ -125,18 +125,21 @@ def _tool_annotation(entry):
 
 class PhaseCardStore:
     """Trusted objectives are always readable. A configured directory adds persistent observations."""
-    def __init__(self, directory=None):
+    def __init__(self, directory=None, *, read_only=False):
         self.path = Path(directory) / "phase-knowledge-cards.sqlite" if directory else None
-        if self.path:
+        self.read_only = read_only
+        if self.path and not read_only:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with closing(self._connect()) as db, db:
                 db.execute("CREATE TABLE IF NOT EXISTS observation (key TEXT PRIMARY KEY, body BLOB)")
 
     def _connect(self):
+        if self.read_only:
+            return sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=15)
         return sqlite3.connect(self.path, timeout=15)
 
     def entry(self, key):
-        if not self.path:
+        if not self.path or (self.read_only and not self.path.is_file()):
             return None
         with closing(self._connect()) as db:
             return db.execute("SELECT body FROM observation WHERE key=?", (key,)).fetchone()
@@ -171,6 +174,22 @@ class PhaseCardStore:
                     "issued": publication["issued"], "sourceUrl": publication["source_page"],
                     "licenseUrl": publication["licenseUrl"]},
                 "visualAnnotation": _tool_annotation(self._observation(card))}
+
+    def preview_card(self, source_id, digest, page):
+        """Return literal evidence and only the controlled reading cues for this exact edition."""
+        card = self.lookup_tool_card(source_id, digest, page)
+        if not card:
+            return None
+        result = {"locator": card["locator"], "checkedFields": card["checkedFields"]}
+        annotation = card["visualAnnotation"]
+        if (annotation and annotation.get("status") == "model-observed-unreviewed"
+                and annotation.get("model") == PILOT_MODEL):
+            cues = {key: annotation[key] for key in ("visualKinds", "layout", "readability", "relationship",
+                                                      "sequenceUse", "fieldSupport", "caveats")
+                    if key in annotation and _matches(annotation[key], FIELDS[key]) and annotation[key]}
+            if cues:
+                result["readingCues"] = {"model": PILOT_MODEL, "status": annotation["status"], **cues}
+        return result
 
     def iter_tool_cards(self):
         for locator in _by_locator():

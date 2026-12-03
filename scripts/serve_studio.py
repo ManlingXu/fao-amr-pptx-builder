@@ -730,6 +730,38 @@ def create_app(host: StudioHost, *, render_teams=False):
     def history(req: Request):
         return present_turn(host.lookup(req), "history", "", {})
 
+    @app.get("/api/preview/cards/{version}/{page}")
+    def preview_card(req: Request, version: str, page: int):
+        from presentation_search.phase_cards import PhaseCardStore
+        s = host.lookup(req)
+        with s.lock:
+            if s.retired or not host.evidence_config or not 1 <= page <= 20:
+                raise HTTPException(404, "Presentation page unavailable in this session.")
+            if version == "preview":
+                index = page - 1 - s.service._cover_count(s.state)
+                if not s.service._native(s.state) or not 0 <= index < len(s.state.selected):
+                    return Response(status_code=204)
+                row = s.state.selected[index]
+                locator = row["deck_id"], row["source_hash"], row["slide_number"]
+            else:
+                ledger = s.files.get((version, "source-report.json"))
+                if ledger is None or not ledger.is_file():
+                    raise HTTPException(404, "Presentation version unavailable in this session.")
+                rows = json.loads(ledger.read_bytes())
+                if page > len(rows) or rows[page-1].get("outputSlide") != page:
+                    raise HTTPException(404, "Presentation page unavailable in this version.")
+                row = rows[page-1]
+                if row.get("kind") != "source_slide":
+                    return Response(status_code=204)
+                locator = row["source_id"], row["source_sha256"], row["original_page"]
+            if not row.get("reuse_eligibility", {}).get("nativeReuse"):
+                return Response(status_code=204)
+            store = PhaseCardStore(os.getenv("PPT_AGENT_CARDS"), read_only=True)
+            card = store.preview_card(*locator)
+            if card is None:
+                return Response(status_code=204)
+            return JSONResponse(card, headers={"Cache-Control": "private, no-store"})
+
     @app.get("/api/preview/{page_id}/{object_id}")
     def picture(req: Request, page_id: str, object_id: str):
         from fastapi.responses import Response

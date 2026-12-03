@@ -1,5 +1,6 @@
 import base64
 import copy
+import json
 
 import pytest
 
@@ -33,6 +34,53 @@ def test_fifty_distinct_edition_bound_cards_with_separate_evidence_and_interpret
         assert all(any(c["id"] == rid and c["locator"]["sha256"] == r["locator"]["sha256"] for c in rows)
                    for rid in r["relatedPages"])
     assert store.lookup_tool_card(rows[0]["locator"]["sourceId"], "0" * 64, 1) is None
+
+
+def test_source_drawer_uses_only_the_displayed_session_or_saved_version(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from scripts.restore_phase_cards import restore
+    from scripts.serve_studio import COOKIE, StudioHost, create_app
+    from test_studio_evidence import library
+
+    cfg, _, _ = library(tmp_path)
+    card_dir = tmp_path / "card-cache"
+    monkeypatch.setenv("PPT_AGENT_CARDS", str(card_dir))
+    store = cards.PhaseCardStore(card_dir, read_only=True)
+    education = next(c["locator"] for c in cards.load_phase_manifest()["cards"]
+                     if c["locator"]["sourceId"] == "zenodo-21979442" and c["locator"]["originalSlide"] == 13)
+    sid, digest, page = education["sourceId"], education["sha256"], education["originalSlide"]
+    objective = store.preview_card(sid, digest, page)
+    assert objective and "readingCues" not in objective and not card_dir.exists()
+    restore(card_dir)
+    host = StudioHost(tmp_path, tmp_path/"sessions", tmp_path/"ledger", **cfg)
+    app = create_app(host, render_teams=True)
+    with TestClient(app, base_url="http://localhost") as client:
+        assert client.get("/api/preview/cards/preview/2").status_code == 401
+        client.get("/api/session")
+        session = host.sessions[client.cookies[COOKIE]]
+        session.state.settings.update(count=2, mode="hybrid")
+        rights = {"nativeReuse": True}
+        session.state.selected = [{"deck_id": sid, "source_hash": digest, "slide_number": page, "reuse_eligibility": rights}]
+        assert client.get("/api/preview/cards/preview/1").status_code == 204
+        checked = client.get("/api/preview/cards/preview/2").json()
+        assert checked["locator"] == education and checked["checkedFields"] == objective["checkedFields"]
+        assert "readingCues" not in checked
+        session.state.selected[0]["slide_number"] = 14
+        adjacent = client.get("/api/preview/cards/preview/2").json()
+        assert adjacent["readingCues"]["status"] == "model-observed-unreviewed"
+        assert adjacent["readingCues"]["model"] == cards.PILOT_MODEL
+        assert not {"visualDescription", "readingGuidance", "call_id"} & adjacent["readingCues"].keys()
+        file = session.folder / "ledger.json"
+        file.write_text(json.dumps([{"kind": "cover", "outputSlide": 1},
+            {"kind": "source_slide", "outputSlide": 2, "source_id": sid, "source_sha256": digest,
+             "original_page": page, "reuse_eligibility": rights}]), encoding="utf-8")
+        session.files["saved", "source-report.json"] = file
+        session.state.selected[0]["source_hash"] = "0"*64
+        assert client.get("/api/preview/cards/preview/2").status_code == 204
+        assert client.get("/api/preview/cards/saved/2").json() == checked
+        assert client.get("/api/preview/cards/other/2").status_code == 404
+        session.state.selected[0].update(source_hash=digest, reuse_eligibility={"nativeReuse": False})
+        assert client.get("/api/preview/cards/preview/2").status_code == 204
 
 
 def test_previously_billed_pages_never_trigger_more_dispatch(tmp_path):
