@@ -25,7 +25,9 @@ FOLLOWUP_PINS = ((RELEASE / "staging-phase-final-settlement.json",
                  (RELEASE / "staging-phase-handover-settlement.json",
                   "52194af9fd76dd0ef145f8de7834ddcb9b331f1f8df74b263ef61ac22fb3ef05"),
                  (RELEASE / "staging-phase-owner-review-settlement.json",
-                  "3cc784ed283723e0d4abb0c52ab84d3bce79a7fe4d82707cc29fb8497f9aa01a"))
+                  "3cc784ed283723e0d4abb0c52ab84d3bce79a7fe4d82707cc29fb8497f9aa01a"),
+                 (RELEASE / "staging-phase-refinement-settlement.json",
+                  "cc4e9c620d9e7358e870108f678af6a285b07ab06c2bc7b468900755dc4a2f43"))
 
 
 def _require(ok, message):
