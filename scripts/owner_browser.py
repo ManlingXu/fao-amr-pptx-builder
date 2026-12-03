@@ -148,6 +148,8 @@ def handler_for(token, opener):
     gate = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 5
+
         def log_message(self, *_):
             pass
 
@@ -171,19 +173,21 @@ def handler_for(token, opener):
                            f'or <a href="{ORIGIN}/">sign in to staging</a> with your participant password.</p>')
 
         def do_POST(self):
-            if (self.path != "/open" or self.headers.get("Host") != LOCAL_HOST or self.headers.get("Origin") != "null"
-                    or self.headers.get_content_type() != "application/x-www-form-urlencoded"):
-                return self.send_page(403, "Use your private owner access page", "")
             try:
                 size = int(self.headers.get("Content-Length", "0"))
                 if not 0 < size <= 256:
                     raise ValueError
-                fields = parse_qs(self.rfile.read(size).decode("ascii"), strict_parsing=True, max_num_fields=2)
+                # Windows can reset a connection closed while its POST body is arriving.
+                body = self.rfile.read(size)
+                if (len(body) != size or self.path != "/open" or self.headers.get("Host") != LOCAL_HOST
+                        or self.headers.get("Origin") != "null" or self.headers.get_content_type() != "application/x-www-form-urlencoded"):
+                    raise ValueError
+                fields = parse_qs(body.decode("ascii"), strict_parsing=True, max_num_fields=2)
                 if (set(fields) != {"access", "mode"} or len(fields["access"]) != 1
                         or not hmac.compare_digest(token.encode(), fields["access"][0].encode())
                         or fields["mode"] not in (["offline"], ["sol"])):
                     raise ValueError
-            except (UnicodeError, ValueError):
+            except (UnicodeError, ValueError, TimeoutError):
                 return self.send_page(403, "Reopen your private owner access page", "")
             if not gate.acquire(blocking=False):
                 return self.send_page(409, "A session is opening", "<p>Wait for the first request to finish.</p>")

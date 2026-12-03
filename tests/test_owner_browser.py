@@ -3,6 +3,9 @@ import hashlib
 import json
 import re
 import threading
+import time
+from contextlib import ExitStack
+from urllib.parse import urlencode
 
 import httpx
 import pytest
@@ -65,14 +68,22 @@ def test_local_owner_choices_require_private_form_and_leave_no_remote_token_in_u
     entry = tmp_path / "Open Teams.html"
     owner_browser.write_entry(entry, token, "2.18")
     assert token in entry.read_text(encoding="utf-8") and f"?access={token}" not in entry.read_text(encoding="utf-8")
-    with owner_browser.OwnerServer(("127.0.0.1", 0), owner_browser.handler_for(token, open_mode)) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+    with owner_browser.OwnerServer(("127.0.0.1", 0), owner_browser.handler_for(token, open_mode)) as server, ExitStack() as cleanup:
+        listener = threading.Thread(target=server.serve_forever)
+        listener.start()
+        cleanup.callback(listener.join)
+        cleanup.callback(server.shutdown)
         with httpx.Client(base_url=f"http://127.0.0.1:{server.server_port}", trust_env=False,
                           headers={"Host": owner_browser.LOCAL_HOST, "Origin": "null"}) as client:
             form = {"access": token, "mode": "offline"}
             assert token not in client.get("/").text
             assert client.post("/open", data=form, headers={"Origin": owner_browser.ORIGIN}).status_code == 403
-            assert client.post("/open", data=form, headers={"Host": "invalid.example"}).status_code == 403
+            encoded = urlencode(form).encode("ascii")
+            def deferred_form():
+                time.sleep(0.02)
+                yield encoded
+            assert client.post("/open", content=deferred_form(), headers={"Host": "invalid.example",
+                               "Content-Type": "application/x-www-form-urlencoded", "Content-Length": str(len(encoded))}).status_code == 403
             assert client.post("/open", data={**form, "access": "wrong"}).status_code == 403
             assert client.post("/open?mode=sol", data=form).status_code == 403
             assert not opened
@@ -82,7 +93,6 @@ def test_local_owner_choices_require_private_form_and_leave_no_remote_token_in_u
                 assert re.search(r'action="https://[^"?]+/api/owner-handoff/claim"', page.text)
                 assert code in page.text and token not in page.text
             assert opened == ["offline", "sol"]
-        server.shutdown()
     entry.write_text("someone else's file", encoding="utf-8")
     with pytest.raises(ValueError):
         owner_browser.write_entry(entry, token, "2.18")
