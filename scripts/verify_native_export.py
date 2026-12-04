@@ -5,6 +5,7 @@ import hashlib
 from io import BytesIO
 import json
 from pathlib import Path
+import sys
 
 from pptx import Presentation
 from lxml import etree as ET
@@ -211,4 +212,7 @@ def main():
 
 
 if __name__=="__main__":
+    if not __package__:
+        # Keep the documented standalone invocation usable from an uninstalled checkout.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     raise SystemExit(main())
