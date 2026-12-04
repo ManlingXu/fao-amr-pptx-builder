@@ -23,7 +23,7 @@ from .brief_export import _add_source_notes, _demo_template, _evidence_deck, _te
 from .layout_validation import validate_layout
 from .local_brief import _check_template
 from .templating import apply_template, inspect_template
-from .native_slides import build_native, fit_canvas, verify_native, DEFAULT_SIZE
+from .native_slides import build_native, inventory, verify_native, DEFAULT_SIZE
 
 
 def _write(path, data):
@@ -285,14 +285,12 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
         draft=stage/"brief.pptx"
         layout_sources = {}
         records, messages, fingerprints=build_native(evidence,rows,cards,topic,settings,work,draft,size,
-                                                     template_frame=bool(target),layout_sources=layout_sources)
+                                                     target_canvas=bool(target),layout_sources=layout_sources)
         warnings.extend(messages)
         content=[r for r in records if r["kind"]=="source_slide"]
         designs=[]
+        layout=None
         if target:
-            actual_size=tuple(content[0]["canvas_fit"]["output_emu"])
-            if size!=actual_size:
-                template_path=fit_canvas(Path(template_path),work/"fitted-template.pptx",actual_size,template=True)
             roles={}
             for record in records:
                 role=record["role"]
@@ -302,10 +300,37 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
                 roles[record["outputSlide"]]=role
             styled=work/"styled.pptx"
             try:
-                result=apply_template(draft,Path(template_path),styled,slide_roles=roles,presentation_title=topic,
-                                      source_pages={r["outputSlide"]:r for r in content},language=settings["language"])
-                for original,record in zip(fingerprints,content,strict=True):
-                    verify_native(original,styled,record["outputSlide"])
+                source_pages={r["outputSlide"]:r for r in content}
+                for attempt in range(2):
+                    result=apply_template(draft,Path(template_path),styled,slide_roles=roles,presentation_title=topic,
+                                          source_pages=source_pages,language=settings["language"])
+                    slide_designs=result["template"]["slideDesigns"]
+                    checked_records=[dict(r,template_decision=d) for r,d in zip(records,slide_designs,strict=True)]
+                    geometry=validate_layout(styled,native_sources=layout_sources,template_path=Path(template_path),
+                                             records=checked_records)
+                    retry=False
+                    for original,record in zip(fingerprints,content,strict=True):
+                        pos=record["outputSlide"]
+                        decision=slide_designs[pos-1]
+                        if decision["status"]=="adapted":
+                            original=inventory(*layout_sources[pos],design=decision)
+                        try:
+                            integrity=verify_native(original,styled,pos,design=decision,
+                                                    anchor_scale=record["canvas_fit"]["scale"])
+                            checked=geometry["slides"][pos-1]["templateValidation"]
+                            if not checked["passed"]:
+                                problems=", ".join(dict.fromkeys(e["code"] for e in checked["errors"]))
+                                raise ValueError("Saved slide geometry: "+problems)
+                            record["native_integrity"]=integrity
+                        except ValueError as exc:
+                            if attempt or decision["status"]!="adapted":
+                                raise
+                            # Keep independently verified pages on their chosen target layouts.
+                            record["canvas_fit"]["frame_limit"]="Native integrity verification: "+str(exc)
+                            retry=True
+                    if not retry:
+                        layout=geometry
+                        break
                 inspected=Presentation(styled)
                 if len(inspected.slides)!=len(records) or (records[0]["kind"]=="cover" and
                        topic not in inspected.slides[0]._element.xpath(".//a:t/text()")):
@@ -314,6 +339,7 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
                 warnings.extend(result["warnings"])
                 designs=result["template"].get("slideDesigns",[])
             except ValueError as exc:
+                layout=None
                 warnings.append("The original slide designs were retained because template integrity could not be verified. "+str(exc))
                 designs=[{"slide":r["outputSlide"],"role":r["role"],"status":"source-preserved","reason":str(exc)}
                          for r in records]
@@ -330,7 +356,9 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
                 if not _has_publisher_link(page.notes_slide, rec["sourcePage"]):
                     raise ValueError("A native slide lost its publisher link in the notes.")
                 links+=1
-        layout=validate_layout(draft, native_sources=layout_sources)
+        if layout is None:
+            layout=validate_layout(draft,native_sources=layout_sources,
+                                   template_path=Path(template_path) if target else None,records=records)
         source_count=len({r["source_sha256"] for r in content})
         qa={"requested_slides":settings["count"],"actual_slides":len(records),"coverage_gap":max(0,settings["count"]-len(records)),
             "source_hashes_and_excerpts_verified":True,"claim_verification":"original-field equality",

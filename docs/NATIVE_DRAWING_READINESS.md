@@ -1,5 +1,11 @@
 # Native drawing support and rendering checks
 
+## Institutional layout adaptation, 4 December 2026
+
+Native Studio exports now use the template’s exact EMU page size. Source-role selections bind to the corresponding template slide layout and master. The exporter measures title, body, column and attribution regions from the design, fits annotated visual panels proportionally and retains editable scientific objects. It keeps original chapter/page references, copyright and publisher artwork in the slide and source records. An incompatible page retains its publisher layout and a reason in the source and QA reports. A chart tied to the source theme carries its drawing theme alongside the original chart data.
+
+The archived five-slide UK-VARSS 2022 NSA export used a 14,111,112 × 7,937,500 EMU canvas. The NSA file specifies 12,192,000 × 6,858,000. The original pages 3, 4, 10 and 18 use 9,144,000 × 6,858,000. Page 4 contains an editable chart with a cached series and the publisher's empty data container. Page 10 uses the two-column NSA layout for its scientific panels. Run `python -m pytest tests/test_native_layout.py tests/test_native_studio.py tests/test_template_profile.py` for current layout regressions.
+
 ## Templates on complete publisher pages, 3 December 2026
 
 The Teams native exporter now applies the selected design to the content pages as well as the cover. The cover uses the matched layout or painted example. Content pages retain their publisher master, theme and drawings inside a larger canvas with the selected template's aspect ratio. An editable header outside the publisher page gives the source edition and original page and links to the publisher. The margins use the selected master’s body typeface, theme colors and eligible logos or bands. A simple accent rule is used when the reference provides no transferable footer. The slides and source objects can be edited in PowerPoint. At the same projection size, reserved space makes the original evidence smaller.
@@ -20,7 +26,7 @@ Across the four updated themed exports, all eight publisher-page comparisons pas
 
 The exporter retains a common original-size canvas for a selection with a canvas-dependent background. It omits added margins where they would stretch an image or gradient, and identifies the page in the QA ledger. An incompatible combination of such original sizes stops template application with the reason. Full-page photos used as template backgrounds are usable on a master-based cover. For scientific pages, only identifiable margin artwork transfers.
 
-Run `python -m pytest tests/test_native_template_frame.py tests/test_native_studio.py tests/test_template_profile.py` from the repository root. Set `AMR_TEST_NSA_TEMPLATE` to the approved local NSA file to include the pinned artwork test.
+Run `python -m pytest tests/test_native_layout.py tests/test_native_studio.py tests/test_template_profile.py` from the repository root. Set `AMR_TEST_NSA_TEMPLATE` to the approved local NSA file to include the pinned artwork test.
 
 ## Classic slide comments, 1 December 2026
 

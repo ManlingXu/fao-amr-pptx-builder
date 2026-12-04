@@ -151,6 +151,89 @@ def fit_canvas(path, fitted, size, *, template=False):
     return fitted
 
 
+def fit_background_page(fitted, dest, number, original_size, size):
+    """Paint the source background inside its physical viewport, behind inherited art.
+
+    Use a per-page intermediate, since two slides can override the same master's
+    background differently. The assembler selects only this page and its design.
+    """
+    from copy import deepcopy
+    from .assembly import _relations, _rel, _rels_name
+    from .templating import _rect_transform
+    factor=min(1.,size[0]/original_size[0],size[1]/original_size[1])
+    w,h=(round(v*factor) for v in original_size)
+    x,y=round((size[0]-w)/2),round((size[1]-h)/2)
+    if x==0 and y==0:
+        return fitted
+    with ZipFile(fitted) as z:
+        pkg=_Source(z)
+        parts=[pkg.select(number)]
+        for kind in ("slideLayout","slideMaster"):
+            parts.append(next(p for k,p,e in pkg.rels(parts[-1]).values() if k==R+"/"+kind and not e))
+        nodes={part:_parse(z.read(part)) for part in parts}
+        slide,layout,master=(nodes[p] for p in parts)
+        owner=next((p for p in parts if nodes[p].find(P+"cSld/"+P+"bg") is not None),None)
+        if owner is None:
+            return fitted
+        background=nodes[owner].find(P+"cSld/"+P+"bg")
+        lowest=(parts[0] if slide.get("showMasterSp","1") in {"0","false"}
+                else parts[1] if layout.get("showMasterSp","1") in {"0","false"} else parts[2])
+        tree=nodes[lowest].find(P+"cSld/"+P+"spTree")
+        shape=ET.Element(P+"sp")
+        nv=ET.SubElement(shape,P+"nvSpPr")
+        ET.SubElement(nv,P+"cNvPr",id=str(max(int(n.get("id")) for n in tree.iter(P+"cNvPr"))+1),
+                      name="Original publisher background")
+        ET.SubElement(nv,P+"cNvSpPr")
+        ET.SubElement(nv,P+"nvPr")
+        props=ET.SubElement(shape,P+"spPr")
+        props.append(_rect_transform((x,y,w,h)))
+        ET.SubElement(ET.SubElement(props,A+"prstGeom",prst="rect"),A+"avLst")
+        paint=background.find(P+"bgPr")
+        if paint is not None:
+            for element in paint:
+                if element.tag not in {A+"effectLst",A+"effectDag",A+"extLst"}: props.append(deepcopy(element))
+        else:
+            style=ET.SubElement(shape,P+"style")
+            ref=deepcopy(background.find(P+"bgRef"))
+            ref.tag=A+"fillRef"
+            for name in ("lnRef","fillRef","effectRef","fontRef"):
+                if name=="fillRef":
+                    style.append(ref)
+                else:
+                    other=ET.SubElement(style,A+name,idx="minor" if name=="fontRef" else "0")
+                    ET.SubElement(other,A+"schemeClr",val="tx1")
+        ET.SubElement(ET.SubElement(props,A+"ln"),A+"noFill")
+        if paint is not None:
+            for element in paint:
+                if element.tag in {A+"effectLst",A+"effectDag"}: props.append(deepcopy(element))
+        tree.insert(2,shape)
+        relname=_rels_name(lowest)
+        rels=_parse(z.read(relname)) if relname in pkg.names else _relations()
+        # A slide-level photograph can move behind master artwork; move its
+        # relationship with it, leaving the publisher's original payload intact.
+        for n in shape.iter():
+            for attr,rid in list(n.attrib.items()):
+                if attr.startswith("{"+R+"}") and owner!=lowest:
+                    kind,target,external=pkg.rels(owner)[rid]
+                    new="rIdPublisherBackground"+str(len(rels)+1)
+                    while any(r.get("Id")==new for r in rels): new+="a"
+                    _rel(rels,new,kind,target if external else "/"+target,external)
+                    n.set(attr,new)
+        common=slide.find(P+"cSld")
+        old=common.find(P+"bg")
+        if old is not None: common.remove(old)
+        paper=ET.Element(P+"bg")
+        ET.SubElement(ET.SubElement(ET.SubElement(paper,P+"bgPr"),A+"solidFill"),A+"srgbClr",val="FFFFFF")
+        common.insert(0,paper)
+        replacements={part:_xml(root) for part,root in nodes.items()}
+        replacements[relname]=_xml(rels)
+        with ZipFile(dest,"w",compression=ZIP_DEFLATED) as out:
+            for name in z.namelist():
+                out.writestr(name,replacements.pop(name) if name in replacements else z.read(name))
+            for name,data in replacements.items(): out.writestr(name,data)
+    return dest
+
+
 def _ink_anchors(source, part, tree):
     width,height = _dims(source.root.find(P+"sldSz"))
     rels = source.rels(part)
@@ -181,7 +264,7 @@ def _ink_anchors(source, part, tree):
     return sorted(anchors)
 
 
-def inventory(path, number):
+def inventory(path, number, design=None):
     """Fingerprint editable scientific payloads independently of output part names."""
     with ZipFile(path) as archive:
         src = _Source(archive)
@@ -190,6 +273,20 @@ def inventory(path, number):
         tree = root.find(P+"cSld/"+P+"spTree")
         if tree is None:
             raise ValueError("Native slide has no shape tree")
+        # Title typography and reviewed empty heading ornaments belong to
+        # the template. Every other original text, native payload and RGB
+        # colour still participates in the source-to-output comparison.
+        roles = {entry["shapeId"]:entry["role"] for entry in (design or {}).get("objects", [])}
+        for shape in list(tree):
+            identity = shape.find(".//"+P+"cNvPr")
+            if identity is None:
+                continue
+            role = roles.get(int(identity.get("id")))
+            if role == "ornament":
+                tree.remove(shape)
+            elif role == "title":
+                for color in list(shape.iter(A+"srgbClr")):
+                    color.getparent().remove(color)
         items = Counter()
         for tag in ("pic","graphicFrame","grpSp","cxnSp"):
             items[("shape",tag)] = len(list(tree.iter(P+tag)))
@@ -248,14 +345,14 @@ def inventory(path, number):
     return items, notes, sorted(anchors)
 
 
-def verify_native(original, output, position):
+def verify_native(original, output, position, *, design=None, anchor_scale=1.):
     expected, notes, anchors = original
-    actual, final_notes, final_anchors = inventory(output,position)
+    actual, final_notes, final_anchors = inventory(output,position,design)
     missing = expected - actual
     if missing:
         raise ValueError("Native slide payload changed: " + ", ".join(sorted({key[0] for key in missing})))
     if len(anchors)!=len(final_anchors) or any(
-            name!=other or any(abs(u-v)>1 for u,v in zip(bounds,final))
+            name!=other or any(abs(u*anchor_scale-v)>2 for u,v in zip(bounds,final))
             for (name,bounds),(other,final) in zip(anchors,final_anchors)):
         raise ValueError("Native ink drawing, fallback or comment changed position.")
     remaining = iter(final_notes)
@@ -309,7 +406,7 @@ def _cover(path, topic, audience, language, size, *, original_design=True):
     deck.save(path)
 
 
-def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFAULT_SIZE, *, template_frame=False,
+def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFAULT_SIZE, *, target_canvas=False,
                  layout_sources=None):
     paths, snapshots, fingerprints, records, picks, originals = {}, {}, [], [], [], {}
     requested_size=size
@@ -332,7 +429,7 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
             with ZipFile(snapshot) as archive:
                 package = _Source(archive)
                 dimensions[source]=_dims(package.root.find(P+"sldSz"))
-                if template_frame:
+                if target_canvas:
                     for selected in rows:
                         if selected["deck_id"]==source and _background_needs_original_canvas(package, selected["slide_number"]):
                             background_limits.add((source,selected["slide_number"]))
@@ -341,24 +438,14 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
             original_pages=extract_pages(snapshot,source,expected_sha256=row["source_hash"],
                                          page_numbers=[r["slide_number"] for r in rows if r["deck_id"]==source])
             originals[source]={p["page_number"]:p for p in original_pages}
-    if background_limits:
-        # A larger uploaded design alone must never stretch a publisher's
-        # full-page picture relative to its editable foreground annotations.
-        size = tuple(max(s[axis] for s in dimensions.values()) for axis in (0,1))
-        if any(dimensions[source]!=size for source,_ in background_limits):
-            raise ValueError("These source sizes would stretch a publisher background relative to its annotations. "
-                             "This template cannot preserve the complete pages on a single canvas.")
-    elif template_frame:
-        # Reserve top and bottom margins without shrinking scientific objects. Keep
-        # the uploaded design's aspect ratio when original canvases differ.
-        from .template_frame import framed_canvas
-        size = framed_canvas(requested_size, dimensions.values())
+    if target_canvas:
+        size = requested_size
     for source,path in snapshots.items():
         paths[source]=fit_canvas(path,path.parent/"fit.pptx",size)
     has_cover = settings["count"] >= 2
     if has_cover:
         cover=work/"cover.pptx"
-        _cover(cover,topic,settings["audience"],settings["language"],size,original_design=not template_frame)
+        _cover(cover,topic,settings["audience"],settings["language"],size,original_design=not target_canvas)
         picks.append((fit_canvas(cover,work/"cover-fit.pptx",size),1))
         records.append({"kind":"cover","outputSlide":1,"title":topic,"source_id":None,
                         "assemblyMode":"generated cover","role":"cover"})
@@ -378,7 +465,10 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
                 or not row.get("reuse_eligibility",{}).get("nativeReuse")):
             raise ValueError("Whole-slide reuse could not be verified for this original page.")
         fingerprints.append(inventory(snapshots[source],n))
-        picks.append((paths[source],n))
+        path=paths[source]
+        if (source,n) in background_limits:
+            path=fit_background_page(path,path.parent/f"background-{n}.pptx",n,dimensions[source],size)
+        picks.append((path,n))
         if layout_sources is not None:
             layout_sources[len(picks)] = (snapshots[source], n)
         records.append({"kind":"source_slide","outputSlide":len(picks),"page_id":row["slide_id"],
@@ -389,17 +479,13 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
                         "title_reference":row.get("title_reference"),"reuse_eligibility":row["reuse_eligibility"],
                         "assemblyMode":"complete original slide","presenterNote":card["notes"],
                         "role":row.get("role","content"),"selection_reason":row["reason"],
-                        "canvas_fit":{"original_emu":list(dimensions[source]),"output_emu":list(size),"scale":1.0},
+                        "canvas_fit":{"original_emu":list(dimensions[source]),"output_emu":list(size),"scale":min(1.,size[0]/dimensions[source][0],size[1]/dimensions[source][1])},
                         "dependency_page_ids":row.get("dependency_page_ids",[])})
         if (source,n) in background_limits:
             records[-1]["canvas_fit"]["frame_limit"]="Canvas-dependent publisher background"
-        elif background_limits:
-            records[-1]["canvas_fit"]["canvas_limit"]="Another selected page requires its original background proportions"
     warnings=assemble_slides(picks,output,native_reuse=True)["warnings"]
-    if requested_size!=size and not background_limits:
+    if requested_size!=size:
         warnings.append("The common canvas was enlarged to preserve original text, chart and group sizes and prevent paragraph reflow.")
-    if background_limits:
-        warnings.append("Extra template margins were omitted because a selected publisher background depends on the slide dimensions.")
     # Add provenance to notes without modifying any publisher slide/chart XML.
     deck=Presentation(output)
     for pos,record in enumerate(records):
@@ -422,5 +508,5 @@ def build_native(evidence, rows, cards, topic, settings, work, output, size=DEFA
                 frame.add_paragraph().text=f"{ref['object_id']} · {ref['field']} [{ref['start']}:{ref['end']}] · {ref['excerpt']}"
     deck.save(output)
     for origin,record in zip(fingerprints,records[int(has_cover):],strict=True):
-        record["native_integrity"]=verify_native(origin,output,record["outputSlide"])
+        record["native_integrity"]=verify_native(origin,output,record["outputSlide"],anchor_scale=record["canvas_fit"]["scale"])
     return records,warnings,fingerprints

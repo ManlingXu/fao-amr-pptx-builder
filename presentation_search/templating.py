@@ -591,6 +591,37 @@ def _import_artwork(node, choice, template, prefix, rels, *, overlays=None, fron
             tree.insert(2+index, copy)
 
 
+def _preserve_chart_theme(source, relations, theme, blobs, types):
+    """Chart XML, style parts and workbook remain intact on a different master."""
+    chart_parts = [p for k,p,e in relations.values() if not e and k==R+"/chart"]
+    if not chart_parts or not theme.get("themePart"):
+        return
+    original = _parse(source.zip.read(theme["themePart"])).find(A+"themeElements")
+    for chart in chart_parts:
+        overrides=[path for kind,path,external in source.rels(chart).values() if kind==R+"/themeOverride" and not external]
+        if overrides and _parse(source.zip.read(overrides[0])).find(A+"clrScheme") is None:
+            raise ValueError("A partial chart theme depends on the publisher master palette")
+        relname=_rels_name(chart)
+        linked=_parse(blobs[relname]) if relname in blobs else _relations()
+        if any(rel.get("Type")==R+"/themeOverride" for rel in linked):
+            continue
+        override=ET.Element(A+"themeOverride",nsmap={"a":A[1:-1]})
+        for item in original:
+            if item.tag in {A+"clrScheme",A+"fontScheme",A+"fmtScheme"}:
+                if any(k.startswith("{"+R+"}") for e in item.iter() for k in e.attrib):
+                    raise ValueError("Chart uses a linked publisher theme style")
+                override.append(deepcopy(item))
+        dest=chart.rsplit(".",1)[0]+"-sourceTheme.xml"
+        while dest in blobs: dest=dest.replace(".xml","a.xml")
+        blobs[dest]=_xml(override)
+        ET.SubElement(types,CT+"Override",PartName="/"+dest,
+                      ContentType="application/vnd.openxmlformats-officedocument.themeOverride+xml")
+        rid="rIdPublisherTheme"
+        while any(r.get("Id")==rid for r in linked): rid+="a"
+        _rel(linked,rid,R+"/themeOverride","/"+dest)
+        blobs[relname]=_xml(linked)
+
+
 def _merged_package(source, template, layouts, layout_overrides=None, roles=None, presentation_title=None,
                     source_pages=None, language="en"):
     """Build a virtual OPC source; only selected dependencies reach final output."""
@@ -676,13 +707,15 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
         role = (roles or {}).get(slide_number)
         choice = profile.get(role)
         if slide_number in (source_pages or {}):
-            from .template_frame import add_source_frame
+            from .native_layout import adapt_source, two_columns
             record = source_pages[slide_number]
             old_name = _layout_name((old_layout,old_layout_node,None,old_master))
             if role in {"content","visual"} and old_layout_node.get("type") == "secHead":
                 role = "divider"
-            title = title_shape(node)
-            if (role == "content" and title is not None and
+            elif (role in {"content","visual"} and profile.get("alternative")
+                    and two_columns(node,old_layout_node,old_master,width)):
+                role = "alternative"
+            if (role == "content" and title_shape(node) is not None and
                     re.fullmatch(r"thank you[!.]?|acknowledg[e]?ments|questions[?？]?|谢谢[！!]?|致谢|شكر[ًاا]+", record["title"].strip(), re.I)
                     and not node.findall(".//"+P+"graphicFrame")):
                 role = "closing"
@@ -693,17 +726,30 @@ def _merged_package(source, template, layouts, layout_overrides=None, roles=None
                 matched, choice = "content", profile.get("content")
             if choice is None or choice.ambiguous:
                 matched, choice = None, None
-            master_part = choice.layout[2] if choice else layouts[0][2]
-            frame_rels = _parse(blobs[_rels_name(part)])
-            frame = add_source_frame(node, template, choice, themes.get(master_part,{}), prefix, frame_rels,
-                                     record,(width,height),language)
-            used.append(old_name)
-            decisions.append({"slide":slide_number,"role":role,"layout":old_name,"templateRole":matched,
-                              "templateLayout":_layout_name(choice.layout) if choice else None,
-                              "templateMasterPart":master_part,"exampleSlide":choice.ordinal if choice else None,
-                              "roleFallback":matched != role,"requestedRoleMatch":role_match,**frame})
-            blobs[part] = _xml(node)
-            blobs[_rels_name(part)] = _xml(frame_rels)
+            decision={"slide":slide_number,"role":role,"templateRole":matched,
+                      "templateLayout":_layout_name(choice.layout) if choice else None,
+                      "templateLayoutPart":choice.layout[0] if choice else None,
+                      "templateMasterPart":choice.layout[2] if choice else None,
+                      "exampleSlide":choice.ordinal if choice else None,
+                      "roleFallback":matched != role,"requestedRoleMatch":role_match}
+            try:
+                new_rels=_parse(blobs[_rels_name(part)])
+                old_theme=next(iter(_master_themes(source,[(old_layout,old_layout_node,masters[0],old_master)])),{})
+                style=adapt_source(node,source,(old_layout,old_layout_node),(masters[0],old_master),old_theme,choice,
+                                   themes.get(choice.layout[2],{}) if choice else {},template,prefix,new_rels,
+                                   record,(width,height),language,matched)
+                for rel in new_rels:
+                    if rel.get("Id")==layout_rid:
+                        rel.set("Target","/"+prefix+choice.layout[0])
+                _preserve_chart_theme(source, rels, old_theme, blobs, types)
+                blobs[part]=_xml(node)
+                blobs[_rels_name(part)]=_xml(new_rels)
+                decision.update(style,layout=_layout_name(choice.layout))
+            except ValueError as exc:
+                decision.update(status="source-preserved",layout=old_name,reason=str(exc))
+                warnings.append(f"Slide {slide_number} kept its publisher layout on the target canvas ({exc}).")
+            used.append(decision["layout"])
+            decisions.append(decision)
             continue
         explicit_layout = slide_number in (layout_overrides or {})
         if explicit_layout:

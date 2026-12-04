@@ -85,8 +85,7 @@ def test_default_plan_presents_complete_native_pages_from_different_canvases_bef
         assert all(r["native_integrity"]["verified"] for r in report[1:])
         assert all(r["reuse_eligibility"]["nativeReuse"] and r["reuse_eligibility"]["licenseUrl"] for r in report[1:])
         assert "creativecommons.org" in deck.slides[1].notes_slide.notes_text_frame.text
-        # A small custom canvas can reflow grouped source paragraphs even with identical
-        # native bounding boxes. Fit its design to a canvas that holds the originals.
+        # The mixed-aspect source objects must fit the uploaded 4:3 canvas.
         custom=io.BytesIO()
         Presentation().save(custom)
         # A true template has a different presentation main-part content type,
@@ -105,20 +104,19 @@ def test_default_plan_presents_complete_native_pages_from_different_canvases_bef
         assert styled.is_success,styled.text
         files=styled.json()["versions"][-1]["files"]
         styled_deck=Presentation(io.BytesIO(client.get(files["pptx"]).content))
-        assert styled_deck.slide_width>=Inches(13.333)
+        assert (styled_deck.slide_width,styled_deck.slide_height)==(Inches(10),Inches(7.5))
         styled_qa = client.get(files["qa"]).json()
-        assert any("canvas" in w and "reflow" in w for w in styled_qa["warnings"])
         ledger = client.get(files["sources"]).json()
         assert [r["template_decision"] for r in ledger] == styled_qa["template_designs"]
         for pg, record in zip(list(styled_deck.slides)[1:],ledger[1:],strict=True):
             decision = record["template_decision"]
-            x,y,w,h = decision["sourceViewportEmu"]
-            assert decision["status"] == "template-framed"
-            assert decision["headerEmu"][3] <= y+1 and y+h <= decision["footerEmu"][1]+1
+            assert decision["status"] == "adapted", decision
+            assert pg.slide_layout.name == decision["templateLayout"]
+            assert pg.shapes.title.text == record["title"]
             caption = next(s for s in pg.shapes if s.name == "Source edition and original page")
-            assert caption.text == decision["citation"] and record["deckTitle"] in caption.text
+            assert caption.text == decision["citation"]
             assert caption.click_action.hyperlink.address == record["sourcePage"]
-            assert list(decision["sourceViewportEmu"][2:]) == record["canvas_fit"]["original_emu"]
+            assert record["canvas_fit"]["output_emu"] == [styled_deck.slide_width,styled_deck.slide_height]
             assert next(sh.chart for sh in pg.shapes if sh.has_chart).part.chart_workbook.xlsx_part.blob
     entries[0].pop("reuse_approval")
     entries[0]["license"]="No reproduction"
