@@ -1,8 +1,8 @@
 # AMR PowerPoint Builder
 
-The password-protected Teams Mode at the original Render URL helps presenters select and assemble complete, editable slides from public antimicrobial resistance presentations. Its search index covers 4,621 verified original slides across 179 presentations. A future FAO Teams and Copilot Studio pilot requires organizational approval and tenant access. [Integrated Teams agent and current release](docs/INTEGRATED_TEAMS_AGENT.md) · [Earlier leadership rehearsal](docs/LEADERSHIP_READINESS.md)
+Teams Mode opens a private guest workspace at the original Render URL and helps presenters select and assemble complete, editable slides from public antimicrobial resistance presentations. Its search index covers 4,621 verified original slides across 179 presentations. A future FAO Teams and Copilot Studio pilot requires organizational approval and tenant access. [Integrated Teams agent and current release](docs/INTEGRATED_TEAMS_AGENT.md) · [Earlier leadership rehearsal](docs/LEADERSHIP_READINESS.md)
 
-The [public website release record](docs/PUBLIC_LEADERSHIP_RELEASE.md) covers the original hostname, direct presenter sign-in, persistent budget and recovery point.
+The [public website release record](docs/PUBLIC_LEADERSHIP_RELEASE.md) covers the original hostname, automatic browser access, public slide permissions, the persistent budget and the recovery point.
 
 The [earlier Teams browser acceptance record](docs/TEAMS_BROWSER_ACCEPTANCE.md) covers the programme-director deck, source drawer, multilingual and template checks, and owner browser access.
 
