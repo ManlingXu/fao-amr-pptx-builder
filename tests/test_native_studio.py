@@ -210,3 +210,57 @@ def test_positive_release_row_cannot_bypass_original_master_rights(tmp_path,monk
     picked={k:extracted[0][k] for k in ("source_id","source_sha256","page_number")}
     with pytest.raises(ValueError,match="page-rights-notice"):
         svc.turn(svc.new_session(),"Survey",selection=[picked])
+
+@pytest.mark.parametrize("damage_fallback,expected_failure", [
+    (None,None),
+    ("size","incorrect_template_dimensions"),
+    ("cover","cover_title_missing_or_clipped"),
+    ("content","Native slide payload changed"),
+])
+def test_export_checks_saved_cover_and_final_fallback(tmp_path,monkeypatch,damage_fallback,expected_failure):
+    from presentation_search import studio_export
+    from presentation_search.studio_service import StudioService
+
+    config,pages,_=library(tmp_path)
+    catalog=config["evidence_catalogue"]
+    entries=json.loads(catalog.read_text(encoding="utf-8"))
+    entries[0]["license"]="CC BY 4.0"
+    catalog.write_text(json.dumps(entries),encoding="utf-8")
+    outputs=tmp_path/"exports"
+    service=StudioService(tmp_path,outputs,**config)
+    state=service.new_session()
+    refs=[{k:p[k] for k in ("source_id","source_sha256","page_number")} for p in pages[:2]]
+    service.turn(state,"Annual survey",selection=refs)
+
+    outputs.mkdir(exist_ok=True)
+    template=outputs/"template.pptx"
+    Presentation().save(template)
+    apply=studio_export.apply_template
+    def saved_with_damaged_cover(source,design,output,**kwargs):
+        result=apply(source,design,output,**kwargs)
+        styled=Presentation(output)
+        styled.slides[0].shapes.title.left=styled.slide_width
+        styled.save(output)
+        if damage_fallback:
+            fallback=Presentation(source)
+            if damage_fallback=="size":
+                fallback.slide_width+=Inches(1)
+            elif damage_fallback=="cover":
+                fallback.slides[0].shapes.title.left=fallback.slide_width
+            else:
+                fallback.slides[1].shapes.title.text="Changed source claim"
+            fallback.save(source)
+        return result
+
+    monkeypatch.setattr(studio_export,"apply_template",saved_with_damaged_cover)
+    if expected_failure:
+        with pytest.raises(ValueError,match=expected_failure):
+            service.turn(state,"confirm",{"template":"custom"},template_path=template)
+        assert not list(outputs.glob("v-*"))
+        assert not state.versions
+    else:
+        version=service.turn(state,"confirm",{"template":"custom"},template_path=template)["versions"][-1]
+        qa=json.loads((outputs/version["id"]/"qa-report.json").read_text(encoding="utf-8"))
+        cover=qa["template_designs"][0]
+        assert cover["status"]=="source-preserved" and "cover_title_missing_or_clipped" in cover["reason"]
+        assert all(r["templateValidation"]["passed"] for r in qa["layout"]["slides"])

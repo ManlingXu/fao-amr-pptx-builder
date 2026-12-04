@@ -272,6 +272,13 @@ def native_design_path(design, template_path, work):
     return template_path
 
 
+def _require_template_geometry(slide):
+    checked=slide["templateValidation"]
+    if not checked["passed"]:
+        problems=", ".join(dict.fromkeys(error["code"] for error in checked["errors"]))
+        raise ValueError(f"Saved slide {slide['slideNumber']} geometry: {problems}")
+
+
 def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warnings,signature):
     design=settings["template"]
     version_id="v-"+uuid4().hex[:14]
@@ -308,6 +315,11 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
                     checked_records=[dict(r,template_decision=d) for r,d in zip(records,slide_designs,strict=True)]
                     geometry=validate_layout(styled,native_sources=layout_sources,template_path=Path(template_path),
                                              records=checked_records)
+                    if len(geometry["slides"])!=len(records):
+                        raise ValueError("The template changed the approved slide count.")
+                    for slide,record in zip(geometry["slides"],records,strict=True):
+                        if record["kind"]!="source_slide":
+                            _require_template_geometry(slide)
                     retry=False
                     for original,record in zip(fingerprints,content,strict=True):
                         pos=record["outputSlide"]
@@ -317,10 +329,7 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
                         try:
                             integrity=verify_native(original,styled,pos,design=decision,
                                                     anchor_scale=record["canvas_fit"]["scale"])
-                            checked=geometry["slides"][pos-1]["templateValidation"]
-                            if not checked["passed"]:
-                                problems=", ".join(dict.fromkeys(e["code"] for e in checked["errors"]))
-                                raise ValueError("Saved slide geometry: "+problems)
+                            _require_template_geometry(geometry["slides"][pos-1])
                             record["native_integrity"]=integrity
                         except ValueError as exc:
                             if attempt or decision["status"]!="adapted":
@@ -346,6 +355,8 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
             for record, design_decision in zip(records, designs, strict=True):
                 record["template_decision"] = design_decision
         deck=Presentation(draft)
+        if target and len(deck.slides)!=len(records):
+            raise ValueError("The final template export changed the approved slide count.")
         links=0
         for rec in content:
             page=deck.slides[rec["outputSlide"]-1]
@@ -359,6 +370,12 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
         if layout is None:
             layout=validate_layout(draft,native_sources=layout_sources,
                                    template_path=Path(template_path) if target else None,records=records)
+            if target:
+                for slide in layout["slides"]:
+                    _require_template_geometry(slide)
+                for original,record in zip(fingerprints,content,strict=True):
+                    record["native_integrity"]=verify_native(original,draft,record["outputSlide"],
+                                                             anchor_scale=record["canvas_fit"]["scale"])
         source_count=len({r["source_sha256"] for r in content})
         qa={"requested_slides":settings["count"],"actual_slides":len(records),"coverage_gap":max(0,settings["count"]-len(records)),
             "source_hashes_and_excerpts_verified":True,"claim_verification":"original-field equality",

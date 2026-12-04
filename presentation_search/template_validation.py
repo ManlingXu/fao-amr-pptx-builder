@@ -270,6 +270,12 @@ class TemplateAudit:
         decision = record.get("template_decision") or {}
         status = decision.get("status")
         result = {"status":status, "errors":errors, "warnings":warnings}
+        canvas_box = (0, 0, *canvas)
+        is_cover = record.get("kind") == "cover"
+        if is_cover:
+            title = output.shapes.title
+            if title is None or title.text != record.get("title") or not _box(title) or not _inside(_box(title), canvas_box):
+                issue("cover_title_missing_or_clipped")
         if status == "source-preserved":
             if not str(decision.get("reason") or "").strip():
                 issue("unexplained_template_fallback")
@@ -288,7 +294,6 @@ class TemplateAudit:
 
         role = decision.get("role")
         target_role = decision.get("templateRole") or role
-        is_cover = record.get("kind") == "cover"
         requested = "cover" if is_cover else record.get("role", "content")
         if (is_cover and role != "cover" or not is_cover and role == "cover" and requested != "cover"
                 or requested in {"closing", "divider", "section", "alternative", "visual"} and
@@ -300,11 +305,7 @@ class TemplateAudit:
         actual = _design_key(layout._element, layout.slide_master._element, _theme(layout.slide_master))
         if self.roles.get(target_role) != actual:
             issue("incorrect_template_layout_or_master", expectedRole=target_role)
-        canvas_box = (0, 0, *canvas)
         if is_cover:
-            title = output.shapes.title
-            if title is None or title.text != record.get("title") or not _box(title) or not _inside(_box(title), canvas_box):
-                issue("cover_title_missing_or_clipped")
             return dict(result, passed=not errors)
         if source is None:
             issue("source_geometry_unavailable")
