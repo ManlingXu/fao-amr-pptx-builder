@@ -287,14 +287,14 @@ class EvaluationProvider:
             db.execute("UPDATE evaluation SET scope=? WHERE id=1", (new,))
         return {"run_id": run_id, "operator_id": new_operator_id, "release_id": release_id}
 
-    def _reserve(self, scope, fingerprint, req_id, model, max_output):
+    def _reserve(self, scope, fingerprint, req_id, model, max_output, *, cache_scope):
         with self._transaction() as db:
             if not self._active(db, scope):
                 raise ValueError("This evaluation scope is inactive.")
             if req_id is not None:
                 if not isinstance(req_id, str) or not 1 <= len(req_id) <= 256:
                     raise ValueError("Invalid request ID.")
-                alias = _digest([scope, req_id])
+                alias = _digest([cache_scope, req_id])
                 db.execute("INSERT OR IGNORE INTO request_ids VALUES(?,?)", (alias, fingerprint))
                 if db.execute("SELECT fingerprint FROM request_ids WHERE id=?", (alias,)).fetchone()[0] != fingerprint:
                     raise ValueError("Request ID was already used for a different request.")
@@ -314,7 +314,7 @@ class EvaluationProvider:
             return call_id, None
 
     def call(self, *, run_id, operator_id, release_id, instructions, data, tools, max_output_tokens=1600,
-             image_png=None, request_id=None):
+             image_png=None, request_id=None, cache_namespace=None):
         scope = _scope(run_id, operator_id, release_id)
         if not isinstance(instructions, str) or not instructions.strip() or type(max_output_tokens) is not int or not 16 <= max_output_tokens <= 8192:
             raise ValueError("Invalid model instructions or output limit.")
@@ -335,9 +335,10 @@ class EvaluationProvider:
                 "instructions": DATA_BOUNDARY + instructions, "input": [{"role": "user", "content": user_content}],
                 "tools": tools, "tool_choice": "required", "parallel_tool_calls": False,
                 "max_output_tokens": max_output_tokens}
-        fingerprint = _digest([scope, body])
+        cache_scope = scope if cache_namespace is None else _digest([scope, cache_namespace])
+        fingerprint = _digest([cache_scope, body])
         with self._lock:
-            call_id, reply = self._reserve(scope, fingerprint, request_id, model, max_output_tokens)
+            call_id, reply = self._reserve(scope, fingerprint, request_id, model, max_output_tokens, cache_scope=cache_scope)
             if reply is not None:
                 return {**reply, "call_id": call_id, "cached": True}
             return self._send(call_id, model, body, schemas)

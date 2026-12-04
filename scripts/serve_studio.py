@@ -130,6 +130,7 @@ class StudioHost:
         from presentation_search.native_evaluation import NativeEvaluation
         from presentation_search.acceptance_evaluation import AcceptanceEvaluation
         from presentation_search.phase_evaluation import PhaseEvaluation
+        from presentation_search.leadership_access import LeadershipAccess
         from presentation_search.personal_restore import PersonalRestore
         self.evaluation = NativeEvaluation(ledger_dir/"agent-evaluation.sqlite",
                 ROOT/"examples/corpus_release/receipt.json", ROOT/"examples/corpus_release/integrated-holdouts.json",
@@ -138,6 +139,9 @@ class StudioHost:
         self.acceptance = AcceptanceEvaluation(ledger_dir / "automated-acceptance.sqlite",
                 self.evaluation.receipt, ROOT / "examples/corpus_release/staging-acceptance.pub")
         self.phase = PhaseEvaluation(ledger_dir / "staging-planning-cards.sqlite", self.evaluation.receipt)
+        self.leadership = LeadershipAccess(ledger_dir, self.phase, {
+            *self.passwords.values(), self.personal_password, os.getenv("PPT_AGENT_EVALUATION_TOKEN"),
+            os.getenv("PPT_STAGE_UPLOAD_TOKEN"), os.getenv("OPENAI_API_KEY")})
         self.personal_restore = PersonalRestore(self.evaluation, ledger_dir / "restored-personal.sqlite",
             ROOT / "examples/corpus_release/personal-restore-receipt.json", ROOT / "examples/corpus_release/personal-restore.pub")
         self.events = deque(maxlen=80)
@@ -221,7 +225,8 @@ class StudioHost:
     def lookup(self, request, required=True):
         with self.lock:
             s = self.sessions.get(request.cookies.get(COOKIE))
-            if s and s.touched + TTL >= time.monotonic():
+            if (s and (s.role == "leadership") == getattr(request.state, "leadership_gateway", False)
+                    and s.touched + TTL >= time.monotonic()):
                 s.touched = time.monotonic()
                 return s
         if required:
@@ -232,8 +237,7 @@ class StudioHost:
         # Changing mode should keep the conversation and its downloads. Rotate the
         # authentication cookie after successful password verification.
         previous = request.cookies.get(COOKIE)
-        with self.lock:
-            s = self.sessions.get(previous)
+        s = self.lookup(request, False)
         if s is not None:
             with s.lock, self.lock:
                 if self.sessions.get(previous) is s and s.touched + TTL >= time.monotonic():
@@ -247,7 +251,9 @@ class StudioHost:
 
     def remove(self, request, *, preserve_grant=False):
         with self.lock:
-            old = self.sessions.pop(request.cookies.get(COOKIE), None)
+            old = self.lookup(request, False)
+            if old:
+                self.sessions.pop(request.cookies[COOKIE])
         if old:
             self.release(old, preserve_grant=preserve_grant)
 
@@ -274,11 +280,12 @@ class StudioHost:
 
     def status(self, s):
         role = s.role if s else None
-        native_agent = self.evaluation.active(s) or self.acceptance.active(s) or self.phase.active(s)
+        native_agent = (self.evaluation.active(s) or self.acceptance.active(s) or self.phase.active(s)
+                        or self.leadership.active(s))
         return {"authenticated": bool(s), "role": role, "sessionId": s.session_id if s else None,
                 "requiresLogin": not bool(s), "modelAvailable": self.enabled(role) or native_agent,
                 "nativeAgent":native_agent,
-                "ownerBrowserHandoff":bool(s and self.phase.configured()),
+                "ownerBrowserHandoff":bool(s and s.role == "user" and self.phase.configured()),
                 "personalTrial":self.evaluation.personal_status(s),
                 "runtime": "local", "tunnelEnabled": self.tunnel}
 
@@ -385,6 +392,10 @@ def create_app(host: StudioHost, *, render_teams=False):
         hostname = req.url.hostname
         if hostname not in LOCAL and (not host.remote_host or hostname != host.remote_host):
             return JSONResponse({"detail": "Unrecognized host."}, 403)
+        token = req.headers.get("x-amr-leadership-gateway")
+        req.state.leadership_gateway = bool(render_teams and host.leadership.gateway(token))
+        if token is not None and not req.state.leadership_gateway:
+            return JSONResponse({"detail": "Leadership gateway unavailable."}, 403)
         if req.method == "POST":
             origin = req.headers.get("origin")
             expected = ("https" if hostname not in LOCAL else "http") + "://" + req.headers.get("host", "")
@@ -399,7 +410,7 @@ def create_app(host: StudioHost, *, render_teams=False):
         return response
 
     def signed(req, token, s):
-        response = JSONResponse(host.status(s))
+        response = JSONResponse({**host.status(s), "leadershipGateway": req.state.leadership_gateway})
         response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, samesite="strict",
                             secure=req.url.hostname not in LOCAL, path="/")
         return response
@@ -450,7 +461,7 @@ def create_app(host: StudioHost, *, render_teams=False):
             host.limit(req, "sessions", 20)
             token, s = host.new("user")
             return signed(req, token, s)
-        return host.status(s)
+        return {**host.status(s), "leadershipGateway": req.state.leadership_gateway}
 
     @app.post("/api/login")
     async def login(req: Request):
@@ -458,6 +469,25 @@ def create_app(host: StudioHost, *, render_teams=False):
         body = await payload(req)
         role, password = body.get("role", "user"), body.get("password")
         previous = host.lookup(req, False)
+        if req.state.leadership_gateway or role == "leadership":
+            access = host.leadership
+            if (not req.state.leadership_gateway or role != "leadership" or host.local_auto
+                    or not host.evidence_config or set(body) != {"role", "password"}
+                    or not access.authenticate(password)):
+                raise HTTPException(401, "Check the leadership password.")
+            def open_leadership():
+                access.open(lambda: host.evaluation.verify_inputs(host.evidence()))
+                token, s = host.new("leadership")
+                if previous:
+                    host.remove(req)
+                return token, s
+            try:
+                token, session = await run_in_threadpool(open_leadership)
+            except (ValueError, RuntimeError) as exc:
+                raise HTTPException(409, str(exc)) from None
+            except (sqlite3.Error, OSError):
+                raise HTTPException(503, "Leadership planning is temporarily unavailable.") from None
+            return signed(req, token, session)
         if (role == "user" and body.get("participantOnly") is not True and render_teams and host.evidence_config and not host.local_auto
                 and os.getenv("PPT_STUDIO_USE_CONTEXT") == "fao-internal-noncommercial-demo"
                 and host.personal_password and isinstance(password, str)
@@ -503,8 +533,9 @@ def create_app(host: StudioHost, *, render_teams=False):
         host.evaluation.end_personal(previous)
         if host.acceptance.holder(previous):
             host.acceptance.close(previous)
-        await run_in_threadpool(host.remove, req)
-        response = JSONResponse(host.status(None))
+        if previous:
+            await run_in_threadpool(host.remove, req)
+        response = JSONResponse({**host.status(None), "leadershipGateway": req.state.leadership_gateway})
         response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
         return response
 
@@ -618,6 +649,7 @@ def create_app(host: StudioHost, *, render_teams=False):
         session = host.lookup(req)
         grant = host.phase
         if (not render_teams or not host.evidence_config or host.local_auto or session.role != "user"
+                or host.leadership.enabled and operation not in {"audit", "close"}
                 or not grant.configured() or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
             raise HTTPException(403, "Staging operator authorization is required.")
         if operation not in {"challenge", "activate", "models", "select", "estimate", "card", "audit", "close"}:
@@ -692,7 +724,8 @@ def create_app(host: StudioHost, *, render_teams=False):
             # The personal owner can finish a deterministic export even after the last
             # planning turn. The callback below checks the entitlement before any reasoning.
             acceptance_session = host.acceptance.holder(s)
-            phase_session = host.phase.holder(s)
+            phase_planner = host.leadership if host.leadership.holder(s) else host.phase
+            phase_session = phase_planner.holder(s)
             native_session = (host.evaluation.operator_active(s) or host.evaluation.personal_holder(s)
                               or acceptance_session or phase_session)
             if settings.get("model") == "openai" and not (host.enabled(s.role) or native_session):
@@ -708,7 +741,7 @@ def create_app(host: StudioHost, *, render_teams=False):
                 else:
                     extras = {"selection": selection} if selection is not None else {}
                     if phase_session:
-                        extras["agent_call"] = host.phase.for_turn(s)
+                        extras["agent_call"] = phase_planner.for_turn(s)
                     elif acceptance_session:
                         extras["agent_call"] = host.acceptance.for_turn(s)
                     elif native_session:
@@ -817,11 +850,14 @@ def create_app(host: StudioHost, *, render_teams=False):
         if "template" in body:
             settings["template"] = body["template"]
         args = (s, action, msg.strip(), settings, body.get("selection"))
-        if "requestId" in body and host.phase.holder(s):
+        planner = host.leadership if host.leadership.holder(s) else host.phase
+        if planner is host.leadership and "requestId" not in body:
+            raise HTTPException(400, "A request ID is required for a leadership turn.")
+        if "requestId" in body and planner.holder(s):
             def identified():
                 # Reject busy admission before creating the durable request ID.
                 with s.lock, host.native_slot(render_teams):
-                    return host.phase.run_identified_turn(s, body["requestId"], args[1:],
+                    return planner.run_identified_turn(s, body["requestId"], args[1:],
                                                           lambda: present_turn(*args, admitted=True))
             try:
                 return await run_in_threadpool(identified)

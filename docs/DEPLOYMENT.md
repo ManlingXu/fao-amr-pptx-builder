@@ -1,5 +1,15 @@
 # Deployment and operator handover
 
+## Leadership browser access on the candidate
+
+The public Node gateway serves the Teams browser workspace at `https://amr-studio-demo.onrender.com/`. It forwards permitted requests to the fixed Docker staging origin with its server credential. A presenter opens the public URL on a desktop or phone and enters the leadership password. Each sign-in creates a private, temporary draft. The presenter should download completed files before signing out or before the engine restarts.
+
+Configure `PPT_LEADERSHIP_GATEWAY_TOKEN` on both services using the same random value of at least 32 characters. On Docker, configure a distinct `PPT_LEADERSHIP_PASSWORD` of at least 16 characters, and `PPT_LEADERSHIP_EXPIRES_AT` as a timezone-aware ISO timestamp. Keep the existing controlled-use release, participant password and server-side OpenAI credential. The first valid leadership login on each boot verifies the evidence release and cumulative phase settlement, then checks availability of the fixed GPT-6.2 Sol planner. The production database reserves each paid request before dispatch. Interrupted requests keep their full reservation. The staged operator phase cannot activate while the leadership configuration is present.
+
+Through the gateway, an anonymous `GET /api/status` should return `leadershipGateway: true`, `requiresLogin: true` and `nativeAgent: false`, without a session cookie. After sign-in, `role` is `leadership`, `nativeAgent` is true while local planning is available, and `personalTrial` is null. The four-turn personal session uses its separate staging entry. A restart ends browser sessions. The next sign-in opens a fresh draft and any subsequent provider dispatch still requires the production ledger.
+
+On 4 December 2026, the candidate passed offline tests for separate drafts, replay of an interrupted request, expiry, sign-in throttling and rejection of an untrusted gateway. A headless Edge rehearsal at 1440 × 900 and 390 × 844 opened the shipped sign-in form and retried a chat with its original request ID, using fixture replies. [Browser access tests](../tests/test_leadership_access.py) · [Staging bridge tests](../deploy/render/native-teams.test.mjs)
+
 ## Repository-built native staging
 
 Use the separate [staging Blueprint](../deploy/render/native-staging.repo.yaml) on the reviewed candidate branch. It creates one Free Docker web service. Its operator password and evaluation token are service secrets. Render resolves the OpenAI key reference from the existing demonstration service in the same workspace. [Blueprint service references](https://render.com/docs/blueprint-spec.md#referencing-service-properties)

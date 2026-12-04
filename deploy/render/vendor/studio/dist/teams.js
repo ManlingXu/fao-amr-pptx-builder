@@ -127,6 +127,7 @@
       return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
     } catch { return ''; }
   }
+  const pendingTurns=new Map();
   async function api(method, path, body) {
     if (browserEdition) {
       if(live&&!live.offlineSelected){
@@ -143,12 +144,28 @@
       if((path==='/api/chat'||path==='/api/export')&&body?.settings?.template==='custom')await usePrepared(body.settings);
       return live?live.offline(method,path,body):window.browserAPI(method,path,body);
     }
+    let pendingKey;
+    if(session.role==='leadership' && method==='POST' && ['/api/chat','/api/export'].includes(path)){
+      const inputs=new TextEncoder().encode(JSON.stringify([path,body]));
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',inputs)),b=>b.toString(16).padStart(2,'0')).join('');
+      pendingKey='ppt-builder.leadership.pending.'+session.sessionId+'.'+hash;
+      let id=pendingTurns.get(pendingKey);
+      try{id ||= sessionStorage.getItem(pendingKey);}catch{}
+      id ||= crypto.randomUUID();
+      pendingTurns.set(pendingKey,id);
+      try{sessionStorage.setItem(pendingKey,id);}catch{}
+      body={...body,requestId:id};
+    }
     const response = await fetch(path, {method, credentials: 'same-origin', cache:'no-store', headers:body ? {'Content-Type':'application/json'} : {}, body:body ? JSON.stringify(body) : undefined});
     if (!response.headers.get('content-type')?.includes('application/json')) throw Error('The presentation service is unavailable. Please try again.');
     const data = await response.json();
     if (!response.ok) {
       const error = Error(typeof data.detail === 'string' ? data.detail : data.error || 'The request could not be completed.');
       error.status = response.status; throw error;
+    }
+    if(pendingKey){
+      pendingTurns.delete(pendingKey);
+      try{sessionStorage.removeItem(pendingKey);}catch{}
     }
     return data;
   }
@@ -172,6 +189,7 @@
   $('mobile-menu').onclick = () => $('sidebar').classList.toggle('open');
   function editionText() {
     if(nativeTeams){
+      if(session.leadershipGateway) return session.authenticated?'Leadership review · GPT-6.2 Sol':'Leadership review';
       if(session.personalTrial) return 'Personal AI test · '+session.personalTrial.remainingTurns+' reasoning turns remaining';
       return session.nativeAgent?'Teams staging · OpenAI evaluation':'Teams · Offline retrieval';
     }
@@ -743,13 +761,14 @@
   function loginDialog() {
     const form=el('form'),grid=el('div',null,'form-grid'),error=el('p',null,'error-msg');
     error.setAttribute('role','alert');
-    const role=nativeTeams?{value:'user'}:selectField('Your role',[['user','Participant'],['developer','Developer']], 'user',grid,true);
-    const access=nativeTeams?selectField('Session type',[
+    const leadership=!!session.leadershipGateway;
+    const role=nativeTeams?{value:leadership?'leadership':'user'}:selectField('Your role',[['user','Participant'],['developer','Developer']], 'user',grid,true);
+    const access=nativeTeams&&!leadership?selectField('Session type',[
       ['offline','Offline workspace'],['personal','Personal AI trial']
     ],'offline',grid,true):null;
     const pw=field('Access password','password','',grid,true);pw.required=true;pw.autocomplete='current-password';
     const footer=el('div',null,'form-foot'),submit=el('button','Sign in','regular-btn primary');submit.type='submit';
-    const hint=el('p','Enter the access password provided by the person running this demo.');
+    const hint=el('p',leadership?'Use your leadership password to open a private presentation workspace with GPT-6.2 Sol.':'Enter the access password provided by the person running this demo.');
     if(access){
       access.onchange=()=>{
         hint.textContent=access.value==='personal'
@@ -769,7 +788,7 @@
         await loadHistory();showAccount();
       } catch(ex) {error.textContent=ex.message;} finally {submit.disabled=false;}
     };
-    showDialog('Teams Mode','Sign in to this workspace',form);
+    showDialog('Teams Mode',leadership?'Sign in to leadership review':'Sign in to this workspace',form);
   }
   function showAccount(){
     $('account').textContent=browserEdition?'G':session.role==='developer'?'D':'U';
@@ -781,8 +800,9 @@
     body.append(el('p',live?.active?'Live GPT is connected to this conversation. Your brief is saved in this tab.':browserEdition?'You are using the public sample in this browser tab.':'Signed in as '+(session.role==='developer'?'a developer.':'a participant.')));
     if(!browserEdition){
       const controls=el('div',null,'form-foot');
-      controls.append(button('Switch role',()=>{ loginDialog(); }),button('Sign out',async()=>{
-        try{await api('POST','/api/logout',{});forgetMessages();transcript=[];current={};settings={...defaults};session={};custom=false;renderThread();requiredLogin=true;loginDialog();}
+      if(!session.leadershipGateway)controls.append(button('Switch role',()=>{ loginDialog(); }));
+      controls.append(button('Sign out',async()=>{
+        try{const signedOut=await api('POST','/api/logout',{});forgetMessages();transcript=[];current={};settings={...defaults};session=signedOut;custom=false;renderThread();requiredLogin=true;loginDialog();}
         catch(e){info(e.message);}
       }));body.append(controls);
     }

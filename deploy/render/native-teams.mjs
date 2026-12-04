@@ -1,13 +1,20 @@
 // Optional same-origin adapter for a provisioned, loopback presentation engine.
 // Only the Teams session contract crosses this boundary.
-const reads = /^\/api\/(?:session|status|history|files\/[\w.-]+\/[\w.-]+|preview\/[\w.:/-]+|rendered\/[\w.-]+\/\d+\.png)$/;
+const reads = /^\/api\/(?:session|status|history|files\/[\w.-]+\/[\w.-]+|preview\/[\w.:%/-]+|preview-assets\/(?:jszip\.min\.js|deck-reader\.js)|rendered\/[\w.-]+\/\d+\.png)$/;
 const writes = /^\/api\/(?:chat|export|template|reset|login|logout|evaluation\/(?:challenge|activate|audit|card|close))$/;
 const stagingOrigin = 'https://amr-teams-controlled-staging-uq1u.onrender.com';
+const leadershipOrigin = 'https://amr-studio-demo.onrender.com';
 const ownerOrigin = 'http://127.0.0.1:8769';
 const acceptance = /^\/api\/acceptance\/(?:challenge|activate|audit|close)$/;
 const phase = /^\/api\/phase\/(?:challenge|activate|models|select|estimate|card|audit|close)$/;
 const personalRestore = /^\/api\/personal-restore\/(?:challenge|activate)$/;
 const evaluation = /^\/api\/evaluation\/(?:challenge|activate|audit|card|close)$/;
+
+export function leadershipRoute(method, url) {
+  if (url.origin !== stagingOrigin || url.search) return false;
+  return ['GET','HEAD'].includes(method) ? reads.test(url.pathname)
+    : method === 'POST' && /^\/api\/(?:chat|export|template|reset|login|logout)$/.test(url.pathname);
+}
 
 export function operatorRoute(method, url) {
   return method === 'POST' && (evaluation.test(url.pathname)
@@ -26,6 +33,8 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
   const forward = async request=>{
     const url=new URL(request.url), method=request.method;
     const get=method==='GET'||method==='HEAD';
+    const leadership = request.headers.has('x-amr-leadership-gateway');
+    if (leadership && !leadershipRoute(method, url)) return new Response(null,{status:404});
     const operator = operatorRoute(method, url) && url.origin === origin;
     const claim = url.pathname === '/api/owner-handoff/claim' && method === 'POST'
       && origin === stagingOrigin && url.origin === origin && !url.search;
@@ -44,10 +53,12 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
       return new Response('Open your private owner access page.',{status:403});
     }
     if (!claim && !get && (request.headers.get('sec-fetch-site')==='cross-site' ||
-        request.headers.has('origin') && request.headers.get('origin')!==origin)) {
+        (leadership ? request.headers.get('origin') !== leadershipOrigin
+          : request.headers.has('origin') && request.headers.get('origin')!==origin))) {
       return new Response('Same-origin request required',{status:403});
     }
     const headers=new Headers();
+    if (leadership) headers.set('x-amr-leadership-gateway', request.headers.get('x-amr-leadership-gateway'));
     const cookie=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('ppt_studio_session='));
     if(cookie && !claim)headers.set('cookie',cookie);
     if(operator && request.headers.has('x-amr-evaluation')){

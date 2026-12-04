@@ -12,6 +12,45 @@ test('native adapter is opt-in and accepts a loopback origin', () => {
   assert.throws(() => nativeTeamsAdapter('https://other.example', site));
 });
 
+test('staging validates the leadership gateway before forwarding its browser requests to loopback', async t => {
+  const stage = new URL('https://amr-teams-controlled-staging-uq1u.onrender.com');
+  const publicOrigin = 'https://amr-studio-demo.onrender.com';
+  const key = 'fixture-gateway-credential-over-32-chars';
+  const previous = process.env.PPT_LEADERSHIP_GATEWAY_TOKEN;
+  process.env.PPT_LEADERSHIP_GATEWAY_TOKEN = key;
+  t.after(() => {
+    if (previous === undefined) delete process.env.PPT_LEADERSHIP_GATEWAY_TOKEN;
+    else process.env.PPT_LEADERSHIP_GATEWAY_TOKEN = previous;
+  });
+  const seen = [];
+  const adapter = nativeTeamsAdapter(upstream, stage, async (url, init) => {
+    seen.push([url.pathname,init.headers.get('x-amr-leadership-gateway'),init.headers.get('origin')]);
+    return Response.json({});
+  });
+  const staticWorker = {fetch: async req => {
+    assert.equal(req.headers.has('x-amr-leadership-gateway'),false);
+    return Response.json({});
+  }};
+  const server = createWebServer({origin:stage,studio:staticWorker,library:staticWorker,bindings:async()=>({}),nativeTeams:adapter});
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const invoke = (path, method, headers) => new Promise((resolve,reject) => {
+    const r = request({hostname:'127.0.0.1',port:server.address().port,path,method,
+      headers:{host:stage.host,...headers}},res=>{res.resume();res.on('end',()=>resolve(res.statusCode));});
+    r.on('error',reject);r.end();
+  });
+  const signed = {'x-amr-leadership-gateway':key};
+  assert.equal(await invoke('/api/status','GET',signed),200);
+  assert.equal(await invoke('/api/preview-assets/deck-reader.js','GET',signed),200);
+  assert.equal(await invoke('/api/login','POST',{...signed,origin:publicOrigin}),200);
+  assert.equal(await invoke('/api/chat','POST',signed),403);
+  assert.equal(await invoke('/api/chat','POST',{...signed,origin:stage.origin}),403);
+  assert.equal(await invoke('/api/chat','POST',{...signed,origin:publicOrigin,'sec-fetch-site':'cross-site'}),403);
+  assert.equal(await invoke('/api/session','GET',{'x-amr-leadership-gateway':'invalid'}),403);
+  assert.equal(await invoke('/teams.js','GET',signed),200);
+  assert.deepEqual(seen,[['/api/status',key,null],['/api/preview-assets/deck-reader.js',key,null],['/api/login',key,upstream]]);
+});
+
 test('only the Teams session cookie crosses the boundary', async () => {
   const adapter = nativeTeamsAdapter(upstream, site, async (url, init) => {
     assert.equal(url.origin, upstream);

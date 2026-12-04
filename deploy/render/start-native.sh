@@ -13,7 +13,7 @@ mkdir -p "$PPT_STUDIO_ORIGINALS_DIR" "$PPT_STUDIO_ORIGINAL_CACHE"
 export PPT_STUDIO_ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 python -m scripts.serve_studio --render-teams --port 8768 &
 engine=$!
-env -u OPENAI_API_KEY -u PPT_AGENT_EVALUATION_TOKEN -u PPT_AGENT_PERSONAL_PASSWORD node deploy/render/server.mjs &
+env -u OPENAI_API_KEY -u PPT_AGENT_EVALUATION_TOKEN -u PPT_AGENT_PERSONAL_PASSWORD -u PPT_LEADERSHIP_PASSWORD node deploy/render/server.mjs &
 web=$!
 stop_children() {
   trap - EXIT

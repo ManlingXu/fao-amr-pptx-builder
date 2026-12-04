@@ -92,8 +92,9 @@ class PhaseProvider(AcceptanceProvider):
                     audit["carryIn"].update(dict(db.execute("SELECT * FROM phase_carry_commitment").fetchone()))
         return audit
 
-    def check_models(self):
-        for model, rates in self.rates.items():
+    def check_models(self, models=None):
+        for model in self.rates if models is None else models:
+            rates = self.rates[model]
             if self.checked.get(model, {}).get("available"):
                 continue
             available, status = False, None
@@ -215,6 +216,9 @@ class PhaseEvaluation(AcceptanceEvaluation):
         if not self.configured() or self.closed or not self.holder(session):
             raise ValueError("This operation requires the active signing session.")
 
+    def require_planner(self, session):
+        self.require_owner(session)
+
     def active(self, session):
         return bool(self.selection and super().active(session))
 
@@ -241,8 +245,8 @@ class PhaseEvaluation(AcceptanceEvaluation):
         if not isinstance(request_id, str) or not re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", request_id):
             raise ValueError("Invalid phase requestId.")
         with session.lock:
-            self.require_owner(session)
-            key = checksum([self.scope["operator_id"], request_id])
+            self.require_planner(session)
+            key = checksum([session.session_id, request_id])
             # Reset retires the old draft and its artifacts even though it preserves the grant.
             digest = checksum([session.folder.name, self.selection, inputs])
             with self.provider._transaction() as db:
@@ -264,7 +268,7 @@ class PhaseEvaluation(AcceptanceEvaluation):
         sent = 0
 
         def approve():
-            self.require_owner(session)
+            self.require_planner(session)
             if not selected or self.selection != selected or not self.provider.can_plan(**self.scope):
                 raise ValueError("Select an available planning model with remaining budget.")
 
@@ -275,7 +279,8 @@ class PhaseEvaluation(AcceptanceEvaluation):
                 if kwargs.get("image_png") is not None or sent >= step_limit:
                     raise ValueError("The phase planning turn has reached its permitted text steps.")
                 sent += 1
-                return self.provider.call(**self.scope, **kwargs)
+                return self.provider.call(**self.scope, **kwargs,
+                                          cache_namespace=session.session_id if session.role == "leadership" else None)
 
         call.check_request = approve
         call.planning_variant = variant

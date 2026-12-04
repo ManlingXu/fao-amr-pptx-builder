@@ -1,9 +1,10 @@
 import http from 'node:http';
+import {timingSafeEqual} from 'node:crypto';
 import { open, readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { nativeTeamsAdapter, operatorRoute } from './native-teams.mjs';
+import { leadershipRoute, nativeTeamsAdapter, operatorRoute } from './native-teams.mjs';
 
 const libraryPath = /^\/(?:library\/?$|(?:sources|evidence|coverage|build|assets)(?:\/|$)|api\/(?:v1(?:\/|$)|health$|mcp$)|mcp$|openapi(?:-v2)?\.json$|mcp-connector\.swagger\.json$|robots\.txt$|sitemap\.xml$|404\.html$)/;
 const allowedHeaders = ['accept','accept-language','content-type','content-length','cookie','origin','sec-fetch-site','if-none-match','idempotency-key','mcp-protocol-version','mcp-method','mcp-name','mcp-session-id','last-event-id','authorization'];
@@ -75,6 +76,16 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
       if (nativeTeams && !libraryRequest && operatorRoute(input.method, u) &&
           typeof input.headers['x-amr-evaluation'] === 'string') {
         headers.set('x-amr-evaluation',input.headers['x-amr-evaluation']);
+      }
+      const offered = input.headers['x-amr-leadership-gateway'];
+      if (offered !== undefined && nativeTeams && leadershipRoute(input.method, u)) {
+        const expected = process.env.PPT_LEADERSHIP_GATEWAY_TOKEN || '';
+        const a = Buffer.from(typeof offered === 'string' ? offered : '');
+        const b = Buffer.from(expected);
+        if (expected.trim().length < 32 || a.length !== b.length || !timingSafeEqual(a,b)) {
+          return fail(403,'Unknown leadership gateway');
+        }
+        headers.set('x-amr-leadership-gateway',expected);
       }
       // Only the configured origin defines the public scheme/host. Address headers
       // supplied by the visitor never become trusted quota identities.
