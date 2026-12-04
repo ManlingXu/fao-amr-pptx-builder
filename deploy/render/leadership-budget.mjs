@@ -23,41 +23,87 @@ export function remaining(count, charged, held) {
     heldNanousd:carriedHeld+held,remainingNanousd:cap-carriedMetered-carriedHeld-charged-held};
 }
 
-export async function transact(client, msg, now=Date.now()) {
+export async function transact(client, msg) {
   await client.query('BEGIN');
   try {
     let result={ok:true};
     // Serialization applies across concurrent requests, boots and both public host instances during deploy.
     await client.query("SELECT pg_advisory_xact_lock(75200305210001)");
-    if (msg.operation === 'initialize') {
-      if (msg.predecessor !== predecessor) throw new Error('Incorrect predecessor');
-      // Deliberately never drop, truncate, upsert or recreate an existing grant.
-      await client.query('CREATE TABLE amr_leadership_grant_v1 (id integer primary key check(id=1), predecessor text not null)');
-      await client.query('CREATE TABLE amr_leadership_calls_v1 (call_id text primary key, cost bigint, created_at timestamptz not null default now(), check(cost between 0 and 818000000))');
-      await client.query('INSERT INTO amr_leadership_grant_v1 VALUES (1,$1)',[predecessor]);
-    } else {
-      const pin=await client.query('SELECT predecessor FROM amr_leadership_grant_v1 WHERE id=1');
-      if (pin.rows[0]?.predecessor!==predecessor) throw new Error('Missing reviewed grant');
-      if (msg.operation==='reserve' || msg.operation==='audit') {
-        const {rows:[row]}=await client.query('SELECT count(*) AS calls,coalesce(sum(cost),0) AS metered,count(*) FILTER (WHERE cost IS NULL) AS pending FROM amr_leadership_calls_v1');
-        result={...result,...remaining(Number(row.calls),Number(row.metered),Number(row.pending)*reservation)};
-        if (msg.operation==='reserve') {
-          const until=Date.parse(process.env.PPT_LEADERSHIP_EXPIRES_AT||'');
-          if (!Number.isFinite(until) || now>=until || result.calls>=maxCalls || result.remainingNanousd<reservation) throw new Error('Closed allowance');
-          await client.query('INSERT INTO amr_leadership_calls_v1(call_id) VALUES ($1)',[msg.call]);
-        }
-      } else if (msg.operation==='settle') {
-        const cost=measuredCost(msg);
-        const settled=await client.query('UPDATE amr_leadership_calls_v1 SET cost=$2 WHERE call_id=$1 AND (cost IS NULL OR cost=$2)',[msg.call,cost]);
-        if (settled.rowCount!==1) throw new Error('Unmatched receipt');
-      } else throw new Error('Unknown operation');
-    }
+    const pin=await client.query('SELECT predecessor FROM amr_leadership_grant_v1 WHERE id=1');
+    if (pin.rows[0]?.predecessor!==predecessor) throw new Error('Missing reviewed grant');
+    if (msg.operation==='reserve' || msg.operation==='audit') {
+      const {rows:[row]}=await client.query('SELECT count(*) AS calls,coalesce(sum(cost),0) AS metered,count(*) FILTER (WHERE cost IS NULL) AS pending FROM amr_leadership_calls_v1');
+      result={...result,...remaining(Number(row.calls),Number(row.metered),Number(row.pending)*reservation)};
+      if (msg.operation==='reserve') {
+        if (result.calls>=maxCalls || result.remainingNanousd<reservation) throw new Error('Closed allowance');
+        await client.query('INSERT INTO amr_leadership_calls_v1(call_id) VALUES ($1)',[msg.call]);
+      }
+    } else if (msg.operation==='settle') {
+      const cost=measuredCost(msg);
+      const settled=await client.query('UPDATE amr_leadership_calls_v1 SET cost=$2 WHERE call_id=$1 AND (cost IS NULL OR cost=$2)',[msg.call,cost]);
+      if (settled.rowCount!==1) throw new Error('Unmatched receipt');
+    } else throw new Error('Unknown operation');
     await client.query('COMMIT');
     return result;
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
   }
+}
+
+// Only keyed network/session digests reach this short-lived table. Accepted
+// events have global bounds, so rejected traffic cannot grow the live row set.
+const windowSeconds = 600;
+const writeLimits = {
+  open: {global:60, network:8, session:8},
+  write: {global:180, network:36, session:12},
+};
+
+export async function admitBrowserWrite(client, {kind, network, session}) {
+  const limits = writeLimits[kind];
+  if (!limits || !network || (kind === 'write' && !session)) throw new Error('Missing traffic identity');
+  await client.query('BEGIN');
+  try {
+    // Independent of the financial transaction lock. Serialize all instances
+    // through cleanup, counting and insertion, including first use after deploy.
+    await client.query('SELECT pg_advisory_xact_lock(75200305210002)');
+    await client.query('CREATE TABLE IF NOT EXISTS amr_public_traffic_v1 (seen_at bigint NOT NULL, kind text NOT NULL, network_key text NOT NULL, session_key text)');
+    const {rows:[clock]} = await client.query('SELECT floor(extract(epoch from clock_timestamp()))::bigint AS seconds');
+    const now = Number(clock.seconds);
+    await client.query('DELETE FROM amr_public_traffic_v1 WHERE seen_at <= $1',[now-windowSeconds]);
+    const {rows:[counts]} = await client.query(
+      'SELECT count(*) AS total, count(*) FILTER (WHERE network_key=$2) AS network, count(*) FILTER (WHERE session_key=$3) AS session FROM amr_public_traffic_v1 WHERE kind=$1',
+      [kind,network,session]);
+    const allowed = Number(counts.total)<limits.global && Number(counts.network)<limits.network && Number(counts.session)<limits.session;
+    if (allowed) {
+      await client.query('INSERT INTO amr_public_traffic_v1 (seen_at,kind,network_key,session_key) VALUES ($1,$2,$3,$4)',
+        [now,kind,network,session]);
+    }
+    await client.query('COMMIT');
+    return allowed;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  }
+}
+
+function databasePool() {
+  if (!process.env.DATABASE_URL) throw new Error('Missing database');
+  if (!pool) {
+    pool = new pg.Pool({connectionString:process.env.DATABASE_URL,max:3,connectionTimeoutMillis:7000,
+      idleTimeoutMillis:10000,statement_timeout:9000,application_name:'amr_leadership_budget'});
+    pool.on('error',()=>{});
+  }
+  return pool;
+}
+
+export async function checkBrowserWrite(identity) {
+  const database = databasePool();
+  // Bound waiting public writes when the shared database pool is busy.
+  if (database.waitingCount >= 3) throw new Error('Traffic store busy');
+  const client = await database.connect();
+  try { return await admitBrowserWrite(client,identity); }
+  finally { client.release(); }
 }
 
 function reply(res,code,value) {
@@ -83,13 +129,10 @@ export async function handleLeadershipBudget(req,res) {
   let client;
   try {
     const msg=JSON.parse(body);
-    if (!msg || !['initialize','audit','reserve','settle'].includes(msg.operation) ||
+    if (!msg || !['audit','reserve','settle'].includes(msg.operation) ||
         (['reserve','settle'].includes(msg.operation) && !/^[0-9a-f]{48}$/.test(msg.call||''))) return reply(res,400,{ok:false});
     if (!process.env.DATABASE_URL) return reply(res,503,{ok:false});
-    pool ??= new pg.Pool({connectionString:process.env.DATABASE_URL,max:3,connectionTimeoutMillis:7000,
-      idleTimeoutMillis:10000,statement_timeout:9000,application_name:'amr_leadership_budget'});
-    if (pool.listenerCount('error')===0) pool.on('error',()=>{});
-    client=await pool.connect();
+    client=await databasePool().connect();
     return reply(res,200,await transact(client,msg));
   } catch {
     return reply(res,409,{ok:false});

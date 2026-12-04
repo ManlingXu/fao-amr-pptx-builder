@@ -3,6 +3,8 @@ import { request } from 'node:http';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { createGateway, publicOrigin } from './leadership-gateway.mjs';
+import { admitBrowserWrite } from './leadership-budget.mjs';
+import { testStore } from './leadership-test-store.mjs';
 import { isPublicGateway } from './launch.mjs';
 
 const engine = 'https://amr-teams-controlled-staging-uq1u.onrender.com';
@@ -11,7 +13,8 @@ const token = 'isolated-test-fixture'.repeat(2);
 const gatewayHeader = 'x-amr-leadership-gateway';
 
 async function fixture(t, options) {
-  const server = createGateway({token,...options});
+  const store = testStore(t);
+  const server = createGateway({token,checkWrite:identity=>admitBrowserWrite(store,identity),...options});
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   return (path, {method='GET',headers={},body} = {}) => new Promise((resolve,reject) => {
@@ -59,12 +62,13 @@ test('the public host accepts an external navigation and serves same-origin asse
   assert.equal((await visit('/studio')).headers.location,'/');
 });
 
-test('leadership login, multiple session reads and logout use the fixed engine and host-only session cookie', async t => {
+test('anonymous open, multiple session reads and logout use the fixed engine and host-only session cookie', async t => {
   const calls = [];
   const visit = await fixture(t,{fetchEngine:async (url,init) => {
     const headers = init.headers;
     calls.push({url,origin:headers.get('origin'),body:init.body,method:init.method,cookie:headers.get('cookie')});
     assert.equal(headers.get(gatewayHeader),token);
+    assert.equal(headers.get('x-amr-public-session'),'anonymous-v1');
     assert.equal(headers.has('authorization'),false);
     assert.equal(headers.has('x-amr-evaluation'),false);
     assert.equal(headers.has('x-forwarded-host'),false);
@@ -74,25 +78,32 @@ test('leadership login, multiple session reads and logout use the fixed engine a
       'ppt_studio_session=renewed; Path=/; Max-Age=7200; Domain=example.org');
     return Response.json({ok:true},{headers:output});
   }});
-  const headers = {origin:publicOrigin,'content-type':'application/json','sec-fetch-site':'same-origin',
+  const headers = {origin:publicOrigin,'content-type':'application/json','sec-fetch-site':'same-origin','x-amr-public-session':'visitor-supplied',
     [gatewayHeader]:'visitor-supplied','x-forwarded-host':'example.org','x-amr-evaluation':'private',
     authorization:'Bearer private',cookie:'other=private; ppt_studio_session=fixture'};
-  const signedIn = await visit('/api/login',{method:'POST',headers,body:JSON.stringify({role:'leadership',password:'fixture',extra:true})});
+  const signedIn = await visit('/api/session',{method:'POST',headers});
   assert.equal(signedIn.status,200);
-  assert.equal(calls[0].url,engine+'/api/login');
-  assert.deepEqual(JSON.parse(calls[0].body),{role:'leadership',password:'fixture'});
+  assert.equal(calls[0].url,engine+'/api/session');
+  assert.deepEqual(JSON.parse(calls[0].body),{});
   assert.equal(calls[0].origin,publicOrigin);
   assert.equal(calls[0].cookie,'ppt_studio_session=fixture');
   assert.deepEqual(signedIn.headers['set-cookie'],['ppt_studio_session=renewed; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=7200']);
   assert.equal(signedIn.headers[gatewayHeader],undefined);
+  assert.equal((await visit('/api/session',{method:'POST',headers,body:'{}'})).status,200);
   assert.equal((await visit('/api/session',{headers})).status,200);
-  assert.equal((await visit('/api/status',{headers})).status,200);
+  const status = await visit('/api/status',{headers});
+  assert.equal(status.status,200);
+  assert.equal(status.headers['set-cookie'],undefined);
   const signedOut = await visit('/api/logout',{method:'POST',headers,body:'{}'});
   assert.deepEqual(signedOut.headers['set-cookie'],['ppt_studio_session=""; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0']);
   const callCount = calls.length;
-  for (const role of ['developer','user','guest','personal']) {
-    assert.equal((await visit('/api/login',{method:'POST',headers,body:JSON.stringify({role,password:'fixture'})})).status,403);
+  for (const role of ['leadership','developer','user','guest','personal']) {
+    const body = JSON.stringify({role,password:'fixture'});
+    assert.equal((await visit('/api/login',{method:'POST',headers,body})).status,404);
+    assert.equal((await visit('/api/session',{method:'POST',headers,body})).status,400);
   }
+  assert.equal((await visit('/api/session',{method:'POST',headers:{origin:publicOrigin,'content-type':'text/plain'},body:'{}'})).status,400);
+  assert.equal((await visit('/api/session',{method:'POST',headers,body:Readable.from([' '.repeat(64),'{}'])})).status,400);
   assert.equal(calls.length,callCount);
 });
 
@@ -112,7 +123,7 @@ test('uploads and downloads preserve all binary bytes and content disposition', 
     return new Response(Readable.toWeb(Readable.from([file.subarray(0,32000),file.subarray(32000)])),
       {headers:{'content-type':media,'content-disposition':'attachment; filename="brief.pptx"','content-length':String(file.length)}});
   }});
-  const received = await visit('/api/template',{method:'POST',headers:{origin:publicOrigin,'content-type':media,'content-length':file.length},
+  const received = await visit('/api/template',{method:'POST',headers:{origin:publicOrigin,cookie:'ppt_studio_session=fixture','content-type':media,'content-length':file.length},
     body:Readable.from([file.subarray(0,32000),file.subarray(32000)])});
   assert.equal(received.status,200);
   assert.deepEqual(uploaded,file);
@@ -168,7 +179,8 @@ test('budget is a local service-to-service handler, liveness stays local and rea
       calls.push(url);
       if (url === engine+'/healthz') return new Response('ok');
       assert.equal(init.headers[gatewayHeader],token);
-      return Response.json({leadershipGateway:compatible,authenticated:false,requiresLogin:true,nativeAgent:false});
+      assert.equal(init.headers['x-amr-public-session'],'anonymous-v1');
+      return Response.json({leadershipGateway:true,anonymousSession:compatible,authenticated:false,requiresLogin:!compatible,nativeAgent:false});
     }});
   assert.equal((await visit('/healthz')).status,200);
   assert.equal((await visit('/_leadership/budget',{method:'POST'})).status,401);
@@ -180,6 +192,47 @@ test('budget is a local service-to-service handler, liveness stays local and rea
   assert.deepEqual(calls,[engine+'/healthz',engine+'/api/status']);
   compatible=false;
   assert.equal((await visit('/readyz')).status,503);
+});
+
+test('each network and session can send multiple turns, with cookie churn and alternate networks sharing the applicable caps', async t => {
+  const store = testStore(t);
+  let dispatches = 0;
+  const options = {checkWrite:identity=>admitBrowserWrite(store,identity),fetchEngine:async ()=>{dispatches++; return Response.json({});}};
+  const first = await fixture(t,options);
+  const second = await fixture(t,options);
+  const post = (visit,path,network,session,extra={}) => visit(path,{method:'POST',headers:{
+    origin:publicOrigin,'cf-connecting-ip':network,...(session ? {cookie:'ppt_studio_session='+session} : {}),...extra}});
+  const same = '2001:db8:0:1::1';
+  for (let i=0;i<8;i++) assert.equal((await post(first,'/api/session',same,'old'+i)).status,200);
+  const denied = await post(second,'/api/session','2001:0db8:0000:0001::2','another',{'x-forwarded-for':'192.0.2.19'});
+  assert.equal(denied.status,429);
+  assert.equal(denied.headers['retry-after'],'600');
+  assert.match(JSON.parse(denied.body).detail,/ten minutes/);
+  assert.equal((await post(second,'/api/session','192.0.2.3',null)).status,200);
+  for (let i=0;i<12;i++) assert.equal((await post(first,'/api/chat',same,'original')).status,200);
+  assert.equal((await post(second,'/api/chat','192.0.2.3','original')).status,429);
+  for (let i=0;i<24;i++) assert.equal((await post(second,'/api/chat',same,'new'+i)).status,200);
+  assert.equal((await post(first,'/api/chat',same,'more')).status,429);
+  assert.equal((await post(first,'/api/chat',same,null)).status,401);
+  assert.equal(dispatches,45);
+  const row=store.db.prepare('SELECT network_key, session_key FROM amr_public_traffic_v1 LIMIT 1').get();
+  for (const value of Object.values(row)) assert.match(value,/^[0-9a-f]{64}$/);
+});
+
+test('bounded native reads recover on the next minute, while a failed write guard always denies forwarding',async t=>{
+  let clock=0, calls=0;
+  const visit=await fixture(t,{now:()=>clock,checkWrite:async()=>{throw Error('private database details');},
+    fetchEngine:async()=>{calls++;return Response.json({});}});
+  for (let i=0;i<180;i++) assert.equal((await visit('/api/history',{headers:{cookie:'ppt_studio_session=a'}})).status,200);
+  assert.equal((await visit('/api/history',{headers:{cookie:'ppt_studio_session=a'}})).status,429);
+  clock=60_000;
+  assert.equal((await visit('/api/history',{headers:{cookie:'ppt_studio_session=a'}})).status,200);
+  for (const path of ['/api/session','/api/chat']) {
+    const result=await visit(path,{method:'POST',headers:{origin:publicOrigin,cookie:'ppt_studio_session=a'}});
+    assert.equal(result.status,503);
+    assert.doesNotMatch(result.body.toString(),/database details/);
+  }
+  assert.equal(calls,181);
 });
 
 test('missing configuration, engine failures and off-site redirects fail closed', async t => {

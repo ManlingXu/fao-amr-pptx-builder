@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { createHmac } from 'node:crypto';
+import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { StringDecoder } from 'node:string_decoder';
@@ -7,8 +9,10 @@ export const publicOrigin = 'https://amr-studio-demo.onrender.com';
 const publicHost = new URL(publicOrigin).host;
 const engineOrigin = 'https://amr-teams-controlled-staging-uq1u.onrender.com';
 const gatewayHeader = 'x-amr-leadership-gateway';
+const publicSessionHeader = 'x-amr-public-session';
+const publicSessionMode = 'anonymous-v1';
 const readApi = /^\/api\/(?:session|status|history|files\/[\w.-]+\/[\w.-]+|preview\/(?:deck\.pptx|[\w.:%-]+\/[\w.:%-]+|cards\/[\w.-]+\/\d+)|preview-assets\/(?:jszip\.min\.js|deck-reader\.js)|rendered\/[\w.-]+\/\d+\.png)$/;
-const writeApi = /^\/api\/(?:login|logout|reset|chat|export|template)$/;
+const writeApi = /^\/api\/(?:session|logout|reset|chat|export|template)$/;
 const previewQuery = /^\?view=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:&retry=1)?$/i;
 const chatAssets = new Set([
   '/', '/index', '/index.html', '/edition.js', '/public-origins.js', '/teams.css', '/teams.js',
@@ -21,8 +25,9 @@ const libraryRead = /^\/(?:library\/?|(?:sources|evidence|coverage|build|assets)
 const libraryPost = new Set(['/api/v1/decks/build', '/api/v1/decks/revise', '/api/v1/decks/translate', '/mcp', '/api/mcp']);
 
 function reply(res, status, message) {
-  res.writeHead(status, {'content-type':'text/plain; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
-  res.end(message);
+  const api = res.req.url.startsWith('/api/');
+  res.writeHead(status, {'content-type':api ? 'application/json' : 'text/plain; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
+  res.end(api ? JSON.stringify({detail:message}) : message);
 }
 
 function sessionCookie(headers) {
@@ -39,22 +44,52 @@ function setSessionCookie(headers, res) {
   }
 }
 
-async function loginBody(req) {
-  if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return null;
+async function emptySessionBody(req) {
+  if (Number(req.headers['content-length']) > 64) return false;
   const chunks = [];
   let bytes = 0;
   for await (const chunk of req.iterator({destroyOnReturn:false})) {
     bytes += chunk.length;
-    if (bytes > 4096) return null;
+    if (bytes > 64) return false;
     chunks.push(chunk);
   }
-  try {
-    const {role,password} = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (role === 'leadership' && typeof password === 'string' && password.length) {
-      return JSON.stringify({role,password});
-    }
-  } catch { /* Invalid login requests are rejected at the public front door. */ }
-  return null;
+  return !bytes || (req.headers['content-type']?.split(';')[0].trim().toLowerCase() === 'application/json' &&
+    /^[ \t\r\n]*\{[ \t\r\n]*\}[ \t\r\n]*$/.test(Buffer.concat(chunks).toString('utf8')));
+}
+
+function networkIdentity(headers) {
+  // Render's public Cloudflare edge overwrites CF-Connecting-IP. Unknown
+  // addresses share one bucket, including requests without the edge header.
+  const raw = headers['cf-connecting-ip'];
+  const family = typeof raw === 'string' ? isIP(raw) : 0;
+  if (family === 4) return raw;
+  if (family !== 6 || raw.includes('%')) return 'unknown';
+  const canonical = new URL('http://['+raw+']/').hostname.slice(1,-1);
+  const [before,after] = canonical.split('::');
+  const left = before ? before.split(':') : [];
+  const right = after ? after.split(':') : [];
+  return [...left,...Array(8-left.length-right.length).fill('0'),...right].slice(0,4).join(':')+'/64';
+}
+
+function requestLimiter(now) {
+  // At most two keys per accepted request. Rotate the whole bounded map once
+  // per minute, without storing unbounded rejected networks or cookie strings.
+  let minute, total, counts;
+  return (network,session) => {
+    const current = Math.floor(now()/60_000);
+    if (current !== minute) { minute=current; total=0; counts=new Map(); }
+    if (total >= 1200 || (counts.get(network) || 0) >= 360 || (session && (counts.get(session) || 0) >= 180)) return false;
+    total++;
+    counts.set(network,(counts.get(network) || 0)+1);
+    if (session) counts.set(session,(counts.get(session) || 0)+1);
+    return true;
+  };
+}
+
+function throttled(res, seconds) {
+  res.setHeader('retry-after',String(seconds));
+  reply(res,429,seconds === 60 ? 'Too many requests. Try again in one minute.' :
+    'Too many presentation requests. Try again in ten minutes.');
 }
 
 // The evidence library embeds its build origin in navigation and citation links.
@@ -72,8 +107,10 @@ async function* publicLinks(source) {
   yield pending + decoder.end();
 }
 
-export function createGateway({token, fetchEngine=fetch, budget} = {}) {
+export function createGateway({token, fetchEngine=fetch, budget, checkWrite, now=Date.now} = {}) {
   const configured = typeof token === 'string' && /^[\x21-\x7e]{32,512}$/.test(token);
+  const admitRequest = requestLimiter(now);
+  const digest = (scope,key) => createHmac('sha256',token).update(scope+'\n'+key).digest('hex');
   const server = http.createServer({headersTimeout:15_000, requestTimeout:180_000}, async (req, res) => {
     const controller = new AbortController();
     res.on('close', () => { if (!res.writableFinished) controller.abort(); });
@@ -114,6 +151,13 @@ export function createGateway({token, fetchEngine=fetch, budget} = {}) {
       }
       if (!configured) return reply(res,503,'Leadership service is not configured');
       if (req.url === '/healthz' && read) return reply(res,200,'ok');
+      const cookie = native ? sessionCookie(req.headers) : undefined;
+      let network, session;
+      if (native || (req.url === '/readyz' && read)) {
+        network = digest('network',networkIdentity(req.headers));
+        session = cookie ? digest('session',cookie) : null;
+        if (!admitRequest(network,session)) return throttled(res,60);
+      }
       if (req.url === '/readyz' && read) {
         const healthy = await engineReady(fetchEngine, token, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
         return reply(res,healthy ? 200 : 503,healthy ? 'ok' : 'Engine unavailable');
@@ -131,16 +175,25 @@ export function createGateway({token, fetchEngine=fetch, budget} = {}) {
       }
       if (native) {
         headers.set(gatewayHeader, token);
-        const cookie = sessionCookie(req.headers);
+        headers.set(publicSessionHeader,publicSessionMode);
         if (cookie) headers.set('cookie',cookie);
         if (origin) headers.set('origin',origin);
         if (site) headers.set('sec-fetch-site',site);
       }
       let body;
       if (!read) {
-        if (path === '/api/login') {
-          body = await loginBody(req);
-          if (!body) return reply(res,403,'Leadership sign-in required');
+        const opening = path === '/api/session';
+        if (opening && !(await emptySessionBody(req))) return reply(res,400,'Expected an empty session request');
+        if (native) {
+          if (!opening && !cookie) return reply(res,401,'Open a presentation session first');
+          if (!checkWrite) return reply(res,503,'Presentation session control unavailable');
+          const allowed = await checkWrite({kind:opening ? 'open' : 'write',network,session});
+          if (allowed === false) return throttled(res,600);
+          if (allowed !== true) return reply(res,503,'Presentation session control unavailable');
+        }
+        if (opening) {
+          headers.set('content-type','application/json');
+          body = '{}';
         } else {
           body = Readable.toWeb(req);
           if (req.headers['content-length']) headers.set('content-length',req.headers['content-length']);
@@ -167,7 +220,7 @@ export function createGateway({token, fetchEngine=fetch, budget} = {}) {
       res.setHeader('x-content-type-options','nosniff');
       if (native) {
         res.setHeader('cache-control','private, no-store');
-        setSessionCookie(upstream.headers,res);
+        if (req.method === 'POST' && ['/api/session','/api/reset','/api/logout'].includes(path)) setSessionCookie(upstream.headers,res);
       }
       res.statusCode = upstream.status;
       if (req.method === 'HEAD' || !upstream.body) { await upstream.body?.cancel(); return res.end(); }
@@ -186,20 +239,20 @@ async function engineReady(fetchEngine, token, signal) {
   const health = await fetchEngine(engineOrigin+'/healthz',{redirect:'error',signal});
   if (!health.ok || (await health.text()) !== 'ok') { await health.body?.cancel().catch(() => {}); return false; }
   const response = await fetchEngine(engineOrigin+'/api/status',{
-    headers:{[gatewayHeader]:token},redirect:'error',signal,
+    headers:{[gatewayHeader]:token,[publicSessionHeader]:publicSessionMode},redirect:'error',signal,
   });
   if (!response.ok || response.headers.has('set-cookie') || !response.headers.get('content-type')?.includes('application/json')) {
     await response.body?.cancel();
     return false;
   }
   const status = await response.json();
-  return status.leadershipGateway === true && status.authenticated === false &&
-    status.requiresLogin === true && status.nativeAgent === false;
+  return status.leadershipGateway === true && status.anonymousSession === true && status.authenticated === false &&
+    status.requiresLogin === false && status.nativeAgent === false;
 }
 
 export async function startGateway() {
-  const { handleLeadershipBudget } = await import('./leadership-budget.mjs');
-  const server = createGateway({token:process.env.PPT_LEADERSHIP_GATEWAY_TOKEN,budget:handleLeadershipBudget});
+  const { handleLeadershipBudget, checkBrowserWrite } = await import('./leadership-budget.mjs');
+  const server = createGateway({token:process.env.PPT_LEADERSHIP_GATEWAY_TOKEN,budget:handleLeadershipBudget,checkWrite:checkBrowserWrite});
   server.listen(Number(process.env.PORT || 10000),'0.0.0.0',()=>console.log('Leadership gateway listening'));
   process.once('SIGTERM', () => server.close());
   process.once('SIGINT', () => server.close());
