@@ -10,8 +10,8 @@ from lxml import etree as ET
 from pptx.enum.shapes import PP_PLACEHOLDER
 
 from .assembly import A, P, R, _dims
-from .template_profile import profile_design, title_shape
-from .templating import _layouts, _open_template
+from .template_profile import ph_role, profile_design, shape_name, title_shape, tree
+from .templating import _bounds, _layouts, _open_template, _resolved_transform
 
 
 _TOL = 12700  # one point, allows for serialized EMU and rotation rounding
@@ -70,6 +70,26 @@ def _layout_body(layout):
     return _union(valid) if valid else None
 
 
+def _painted_body(choice, role, width):
+    if choice.node is None:
+        return None
+    boxes = []
+    for shape in tree(choice.node):
+        explicit = re.fullmatch(r"(?:main )?(?:content|body|visual|figure|image) (?:area|placeholder|region)(?: \d+)?",
+                                shape_name(shape), re.I)
+        body = ph_role(shape) in {"body","obj","pic","chart","tbl","media","subTitle"}
+        visual = role == "visual" and shape.tag == P+"pic"
+        if not (body or explicit or visual):
+            continue
+        try:
+            box = _bounds(_resolved_transform(shape, choice.layout[1], choice.layout[3]))
+        except ValueError:
+            continue
+        if body or explicit or box[2] >= .65*width:
+            boxes.append(box)
+    return _union(boxes) if boxes else None
+
+
 def _box(shape, *, rotated=True):
     bounds = (shape.left, shape.top, shape.width, shape.height)
     if None in bounds:
@@ -105,6 +125,13 @@ def _has_text(shape):
     return shape.has_text_frame and bool(shape.text.strip())
 
 
+def _empty_prompt(shape):
+    return (shape._element.tag == P+"sp" and not _has_text(shape) and
+            (shape.is_placeholder or "placeholder" in shape.name.casefold()) and
+            not any(shape._element.find(P+"spPr/"+A+fill) is not None
+                    for fill in ("solidFill","gradFill","blipFill","pattFill","custGeom")))
+
+
 def _source_title(slide):
     node = title_shape(slide._element)
     return next((s for s in slide.shapes if s._element is node), None)
@@ -114,6 +141,7 @@ def _empty_vector(shape):
     """An omitted ornament cannot hide a diagram label, image, chart, link or drawing extension."""
     if any(n.tag.startswith("{"+R+"}") or any(k.startswith("{"+R+"}") for k in n.attrib)
            or n.tag in {P+"extLst", P+"contentPart", P+"graphicFrame", P+"pic", A+"graphic"}
+           or n.tag == P+"cNvPr" and (n.get("descr") or n.get("title"))
            for n in shape._element.iter()):
         return False
     if shape._element.tag == P+"grpSp":
@@ -126,14 +154,23 @@ def permitted_ornaments(source, decision):
     title = _source_title(source)
     if title is None or _box(title) is None:
         return set()
+    _,title_top,_,title_height = _box(title)
+    if title_top > source.part.package.presentation_part.presentation.slide_height*.35:
+        return set()
     declared = {item["shapeId"] for item in decision.get("objects", ())
                 if item.get("role") == "ornament" and not item.get("boundsEmu")}
     return {shape.shape_id for shape in source.shapes
-            if shape.shape_id in declared and _empty_vector(shape) and _box(shape)
-            and _intersection(_box(shape), _box(title)) > 0}
+            if shape.shape_id in declared and _empty_vector(shape) and (b := _box(shape))
+            and b[3] <= 2*title_height and b[1]+b[3] <= title_top+1.65*title_height
+            and _intersection(b, _box(title)) > 0}
 
 
 def _font_sizes(shape):
+    if shape._element.tag == P+"grpSp":
+        xf = shape._element.grpSpPr.xfrm
+        scale = (min(shape.width/xf.chExt.cx, shape.height/xf.chExt.cy)
+                 if xf is not None and xf.chExt is not None and min(xf.chExt.cx,xf.chExt.cy) > 0 else 1)
+        return [s*scale for child in shape.shapes for s in _font_sizes(child)]
     if not _has_text(shape):
         return []
     sizes = [int(el.get("sz")) / 100 for el in shape._element.iter()
@@ -142,7 +179,7 @@ def _font_sizes(shape):
 
 
 def _is_visual(shape):
-    return (shape.has_chart or shape.has_table or shape._element.tag in {P+"grpSp", P+"pic"}
+    return (shape._element.tag in {P+"graphicFrame", P+"grpSp", P+"pic"}
             or shape._element.find(P+"spPr/"+A+"custGeom") is not None)
 
 
@@ -213,6 +250,7 @@ class TemplateAudit:
             self.size = _dims(package.root.find(P+"sldSz"))
             layouts = _layouts(package)
             self.roles = {}
+            self.painted_bodies = {}
             for role, choice in profile_design(package, layouts).items():
                 if choice.ambiguous:
                     continue
@@ -220,6 +258,7 @@ class TemplateAudit:
                 theme = next((target for kind,target,external in package.rels(master_part).values()
                               if kind == R+"/theme" and not external), None)
                 self.roles[role] = _design_key(layout, master, package.zip.read(theme) if theme else b"")
+                self.painted_bodies[role] = _painted_body(choice, role, self.size[0])
 
     def check(self, output, record, source=None, *, canvas):
         errors, warnings = [], []
@@ -281,7 +320,7 @@ class TemplateAudit:
         if body is None:
             issue("invalid_template_content_region")
         else:
-            nominal = _layout_body(layout)
+            nominal = self.painted_bodies.get(target_role) or _layout_body(layout)
             if nominal and not _inside(body, nominal):
                 issue("content_region_outside_template_placeholders")
             elif nominal and body[2]*body[3] < .6*nominal[2]*nominal[3]:
@@ -325,7 +364,8 @@ class TemplateAudit:
             if box is None or not _inside(box, canvas_box):
                 issue("clipped_source_shape", shape)
                 continue
-            if role == "content":
+            visible_body = role == "content" and not _empty_prompt(original)
+            if visible_body:
                 body_boxes.append(box)
             constraint = {"title":region("titleRegionEmu"), "content":body, "credit":region("creditRegionEmu")}.get(role)
             if constraint and not _inside(box, constraint):
@@ -346,7 +386,7 @@ class TemplateAudit:
             minimum = min(7 if role == "credit" else 9, min(original_sizes, default=100))
             if sizes and min(sizes) < minimum-.1:
                 issue("unreadable_scaled_text", shape, minimumPt=min(sizes))
-            if role != "content":
+            if not visible_body:
                 continue
             for deco in decorations:
                 art = _box(deco)

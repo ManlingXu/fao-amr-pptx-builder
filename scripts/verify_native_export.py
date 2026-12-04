@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 
@@ -14,7 +15,8 @@ def _fingerprint(slide, *, skip=()):
     bounds = {}
     def drawing_parts(part):
         types={"chartUserShapes":"editable_chart_drawing", "hdphoto":"hd_photo",
-               "tags":"slide_tags","customXml":"ink","model3d":"embedded_3d_model"}
+               "tags":"slide_tags","customXml":"ink","model3d":"embedded_3d_model",
+               "chartStyle":"chart_style","chartColorStyle":"chart_color_style"}
         for rel in part.rels.values():
             kind=rel.reltype.rsplit("/",1)[-1]
             if rel.is_external and kind == "image" and rel.target_ref.lower().startswith("cid:"):
@@ -145,7 +147,8 @@ def compare(original_dir, output, records, *, template=None):
             path=(original_dir/(key+".pptx")).resolve()
             if path.parent!=original_dir.resolve():
                 raise ValueError("Source edition mismatch")
-            sources[key]=Presentation(path), hashlib.sha256(path.read_bytes()).hexdigest()
+            blob = path.read_bytes()
+            sources[key]=Presentation(BytesIO(blob)), hashlib.sha256(blob).hexdigest()
         document, digest=sources[key]
         if digest != row["source_sha256"] or not 1 <= row["original_page"] <= len(document.slides):
             raise ValueError("Source edition or page mismatch")
