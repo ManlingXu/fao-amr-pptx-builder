@@ -68,7 +68,7 @@ def presentation_signature(state, slides, template_path):
     if state.settings.get("mode") in {"hybrid","compilation"}:
         material.append("native-layout-review-v2")
     if state.settings["template"] != "original" and state.settings.get("mode") in {"hybrid","compilation"}:
-        material.append("publisher-frame-v1")
+        material.append("target-layout-v2")
     if template_path and state.settings["template"] == "custom":
         material.append(hashlib.sha256(Path(template_path).read_bytes()).hexdigest())
     return hashlib.sha256(json.dumps(material, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
