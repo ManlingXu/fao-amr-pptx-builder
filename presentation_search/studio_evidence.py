@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from contextlib import nullcontext
+from copy import copy
 import re
 from collections import defaultdict
 from io import BytesIO
@@ -223,7 +224,7 @@ def _claims(page, preferred, query):
 
 
 class StudioEvidence:
-    def __init__(self, manifest, originals_dir, catalogue):
+    def __init__(self, manifest, originals_dir, catalogue, *, public_session=False):
         self.root = Path(originals_dir).resolve(strict=True)
         self.original_cache = None
         if public_catalogue := os.getenv("PPT_STUDIO_PUBLIC_CATALOGUE"):
@@ -232,24 +233,15 @@ class StudioEvidence:
             self.original_cache = OriginalCache(public_catalogue, cache,
                                                int(os.getenv("PPT_STUDIO_CACHE_MIB", "384")) * 1024**2)
         catalogue = Path(catalogue)
-        self.inputs = (Path(manifest), catalogue)
+        self.collection_inputs = (Path(manifest), catalogue)
         coverage_path=os.getenv("PPT_STUDIO_REUSE_COVERAGE")
+        self.coverage_path = Path(coverage_path) if coverage_path else None
         if coverage_path:
-            self.inputs+= (Path(coverage_path),)
+            self.collection_inputs += (self.coverage_path,)
         semantic_model = os.getenv("PPT_STUDIO_SEMANTIC_MODEL")
         if semantic_model:
-            self.inputs += (Path(semantic_model),)
-        self.intended_use = os.getenv("PPT_STUDIO_USE_CONTEXT", PUBLIC_USE)
-        if self.intended_use not in (PUBLIC_USE, CONTROLLED_DEMO):
-            raise ValueError("Unknown intended use for whole-slide reuse.")
-        register = os.getenv("PPT_STUDIO_DEMO_PERMISSIONS") if self.intended_use == CONTROLLED_DEMO else None
-        watched = {}
-        self.demo_register = load_demo_register(register, watched_files=watched)
-        self.inputs += tuple(watched)
-        self.timed_decisions = any(d.expires_on or d.reviewed_on > date.today() for d in self.demo_register.values())
-        self.stamp = self._stamp()
-        if any(self.file_stamp(path.stat()) != self.file_stamp(stats) for path, stats in watched.items()):
-            raise ValueError("The permission register or its evidence changed during startup.")
+            self.collection_inputs += (Path(semantic_model),)
+        self.collection_stamp = tuple(self.file_stamp(path.stat()) for path in self.collection_inputs)
         if catalogue.suffix.casefold() == ".csv":
             rows = [dict(row, source_id=row["id"], file=row["id"] + ".pptx", source_uri=row["source_page"])
                     for row in read_verified_manifest(catalogue)]
@@ -266,7 +258,6 @@ class StudioEvidence:
             self.sources[key] = {**row,"id":key,"source_page":row.get("source_uri") or row.get("source_page") or ""}
         self.index = open_evidence_index(manifest,semantic_model=semantic_model)
         self.pages = {}
-        self.blocked_native=set()
         self.coverage={}
         self.release_active=bool(coverage_path)
         if coverage_path:
@@ -285,17 +276,44 @@ class StudioEvidence:
             if key in self.pages or self.sources.get(key[0], {}).get("sha256") != key[1]:
                 raise ValueError("Page manifest and trusted source catalogue disagree on an edition or page.")
             self.pages[key] = page["page_id"]
+        self._configure_policy(public_session)
+
+    def policy_view(self, *, public_session):
+        """Share pinned source bytes, search and cache leases; recalculate every use decision."""
+        view = copy(self)
+        view._configure_policy(public_session)
+        return view
+
+    def _configure_policy(self, public_session):
+        self.public_session = public_session
+        self.intended_use = PUBLIC_USE if public_session else os.getenv("PPT_STUDIO_USE_CONTEXT", PUBLIC_USE)
+        if self.intended_use not in (PUBLIC_USE, CONTROLLED_DEMO):
+            raise ValueError("Unknown intended use for whole-slide reuse.")
+        register = os.getenv("PPT_STUDIO_DEMO_PERMISSIONS") if self.intended_use == CONTROLLED_DEMO else None
+        watched = {}
+        self.demo_register = load_demo_register(register, watched_files=watched)
+        self.timed_decisions = any(d.expires_on or d.reviewed_on > date.today() for d in self.demo_register.values())
+        self.inputs = self.collection_inputs + tuple(watched)
+        self.stamp = (self.collection_stamp + tuple(self.file_stamp(s) for s in watched.values())
+                      + ((date.today(),) if self.timed_decisions else ()))
+        self.blocked_native = set()
+        for key, page_id in self.pages.items():
+            decision = self.release_decision(key[0], key[2])
+            if decision is not None or public_session:
+                # Anonymous plans need a positive, edition-bound release decision.
+                if not decision or not decision["nativeReuse"]:
+                    self.blocked_native.add(page_id)
+                continue
             rec=self.sources[key[0]]
             base=assess_rights(rec,original_page=key[2],approval=rec.get("reuse_approval"))
-            decision=self.release_decision(key[0],key[2])
-            if ((decision is not None and not decision["nativeReuse"]) or
-                (decision is None and key not in self.demo_register and not base["permitted"]
-                 and not (self.intended_use == CONTROLLED_DEMO and has_demo_publisher_grant(rec))
-                 and "page-exceptions-unchecked" not in base["reasonCodes"])):
-                self.blocked_native.add(page["page_id"])
+            if (key not in self.demo_register and not base["permitted"]
+                    and not (self.intended_use == CONTROLLED_DEMO and has_demo_publisher_grant(rec))
+                    and "page-exceptions-unchecked" not in base["reasonCodes"]):
+                self.blocked_native.add(page_id)
+        self.plan_exclusions = self.blocked_native if public_session else frozenset()
         self.stats = {"decks": len({k[0] for k in self.pages}), "slides": len(self.pages), "failures": [],
                       "retrievalStrategy":getattr(self.index,"strategy","hybrid-lexical-concept"),
-                      "planningCandidates":len(self.pages), "intendedUse":self.intended_use}
+                      "planningCandidates":len(self.pages) - len(self.plan_exclusions), "intendedUse":self.intended_use}
         if self.release_active:
             self.stats["technicallyCopyable"] = sum(
                 doc.get("byteVerified") is True and type(doc.get("pageCount")) is int
@@ -605,7 +623,8 @@ class StudioEvidence:
             return _supports_request(query, _claims(self.index.get_page(pid), preferred, query))
         constrained = _PERCENT.search(query) or any(p.search(query) for p in _OUTCOMES)
         return curate_slides(self.index, query, limit=count, source_ids=scope or None, min_year=min_year,
-                             audience=audience, purpose=purpose, blocked_page_ids=blocked, sources=self.sources,
+                             audience=audience, purpose=purpose, blocked_page_ids=set(blocked) | self.plan_exclusions,
+                             sources=self.sources,
                              supports_page=supports if constrained else None)["slides"]
 
     def storyline(self, topic, count, blocked, scope, min_year, *, audience="", purpose=""):

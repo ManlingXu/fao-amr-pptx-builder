@@ -165,7 +165,8 @@ class AdaptiveResearch:
 
     def in_scope(self, pid, sid):
         p = self.p
-        if ((self.unresolved_edition and not self.scope) or pid in p.state.excluded or self.scope and sid not in self.scope
+        if ((self.unresolved_edition and not self.scope) or pid in p.state.excluded or pid in p.evidence.plan_exclusions
+                or self.scope and sid not in self.scope
                 or p.state.pinned and pid not in p.keys):
             return False
         year = p.state.settings["min_year"]

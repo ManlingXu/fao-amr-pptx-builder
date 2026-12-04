@@ -602,6 +602,8 @@ class StudioService:
         planner=NativePlanner(self,state,message,template_path)
         prior_warning_count = len(state.warnings)
         plan,gap=planner.run(agent_call)
+        if any(page["evidenceId"] in self.evidence.plan_exclusions for page in plan):
+            raise ValueError("A proposed original slide is unavailable for public reuse.")
         state.cover_title=planner.title
         state.agent_trace=planner.trace
         state.model_used=bool(planner.trace)
@@ -638,6 +640,8 @@ class StudioService:
         candidate.artifact_result = {}
         candidate.agent_trace = []
         candidate.settings = _settings(state.settings, settings)
+        if self.evidence and self.evidence.public_session and not self._native(candidate):
+            raise ValueError("Public presentations use approved original slides.")
         reasoning = self._native(candidate) and candidate.settings["model"] == "openai"
         if self.evidence and candidate.settings["model"] != "offline" and not (reasoning and agent_call is not None):
             raise ValueError("Verified original-page plans require offline mode or an authorized native agent session.")

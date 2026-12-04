@@ -120,7 +120,7 @@ class NativePlanner:
                 self.pool[key] = citation
                 self.outline_only.remove(key)
             return key
-        if len(self.pool) >= self.pool_limit or pid in self.state.excluded:
+        if len(self.pool) >= self.pool_limit or pid in self.state.excluded or pid in self.evidence.plan_exclusions:
             return None
         key = "P"+str(len(self.pool)+1)
         self.keys[pid] = key

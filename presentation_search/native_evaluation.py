@@ -84,14 +84,18 @@ class NativeEvaluation:
                 self.provider.close()
 
     def verify_inputs(self, evidence):
+        evidence.check_current()
         reviewed=json.loads(self.receipt.read_bytes())["releaseFiles"]
         # The evaluation is authorized for the approved public release only.
-        paths={"search.sqlite":evidence.index.path,"verified.csv":evidence.inputs[1],
-               "coverage.json":Path(os.environ["PPT_STUDIO_REUSE_COVERAGE"])}
+        paths={"search.sqlite":getattr(evidence.index,"path",None),"verified.csv":evidence.inputs[1],
+               "coverage.json":evidence.coverage_path}
         for name,path in paths.items():
+            if path is None:
+                raise ValueError("The live collection is missing a reviewed release input.")
             with path.open("rb") as stream:
                 if hashlib.file_digest(stream,"sha256").hexdigest()!=reviewed[name]["sha256"]:
                     raise ValueError("The live collection differs from the approved evaluation release.")
+        evidence.check_current()
 
     def challenge(self, session):
         from . import evaluation_continuation as spec
