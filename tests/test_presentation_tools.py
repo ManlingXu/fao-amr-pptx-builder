@@ -4,9 +4,12 @@ from copy import deepcopy
 import pytest
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE
+from pptx.oxml.xmlchemy import OxmlElement
+from pptx.oxml.ns import qn
 from pptx.util import Inches
 
 from presentation_search.studio_service import StudioService
+from presentation_search.studio_export import _has_publisher_link
 from presentation_search.templating import apply_template, inspect_template
 from test_studio_evidence import library
 
@@ -115,11 +118,25 @@ def test_five_session_tools_use_real_export_preview_and_source_validation(tmp_pa
     for row, slide in zip(original_order, list(preview_deck.slides)[1:], strict=True):
         assert row["slide_id"] in slide.notes_slide.notes_text_frame.text
         assert row["source_hash"] in slide.notes_slide.notes_text_frame.text
+        assert _has_publisher_link(slide.notes_slide, row["source_url"])
     with pytest.raises(ValueError, match="version"):
         run("ValidatePresentation", authorized_action="ValidatePresentation")
     generated = run("GeneratePresentation", authorized_action="GeneratePresentation")
     styled = run("ApplyTemplate", authorized_action="ApplyTemplate")
     assert generated["versionId"] == styled["versionId"] and len(state.versions) == 1
+    # Native notes may carry a slide-show action before their added publisher credit.
+    deckpath = svc.output_dir/generated["versionId"]/"brief.pptx"
+    deck = Presentation(deckpath)
+    notes = deck.slides[1].notes_slide
+    credit_run = notes._element.xpath(".//a:r[a:rPr/a:hlinkClick]")[0]
+    action_run = notes.notes_text_frame.paragraphs[0].add_run()
+    action_run.text = "Next slide"
+    original_action = OxmlElement("a:hlinkClick")
+    original_action.set(qn("r:id"), "")
+    original_action.set("action", "ppaction://hlinkshowjump?jump=nextslide")
+    action_run._r.get_or_add_rPr().append(original_action)
+    credit_run.addprevious(action_run._r)
+    deck.save(deckpath)
     validated = run("ValidatePresentation", authorized_action="ValidatePresentation")
     assert validated["verifiedSourceSlides"] == 2
     assert validated["layout"] == state.versions[-1]["qa_summary"]
@@ -134,7 +151,6 @@ def test_five_session_tools_use_real_export_preview_and_source_validation(tmp_pa
     with pytest.raises(ValueError):
         execute_presentation_tool(other, state, "AnalyzeTemplate", {}, template_path=upload)
     # Alter an exported evidence table while leaving its persisted QA file unchanged.
-    deckpath = svc.output_dir/generated["versionId"]/"brief.pptx"
     deck = Presentation(deckpath)
     next(s.table for s in deck.slides[2].shapes if s.has_table).cell(1,1).text = "99"
     deck.save(deckpath)

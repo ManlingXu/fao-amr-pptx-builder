@@ -12,7 +12,7 @@ from pptx import Presentation
 
 from .layout_validation import validate_layout
 from .native_slides import inventory, verify_native
-from .studio_export import native_design_path, publish
+from .studio_export import _has_publisher_link, native_design_path, publish
 from .templating import inspect_template
 
 
@@ -148,9 +148,7 @@ def _validate(service, state, upload):
             text = notes.notes_text_frame.text
             if digest not in text or row["slide_id"] not in text:
                 raise ValueError("Source provenance is missing from presentation notes.")
-            if row["source_url"] and not any(notes.part.rels[rid].is_external and
-                    notes.part.rels[rid].target_ref == row["source_url"]
-                    for rid in notes._element.xpath(".//a:hlinkClick/@r:id")):
+            if row["source_url"] and not _has_publisher_link(notes, row["source_url"]):
                 raise ValueError("The publisher hyperlink is missing from presentation notes.")
         layout = validate_layout(pptx, native_sources=layout_sources)
     return {"versionId":key, "verifiedSourceSlides":len(refs), "slideCount":len(records),

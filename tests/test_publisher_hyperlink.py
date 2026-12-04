@@ -1,4 +1,5 @@
 from pptx import Presentation
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.oxml.ns import qn
 
@@ -11,7 +12,8 @@ def test_unrelated_original_actions_do_not_authorize_or_hide_the_publisher_link(
     notes = page.notes_slide
     paragraph = notes.notes_text_frame.paragraphs[0]
     publisher = "https://example.org/publisher"
-    for rid in ("", "rIdMissing"):
+    external_image = notes.part.relate_to(publisher, RT.IMAGE, is_external=True)
+    for rid in ("", "rIdMissing", external_image):
         run = paragraph.add_run()
         run.text = "Original action"
         action = OxmlElement("a:hlinkClick")

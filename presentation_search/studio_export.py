@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.util import Inches, Pt
 from PIL import Image
 
@@ -232,7 +233,8 @@ def _assemble_evidence(evidence, stage, topic, rows, slides):
 def _has_publisher_link(location, url):
     # Publisher notes can contain a slideshow action with an empty relationship ID.
     relationships = location.part.rels
-    return any(rid in relationships and relationships[rid].is_external and relationships[rid].target_ref == url
+    return any(rid in relationships and relationships[rid].reltype == RT.HYPERLINK
+               and relationships[rid].is_external and relationships[rid].target_ref == url
                for rid in location._element.xpath(".//a:hlinkClick/@r:id"))
 
 
