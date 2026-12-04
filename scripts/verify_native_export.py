@@ -6,11 +6,10 @@ import json
 from pathlib import Path
 
 from pptx import Presentation
-from pptx.enum.shapes import MSO_SHAPE_TYPE
 from lxml import etree as ET
 
 
-def _fingerprint(slide):
+def _fingerprint(slide, *, skip=()):
     features = Counter()
     bounds = {}
     def drawing_parts(part):
@@ -71,9 +70,11 @@ def _fingerprint(slide):
             key=(kind,digest)
             seen_anchors[key]+=1
             bounds[(key,seen_anchors[key])]=(x,y,w,h)
-    def visit(shapes, sx=1.0, sy=1.0, dx=0., dy=0.):
+    def visit(shapes, sx=1.0, sy=1.0, dx=0., dy=0., *, top=False):
         for shape in shapes:
-            if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+            if top and shape.shape_id in skip:
+                continue
+            if shape._element.tag == "{"+ns["p"]+"}grpSp":
                 features[("group",)] += 1
                 xf = shape._element.grpSpPr.xfrm
                 if xf is not None and xf.chExt.cx and xf.chExt.cy:
@@ -86,6 +87,12 @@ def _fingerprint(slide):
             keys = []
             if shape.has_text_frame and shape.text.strip():
                 keys.append(("text", shape.text))
+            if not keys and shape._element.tag in {"{"+ns["p"]+"}sp", "{"+ns["p"]+"}cxnSp"}:
+                for tag in ("custGeom", "prstGeom"):
+                    geometry = shape._element.find("p:spPr/a:"+tag, ns)
+                    if geometry is not None:
+                        structure = tuple((n.tag,tuple(sorted(n.attrib.items())),n.text or "") for n in geometry.iter())
+                        keys.append(("vector_geometry", hashlib.sha256(repr(structure).encode()).hexdigest()))
             if shape.has_table:
                 keys.append(("table",tuple(tuple(c.text for c in row.cells) for row in shape.table.rows)))
             if shape.has_chart:
@@ -100,39 +107,55 @@ def _fingerprint(slide):
                     if not rel.is_external and rel.reltype.endswith(("/package","/oleObject")):
                         keys.append(("workbook" if rel.reltype.endswith("/package") else "source_data_container",
                                      hashlib.sha256(rel.target_part.blob).hexdigest()))
-            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+            if shape._element.tag == "{"+ns["p"]+"}pic":
                 keys.append(("picture",hashlib.sha256(shape.image.blob).hexdigest(),
                              tuple(round(getattr(shape,"crop_"+s),6) for s in ("top","right","bottom","left"))))
             for key in keys:
                 features[key] += 1
             if keys and all(v is not None for v in (shape.left,shape.top,shape.width,shape.height)):
                 bounds[(keys[0],features[keys[0]])]=(dx+sx*shape.left,dy+sy*shape.top,sx*shape.width,sy*shape.height)
-    visit(slide.shapes)
+    visit(slide.shapes, top=True)
     notes=slide.notes_slide.notes_text_frame.text if slide.has_notes_slide and slide.notes_slide.notes_text_frame else ""
     return features,bounds,notes
 
 
-def compare(original_dir, output, records):
+def compare(original_dir, output, records, *, template=None):
+    from presentation_search.template_validation import TemplateAudit, permitted_ornaments
+
     dest=Presentation(output)
     checks=[]
     sources={}
-    if len(dest.slides)!=len(records):
+    covers = []
+    audit = TemplateAudit(template) if template is not None else None
+    canvas = (dest.slide_width, dest.slide_height)
+    if [r["outputSlide"] for r in records] != list(range(1, len(dest.slides)+1)):
         raise ValueError("Source ledger/output count mismatch")
     for row in records:
+        output_page = dest.slides[row["outputSlide"]-1]
+        decision = row.get("template_decision", {})
         if row.get("kind")=="cover":
-            if dest.slides[row["outputSlide"]-1].shapes.title.text != row["title"]:
+            title = output_page.shapes.title
+            if title is None or title.text != row["title"]:
                 raise ValueError("Cover title changed")
+            if audit:
+                covers.append(audit.check(output_page, row, canvas=canvas))
             continue
         key=row["source_id"]
         if key not in sources:
             path=(original_dir/(key+".pptx")).resolve()
-            if path.parent!=original_dir.resolve() or hashlib.sha256(path.read_bytes()).hexdigest()!=row["source_sha256"]:
+            if path.parent!=original_dir.resolve():
                 raise ValueError("Source edition mismatch")
-            sources[key]=Presentation(path)
-        document=sources[key]
+            sources[key]=Presentation(path), hashlib.sha256(path.read_bytes()).hexdigest()
+        document, digest=sources[key]
+        if digest != row["source_sha256"] or not 1 <= row["original_page"] <= len(document.slides):
+            raise ValueError("Source edition or page mismatch")
         source=document.slides[row["original_page"]-1]
-        output_page=dest.slides[row["outputSlide"]-1]
-        expected, original_bounds, notes=_fingerprint(source)
+        adapted = decision.get("status") == "adapted"
+        if adapted and not audit:
+            raise ValueError("Supply the original target template to verify adapted source slides (--template).")
+        # A reported ornament must also be an independently identified empty publisher title vector.
+        skipped = permitted_ornaments(source, decision) if adapted else set()
+        expected, original_bounds, notes=_fingerprint(source, skip=skipped)
         actual, final_bounds, all_notes=_fingerprint(output_page)
         missing=expected-actual
         sw,sh=document.slide_width,document.slide_height
@@ -149,23 +172,36 @@ def compare(original_dir, output, records):
                  for kind in sorted({feature[0] for feature in expected})}
         note_ok=all(line in all_notes for line in notes.splitlines() if line.strip())
         refs_ok=row["page_id"] in all_notes and row["source_sha256"] in all_notes
+        publisher = row.get("sourcePage")
+        publisher_link = not publisher or output_page.has_notes_slide and any(
+            rel.is_external and rel.reltype.endswith("/hyperlink") and rel.target_ref == publisher and
+            rel.rId in output_page.notes_slide._element.xpath(".//a:hlinkClick/@r:id")
+            for rel in output_page.notes_slide.part.rels.values())
         maximum=max(deviations,default=0)
         geometry_ok=len(deviations)==len(original_bounds) and maximum<=0.00001
+        layout = audit.check(output_page, row, source, canvas=canvas) if audit else None
+        if adapted:
+            # The target layout may reflow titles and scale panels independently. The audit
+            # measures the actual transformed shapes in the final package against both inputs.
+            geometry_ok = len(deviations)==len(original_bounds) and layout["passed"]
         checks.append({"output":row["outputSlide"],"source":key,"original_page":row["original_page"],
                        "original_canvas":[sw,sh],"checked":checked,"missing_kinds":sorted({v[0] for v in missing}),
                        "original_notes_characters":len(notes.strip()),"original_notes_present":note_ok,
-                       "edition_and_page_in_notes":refs_ok,"geometry_samples":len(deviations),
-                       "max_uniform_fit_deviation":round(maximum,6),"geometry_verified":geometry_ok,
-                       "passed":not missing and note_ok and refs_ok and geometry_ok})
-    return {"passed":all(c["passed"] for c in checks),"count":len(checks),"slides":checks}
+                       "edition_and_page_in_notes":refs_ok,"publisher_link_in_notes":publisher_link,"geometry_samples":len(deviations),
+                       "max_uniform_fit_deviation":None if adapted else round(maximum,6),"geometry_verified":geometry_ok,
+                       **({"template_validation":layout} if layout else {}),
+                       "passed":not missing and note_ok and refs_ok and publisher_link and geometry_ok and (not layout or layout["passed"])})
+    return {"passed":all(c["passed"] for c in [*checks,*covers]),"count":len(checks),"slides":checks,
+            "output_canvas":list(canvas), **({"template_canvas":list(audit.size),"covers":covers} if audit else {})}
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ("originals","pptx","source-report","out"):
         parser.add_argument("--"+name,type=Path,required=True)
+    parser.add_argument("--template", type=Path, help="Original target PPTX/POTX, required for adapted source pages")
     args=parser.parse_args()
-    result=compare(args.originals,args.pptx,json.loads(args.source_report.read_text(encoding="utf-8")))
+    result=compare(args.originals,args.pptx,json.loads(args.source_report.read_text(encoding="utf-8")), template=args.template)
     args.out.write_text(json.dumps(result,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
     print(f"{sum(r['passed'] for r in result['slides'])}/{result['count']} original pages passed")
     return 0 if result["passed"] else 1

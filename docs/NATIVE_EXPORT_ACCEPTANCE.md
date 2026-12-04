@@ -26,7 +26,18 @@ The uploaded 4:3 template exercised the mixed-canvas fallback. The output enlarg
 Run the independent verifier against a trusted originals directory, the Studio export and its source ledger. The directory uses the catalogue convention of one file named `<source_id>.pptx` for each edition.
 
 ```sh
-python scripts/verify_native_export.py --originals originals --pptx brief.pptx --source-report source-report.json --out comparison.json
+python -m scripts.verify_native_export --originals originals --pptx brief.pptx --source-report source-report.json --out comparison.json
 ```
 
 The verifier exits nonzero on missing source features, lost notes or source references, mismatched source digests, or changed measured shape positions. Native route regressions also exercise original package paths with different extension case, missing release coverage, page-specific approval and denial, publisher notices on a slide master, source-order edits and explicit reconstruction.
+
+### Verifying a template-adapted export
+
+The 4 December 2026 verifier accepts the original target PPTX or POTX with `--template`. The output must match its exact slide size. For an adapted page, the verifier compares the actual layout, master artwork XML, theme and role with the uploaded design. It checks the transformed objects against the publisher page, including picture crops, chart series and effective chart colors, embedded editing data, group geometry, credits and speaker notes. The original source SHA-256 and page identifier must still appear in the notes alongside the publisher link.
+
+The Studio QA report records the measured fraction of usable width and height occupied by the body, shapes extending outside their regions, overlaps with template decorations and explicit text sizes reduced below the readability threshold. A publisher-layout fallback must identify the reason and preserve the original objects with a centered uniform fit. These geometry measurements supplement the rendered comparison. Font substitution, PowerPoint line wrapping and legibility of text embedded in source images still need visual review.
+
+```sh
+python -m scripts.verify_native_export --originals originals --template target.pptx --pptx brief.pptx --source-report source-report.json --out comparison.json
+python -m pytest tests/test_template_validation.py tests/test_layout_validation.py
+```

@@ -165,6 +165,18 @@ def _issue_shapes(issue, shapes):
     return tuple(shapes[i-1] for i in indexes)
 
 
+def _same_relative_overlap(current, source):
+    """A publisher overlap survives when both members share one isotropic transform."""
+    first, after = source[0], current[0]
+    if not first.width:
+        return False
+    scale = after.width / first.width
+    dx,dy = after.left-scale*first.left, after.top-scale*first.top
+    return all(max(abs(a.left-(dx+s.left*scale)), abs(a.top-(dy+s.top*scale)),
+                   abs(a.width-s.width*scale), abs(a.height-s.height*scale)) <= 8
+               for a,s in zip(current,source))
+
+
 def _mark_origins(slides, geometry, width, height, native_sources):
     # Load only editions with an actual output finding, one edition at a time.
     by_edition = defaultdict(list)
@@ -178,10 +190,8 @@ def _mark_origins(slides, geometry, width, height, native_sources):
     for path, pages in by_edition.items():
         original = Presentation(path)
         sw, sh = original.slide_width, original.slide_height
-        # Native assembly keeps publisher shapes at 1:1, centered on the output.
-        dx, dy = (width - sw) / 2, (height - sh) / 2
-        if dx < 0 or dy < 0:
-            continue
+        scale = min(1.,width/sw,height/sh)
+        dx, dy = (width-sw*scale)/2, (height-sh*scale)/2
         for report, page in pages:
             source_shapes = _shapes(original.slides[page-1])
             baseline = {}
@@ -191,16 +201,39 @@ def _mark_origins(slides, geometry, width, height, native_sources):
             for issue in report["issues"]:
                 shapes = _issue_shapes(issue, geometry[report["slideNumber"]-1])
                 match = baseline.get((issue["code"], tuple(s.shape_id for s in shapes)))
-                if match and all(
-                    current.name == source.name and current.word_count == source.word_count and
-                    abs(current.left - source.left - dx) <= 1 and abs(current.top - source.top - dy) <= 1 and
-                    current.width == source.width and current.height == source.height
-                    for current, source in zip(shapes, match)
-                ):
+                if not match or any(a.name != b.name or a.word_count != b.word_count for a,b in zip(shapes,match)):
+                    continue
+                centered = all(max(abs(a.left - dx - b.left*scale), abs(a.top - dy - b.top*scale),
+                                   abs(a.width - b.width*scale), abs(a.height - b.height*scale)) <= 2
+                               for a,b in zip(shapes,match))
+                if centered or issue["code"] == "shape_overlap" and _same_relative_overlap(shapes,match):
                     issue.update(origin="publisher", originalPage=page)
 
 
-def validate_layout(path: Path, *, native_sources=None) -> dict:
+def _check_template(presentation, slides, native_sources, records, template_path):
+    from .template_validation import TemplateAudit
+
+    audit = TemplateAudit(template_path)
+    canvas = (presentation.slide_width, presentation.slide_height)
+    records_by_number = {r["outputSlide"]:r for r in records}
+    by_edition = defaultdict(list)
+    for row in slides:
+        pos = row["slideNumber"]
+        path, page = native_sources.get(pos, (None, None))
+        by_edition[path].append((row, pos, page))
+    for path, pages in by_edition.items():
+        original = Presentation(path) if path is not None else None
+        for row, pos, page in pages:
+            audit_result = audit.check(presentation.slides[pos-1], records_by_number.get(pos, {}),
+                                       original.slides[page-1] if original is not None else None, canvas=canvas)
+            row["templateValidation"] = audit_result
+            for level in ("errors", "warnings"):
+                for issue in audit_result[level]:
+                    row["issues"].append({**issue, "severity":"error" if level == "errors" else "warning",
+                                         "origin":"export", "reason":issue["code"].replace("_", " ")})
+
+
+def validate_layout(path: Path, *, native_sources=None, template_path=None, records=None) -> dict:
     """Compare native pages with pinned (path, original page) entries keyed by output position."""
     presentation = Presentation(path)
     slide_width = int(presentation.slide_width)
@@ -210,6 +243,8 @@ def validate_layout(path: Path, *, native_sources=None) -> dict:
               for number, shapes in enumerate(geometry, 1)]
     if native_sources is not None:
         _mark_origins(slides, geometry, slide_width, slide_height, native_sources)
+    if template_path is not None:
+        _check_template(presentation, slides, native_sources or {}, records or [], template_path)
     issues = [issue for slide in slides for issue in slide["issues"]]
     return {
         "slideWidth": slide_width,
