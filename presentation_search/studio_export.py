@@ -229,6 +229,13 @@ def _assemble_evidence(evidence, stage, topic, rows, slides):
     return records
 
 
+def _has_publisher_link(location, url):
+    # Publisher notes can contain a slideshow action with an empty relationship ID.
+    relationships = location.part.rels
+    return any(rid in relationships and relationships[rid].is_external and relationships[rid].target_ref == url
+               for rid in location._element.xpath(".//a:hlinkClick/@r:id"))
+
+
 def _verify_evidence_export(deck, records):
     for slide, record in zip(deck.slides, records, strict=True):
         text = "\n".join(slide._element.xpath(".//a:t/text()"))
@@ -237,10 +244,7 @@ def _verify_evidence_export(deck, records):
             raise ValueError("Original source identity was lost during export.")
         if record["sourcePage"]:
             for location in (slide, slide.notes_slide):
-                ids = location._element.xpath(".//a:hlinkClick/@r:id")
-                if not any(location.part.rels[rid].is_external and
-                           location.part.rels[rid].reltype.endswith("/hyperlink") and
-                           location.part.rels[rid].target_ref == record["sourcePage"] for rid in ids):
+                if not _has_publisher_link(location, record["sourcePage"]):
                     raise ValueError("A required publisher hyperlink was lost during export.")
         for claim in record["claims"]:
             if not all(line in text for line in claim["text"].splitlines()) or not all(
@@ -321,9 +325,7 @@ def _publish_native(evidence,output,topic,rows,cards,settings,template_path,warn
             if rec["source_sha256"] not in notes or rec["page_id"] not in notes:
                 raise ValueError("A native slide lost its original-page identity in the speaker notes.")
             if rec["sourcePage"]:
-                rels=page.notes_slide.part.rels
-                if not any(rels[rid].is_external and rels[rid].target_ref==rec["sourcePage"]
-                           for rid in page.notes_slide._element.xpath(".//a:hlinkClick/@r:id")):
+                if not _has_publisher_link(page.notes_slide, rec["sourcePage"]):
                     raise ValueError("A native slide lost its publisher link in the notes.")
                 links+=1
         layout=validate_layout(draft, native_sources=layout_sources)
