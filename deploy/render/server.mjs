@@ -86,6 +86,11 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
           return fail(403,'Unknown leadership gateway');
         }
         headers.set('x-amr-leadership-gateway',expected);
+        const protocol = input.headers['x-amr-public-session'];
+        if (protocol !== undefined) {
+          if (protocol !== 'anonymous-v1') return fail(403,'Unknown public session protocol');
+          headers.set('x-amr-public-session', protocol);
+        }
       }
       // Only the configured origin defines the public scheme/host. Address headers
       // supplied by the visitor never become trusted quota identities.

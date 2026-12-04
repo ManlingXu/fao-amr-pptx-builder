@@ -24,7 +24,7 @@ test('staging validates the leadership gateway before forwarding its browser req
   });
   const seen = [];
   const adapter = nativeTeamsAdapter(upstream, stage, async (url, init) => {
-    seen.push([url.pathname,init.headers.get('x-amr-leadership-gateway'),init.headers.get('origin')]);
+    seen.push([url.pathname,init.headers.get('x-amr-leadership-gateway'),init.headers.get('origin'),init.headers.get('x-amr-public-session')]);
     return Response.json({});
   });
   const staticWorker = {fetch: async req => {
@@ -40,6 +40,7 @@ test('staging validates the leadership gateway before forwarding its browser req
     r.on('error',reject);r.end();
   });
   const signed = {'x-amr-leadership-gateway':key};
+  const anonymous = {...signed,'x-amr-public-session':'anonymous-v1'};
   assert.equal(await invoke('/api/status','GET',signed),200);
   assert.equal(await invoke('/api/preview-assets/deck-reader.js','GET',signed),200);
   assert.equal(await invoke('/api/login','POST',{...signed,origin:publicOrigin}),200);
@@ -48,7 +49,15 @@ test('staging validates the leadership gateway before forwarding its browser req
   assert.equal(await invoke('/api/chat','POST',{...signed,origin:publicOrigin,'sec-fetch-site':'cross-site'}),403);
   assert.equal(await invoke('/api/session','GET',{'x-amr-leadership-gateway':'invalid'}),403);
   assert.equal(await invoke('/teams.js','GET',signed),200);
-  assert.deepEqual(seen,[['/api/status',key,null],['/api/preview-assets/deck-reader.js',key,null],['/api/login',key,upstream]]);
+  assert.equal(await invoke('/api/login','POST',{...anonymous,origin:publicOrigin}),404);
+  assert.equal(await invoke('/api/session','POST',{...signed,origin:publicOrigin}),404);
+  assert.equal(await invoke('/api/session','POST',{'x-amr-public-session':'anonymous-v1',origin:stage.origin}),404);
+  assert.equal(await invoke('/api/session','POST',anonymous),403);
+  assert.equal(await invoke('/api/session','POST',{...anonymous,origin:stage.origin}),403);
+  assert.equal(await invoke('/api/session','POST',{...anonymous,origin:publicOrigin}),200);
+  assert.equal(await invoke('/api/status','GET',anonymous),200);
+  assert.deepEqual(seen,[['/api/status',key,null,null],['/api/preview-assets/deck-reader.js',key,null,null],
+    ['/api/login',key,upstream,null],['/api/session',key,upstream,'anonymous-v1'],['/api/status',key,null,'anonymous-v1']]);
 });
 
 test('only the Teams session cookie crosses the boundary', async () => {

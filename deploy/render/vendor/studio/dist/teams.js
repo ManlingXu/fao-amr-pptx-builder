@@ -128,6 +128,27 @@
     } catch { return ''; }
   }
   const pendingTurns=new Map();
+  async function openAnonymousSession() {
+    // Two new tabs share a host cookie. Serialize creation so the second request resumes it.
+    const open=()=>api('POST','/api/session');
+    const next=navigator.locks ? await navigator.locks.request('ppt-builder.session',open) : await open();
+    if(!next.anonymousSession || !next.authenticated || !next.sessionId) throw Error('The presentation workspace could not be opened.');
+    if(session.sessionId!==next.sessionId){
+      forgetMessages();transcript=[];current={};settings={...defaults};custom=false;
+    }
+    session=next;requiredLogin=false;showAccount();
+    if(session.nativeAgent)settings.model='openai';
+    renderThread();
+  }
+  async function sessionFetch(path, options) {
+    const response=await fetch(path,options);
+    if(response.status===401 && session.anonymousSession && path!=='/api/session'){
+      await openAnonymousSession();
+      if(path==='/api/history')return fetch(path,options);
+      throw Error('Your previous workspace expired. A new workspace is ready. Submit your request again.');
+    }
+    return response;
+  }
   async function api(method, path, body) {
     if (browserEdition) {
       if(live&&!live.offlineSelected){
@@ -145,7 +166,7 @@
       return live?live.offline(method,path,body):window.browserAPI(method,path,body);
     }
     let pendingKey;
-    if(session.role==='leadership' && method==='POST' && ['/api/chat','/api/export'].includes(path)){
+    if(session.leadershipGateway && session.authenticated && method==='POST' && ['/api/chat','/api/export'].includes(path)){
       const inputs=new TextEncoder().encode(JSON.stringify([path,body]));
       const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',inputs)),b=>b.toString(16).padStart(2,'0')).join('');
       pendingKey='ppt-builder.leadership.pending.'+session.sessionId+'.'+hash;
@@ -156,7 +177,7 @@
       try{sessionStorage.setItem(pendingKey,id);}catch{}
       body={...body,requestId:id};
     }
-    const response = await fetch(path, {method, credentials: 'same-origin', cache:'no-store', headers:body ? {'Content-Type':'application/json'} : {}, body:body ? JSON.stringify(body) : undefined});
+    const response = await sessionFetch(path, {method, credentials: 'same-origin', cache:'no-store', headers:body ? {'Content-Type':'application/json'} : {}, body:body ? JSON.stringify(body) : undefined});
     if (!response.headers.get('content-type')?.includes('application/json')) throw Error('The presentation service is unavailable. Please try again.');
     const data = await response.json();
     if (!response.ok) {
@@ -189,6 +210,7 @@
   $('mobile-menu').onclick = () => $('sidebar').classList.toggle('open');
   function editionText() {
     if(nativeTeams){
+      if(session.anonymousSession) return session.nativeAgent?'Teams · GPT-6.2 Sol':'Teams · Slide retrieval';
       if(session.leadershipGateway) return session.authenticated?'Leadership review · GPT-6.2 Sol':'Leadership review';
       if(session.personalTrial) return 'Personal AI test · '+session.personalTrial.remainingTurns+' reasoning turns remaining';
       return session.nativeAgent?'Teams staging · OpenAI evaluation':'Teams · Offline retrieval';
@@ -352,13 +374,13 @@
     if(!version?.files?.pptx){info('Generate a PowerPoint to open its full preview.');return;}
     if(nativeTeams){
       const preview=version.id==='preview';
-      const rows=preview?version.rows:await fetch(version.files.sources,{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Source report unavailable.');return r.json();});
+      const rows=preview?version.rows:await sessionFetch(version.files.sources,{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Source report unavailable.');return r.json();});
       const sources=rows.map(row=>({...row,source:row.source||row.deckTitle,page:row.page||row.original_page,
         sourceId:row.source_id,sourceSha256:row.source_sha256,citationUrl:row.url||row.sourcePage}));
       const view={...version,rows:sources,template:version.template==='original'?'briefing':version.template};
       await window.DeckReview.show(view,preview?async(id,choice,file)=>{
         if(file){
-          const upload=await fetch('/api/template',{method:'POST',credentials:'same-origin',
+          const upload=await sessionFetch('/api/template',{method:'POST',credentials:'same-origin',
             headers:{'Content-Type':'application/octet-stream'},body:file});
           if(!upload.ok)throw Error('This PowerPoint template could not be used.');
         }
@@ -562,7 +584,7 @@
     renderThread();
   }
   async function requestTurn(generate = false) {
-    if (busy || requiredLogin || (browserEdition && live?.status.reason==='checking')) return;
+    if (busy || requiredLogin || !session.authenticated || (browserEdition && live?.status.reason==='checking')) return;
     const field=$('message'), msg=field.value.trim();
     if (!generate && !msg) { field.focus(); return; }
     if (browserEdition&&!generate&&/^(?:set up (?:a |my )?presentation|presentation setup|edit presentation setup)[.!]?$/i.test(msg)){
@@ -587,7 +609,7 @@
       transcript.push({role:'assistant',text:e.message,problem:true});
       if (!generate && !field.value) field.value=msg;
       renderThread();
-      if (!browserEdition && e.status === 401) { requiredLogin=true; loginDialog(); }
+      if (!browserEdition && !session.anonymousSession && e.status === 401) { requiredLogin=true; loginDialog(); }
     } finally { showWorking(false); scrollBottom(); }
   }
   $('send').onclick=()=>requestTurn();
@@ -699,7 +721,9 @@
     const lang=selectField('Output language',langOptions,settings.language,grid);
     const audience=field('Audience','text',settings.audience,grid);audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';
     const year=field('Earliest source year','number',settings.min_year,grid);year.min=1900;year.max=2099;year.placeholder='Any year';
-    const mode=selectField('Generation mode',[['hybrid','Hybrid'],['compilation','Compilation'],['reconstruction','Reconstruction']],settings.mode,grid);
+    const modes=[['hybrid','Hybrid'],['compilation','Compilation']];
+    if(!session.anonymousSession)modes.push(['reconstruction','Reconstruction']);
+    const mode=selectField('Generation mode',modes,settings.mode,grid);
     const templates=nativeTeams?[['original','Source format'],['nsa','NSA template']]:[['original','Standard'],['field','Field briefing · Warm']];
     templates.push(['custom','Upload a template…']);
     const template=selectField('PowerPoint template',templates,settings.template,grid);
@@ -728,7 +752,7 @@
           const file=upload.files[0];
           if (!file && !custom && settings.template!=='custom') throw Error('Choose a .pptx file for the custom template.');
           if(file){
-            const response=await fetch('/api/template',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.presentationml.presentation'},body:file});
+            const response=await sessionFetch('/api/template',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.presentationml.presentation'},body:file});
             if(!response.ok){const d=await response.json().catch(()=>({}));throw Error(d.detail||'Template upload failed.');}
             custom=true;
           }
@@ -791,12 +815,16 @@
     showDialog('Teams Mode',leadership?'Sign in to leadership review':'Sign in to this workspace',form);
   }
   function showAccount(){
-    $('account').textContent=browserEdition?'G':session.role==='developer'?'D':'U';
-    $('account').title=browserEdition?'Browser guest session':'Session: '+(session.role||'signed out');
+    $('account').textContent=browserEdition||session.anonymousSession?'G':session.role==='developer'?'D':'U';
+    $('account').title=session.anonymousSession?'Guest workspace':browserEdition?'Browser guest session':'Session: '+(session.role||'signed out');
   }
   $('account').onclick=()=>{
     if(requiredLogin){loginDialog();return;}
     const body=el('div');
+    if(session.anonymousSession){
+      body.append(el('p','This browser holds your presentation workspace. Use New chat to clear its messages, drafts and files.'));
+      showDialog('Teams Mode','Guest workspace',body);return;
+    }
     body.append(el('p',live?.active?'Live GPT is connected to this conversation. Your brief is saved in this tab.':browserEdition?'You are using the public sample in this browser tab.':'Signed in as '+(session.role==='developer'?'a developer.':'a participant.')));
     if(!browserEdition){
       const controls=el('div',null,'form-foot');
@@ -878,7 +906,9 @@
     renderThread();
     try{
       if(live){$('send').disabled=true;await Promise.all([live.probe(),readPrepared()]);}
-      session=await api('GET','/api/status');requiredLogin=!!session.requiresLogin && !session.authenticated;
+      session=await api('GET','/api/status');
+      if(session.anonymousSession && !session.authenticated)await openAnonymousSession();
+      requiredLogin=!!session.requiresLogin && !session.authenticated;
       showAccount();if(requiredLogin){loginDialog();return;}
       await loadHistory();
     }catch(e){

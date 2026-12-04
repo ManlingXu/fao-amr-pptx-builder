@@ -1,4 +1,4 @@
-"""Password-gated presenter sessions using the production ledger and the fixed Sol profile."""
+"""Gateway-scoped Teams sessions sharing the production ledger and fixed Sol profile."""
 import hmac
 import os
 import re
@@ -17,11 +17,12 @@ class LeadershipAccess(PhaseEvaluation):
         expiry = os.getenv("PPT_LEADERSHIP_EXPIRES_AT", "")
         self.enabled = bool(self.password or self.token or expiry)
         self.expires = None
-        if self.enabled:
-            if (len(self.password.strip()) < 16 or not re.fullmatch(r"[!-~]{32,512}", self.token)
-                    or self.password == self.token
-                    or self.password in other_secrets or self.token in other_secrets):
-                raise ValueError("Configure distinct leadership and gateway credentials.")
+        self.verified_evidence = {}
+        if self.enabled and (not re.fullmatch(r"[!-~]{32,512}", self.token) or self.token in other_secrets):
+            raise ValueError("Configure a distinct gateway credential.")
+        if self.password and (len(self.password.strip()) < 16 or self.password == self.token or self.password in other_secrets):
+            raise ValueError("Configure a distinct leadership credential.")
+        if expiry:
             self.expires = datetime.fromisoformat(expiry)
             if self.expires.tzinfo is None:
                 raise ValueError("The leadership expiry must include a time zone.")
@@ -31,23 +32,32 @@ class LeadershipAccess(PhaseEvaluation):
                     and hmac.compare_digest(self.token.encode(), header.encode()))
 
     def authenticate(self, password):
-        return isinstance(password, str) and hmac.compare_digest(self.password.encode(), password.encode())
+        return bool(self.password and isinstance(password, str)
+                    and hmac.compare_digest(self.password.encode(), password.encode()))
 
     def in_window(self):
-        return bool(self.enabled and self.configured() and datetime.now(timezone.utc) < self.expires)
+        return bool(self.enabled and self.configured() and self.password and self.expires
+                    and datetime.now(timezone.utc) < self.expires)
 
-    def open(self, verify_release):
+    def permits(self, role):
+        if role == "anonymous":
+            return self.enabled and self.configured()
+        return role == "leadership" and self.in_window()
+
+    def open(self, role, evidence, verify_release):
         from .leadership_budget import protect
         with self.lock:
-            if not self.in_window():
+            if not self.permits(role):
                 raise ValueError("Leadership access has ended.")
             if self.phase.provider or self.phase.ledger.exists():
                 raise ValueError("The operator phase must be reconciled before leadership access opens.")
+            if self.verified_evidence.get(role) is not evidence:
+                verify_release(evidence)
+                self.verified_evidence[role] = evidence
             if self.provider is None:
                 key = os.getenv("OPENAI_API_KEY")
                 if not key:
                     raise ValueError("Leadership planning is unavailable.")
-                verify_release()
                 scope = dict(run_id=self.run_id, operator_id=self.boot, release_id=release_digest(self.receipt))
                 provider = self.provider_class(key, ledger_path=self.ledger)
                 provider.activate(**scope)
@@ -62,11 +72,11 @@ class LeadershipAccess(PhaseEvaluation):
                 self.select({"profile": "leadership-review"})
 
     def holder(self, session):
-        return bool(session and session.role == "leadership" and not session.retired)
+        return bool(session and session.role in {"leadership", "anonymous"} and not session.retired)
 
     def require_planner(self, session):
-        if not (self.holder(session) and self.in_window() and self.provider):
-            raise ValueError("Sign in to an active leadership session.")
+        if not (self.holder(session) and self.permits(session.role) and self.provider):
+            raise ValueError("The presentation session is unavailable.")
 
     def active(self, session):
-        return self.holder(session) and self.in_window() and super().active(session)
+        return self.holder(session) and self.permits(session.role) and super().active(session)

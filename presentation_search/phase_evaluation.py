@@ -280,7 +280,7 @@ class PhaseEvaluation(AcceptanceEvaluation):
                     raise ValueError("The phase planning turn has reached its permitted text steps.")
                 sent += 1
                 return self.provider.call(**self.scope, **kwargs,
-                                          cache_namespace=session.session_id if session.role == "leadership" else None)
+                                          cache_namespace=session.session_id if session.role in {"leadership", "anonymous"} else None)
 
         call.check_request = approve
         call.planning_variant = variant

@@ -120,7 +120,7 @@ class StudioHost:
         self.tunnel = tunnel
         self.remote_host = None
         self.service_factory = service_factory
-        self.shared_evidence = None
+        self.evidence_views = {}
         self.evidence_config = ({"evidence_manifest": evidence_manifest, "originals_dir": originals_dir,
                                  "evidence_catalogue": evidence_catalogue} if evidence_manifest else {})
         self.lock = threading.RLock()
@@ -152,15 +152,25 @@ class StudioHost:
         self.stop_token = secrets.token_urlsafe(36)
         self.shutdown = lambda: None
 
-    def evidence(self):
+    def evidence(self, *, public=False):
         with self.lock:
-            if self.evidence_config and (self.shared_evidence is None or not self.shared_evidence.is_current()):
+            if not self.evidence_config:
+                return None
+            current = self.evidence_views.get(public)
+            if current is not None and current.is_current():
+                return current
+            shared = self.evidence_views.get(not public)
+            if shared is not None and shared.is_current():
+                current = shared.policy_view(public_session=public)
+            else:
                 from presentation_search.studio_evidence import StudioEvidence
-                self.shared_evidence = StudioEvidence(
+                current = StudioEvidence(
                     self.evidence_config["evidence_manifest"],
                     self.evidence_config["originals_dir"] or self.corpus / "presentations",
-                    self.evidence_config["evidence_catalogue"] or self.corpus / "verified.csv")
-            return self.shared_evidence
+                    self.evidence_config["evidence_catalogue"] or self.corpus / "verified.csv",
+                    public_session=public)
+            self.evidence_views[public] = current
+            return current
 
     @contextmanager
     def native_slot(self, needed):
@@ -194,7 +204,13 @@ class StudioHost:
             s.retired = True
             shutil.rmtree(s.folder, ignore_errors=True)
 
-    def new(self, role):
+    def new(self, role, *, replace_token=None):
+        gateway_evidence = None
+        if role in {"anonymous", "leadership"}:
+            gateway_evidence = self.evidence(public=role == "anonymous")
+            if gateway_evidence is None:
+                raise ValueError("The reviewed presentation evidence is unavailable.")
+            self.leadership.open(role, gateway_evidence, self.evaluation.verify_inputs)
         now = time.monotonic()
         with self.lock:
             for key, prev in list(self.sessions.items()):
@@ -204,14 +220,18 @@ class StudioHost:
                         self.release(prev)
                     finally:
                         prev.lock.release()
-            if len(self.sessions) >= 64:
+            previous = self.sessions.get(replace_token)
+            if replace_token is not None and (previous is None or previous.role != role):
+                raise HTTPException(401, "This session has ended.")
+            if previous is None and len(self.sessions) >= 64:
                 raise HTTPException(429, "The host has reached its active-session limit.")
             folder = Path(tempfile.mkdtemp(dir=self.workspace, prefix="brief-"))
             try:
                 factory = self.service_factory
-                if factory is None:
+                if factory is None or gateway_evidence is not None:
                     from presentation_search.studio_service import StudioService
-                    service = StudioService(self.corpus, folder, evidence=self.evidence())
+                    evidence = gateway_evidence if gateway_evidence is not None else self.evidence()
+                    service = StudioService(self.corpus, folder, evidence=evidence)
                 else:
                     service = factory(self.corpus, folder, **self.evidence_config)
                 s = Session(role, folder, service, service.new_session())
@@ -220,13 +240,20 @@ class StudioHost:
                 raise
             token = secrets.token_urlsafe(32)
             self.sessions[token] = s
-            return token, s
+            if previous is not None:
+                del self.sessions[replace_token]
+        if previous is not None:
+            self.release(previous)
+        return token, s
 
     def lookup(self, request, required=True):
         with self.lock:
             s = self.sessions.get(request.cookies.get(COOKIE))
-            if (s and (s.role == "leadership") == getattr(request.state, "leadership_gateway", False)
-                    and s.touched + TTL >= time.monotonic()):
+            gateway_role = "anonymous" if getattr(request.state, "anonymous_session", False) else (
+                "leadership" if getattr(request.state, "leadership_gateway", False) else None)
+            session_scope = s.role if s and s.role in {"anonymous", "leadership"} else None
+            if (s and session_scope == gateway_role and not s.retired and s.touched + TTL >= time.monotonic()
+                    and (s.role != "anonymous" or s.service.evidence.is_current())):
                 s.touched = time.monotonic()
                 return s
         if required:
@@ -396,10 +423,15 @@ def create_app(host: StudioHost, *, render_teams=False):
         req.state.leadership_gateway = bool(render_teams and host.leadership.gateway(token))
         if token is not None and not req.state.leadership_gateway:
             return JSONResponse({"detail": "Leadership gateway unavailable."}, 403)
+        protocol = req.headers.get("x-amr-public-session")
+        req.state.anonymous_session = req.state.leadership_gateway and protocol == "anonymous-v1"
+        if protocol is not None and not req.state.anonymous_session:
+            return JSONResponse({"detail": "Public gateway unavailable."}, 403)
         if req.method == "POST":
             origin = req.headers.get("origin")
             expected = ("https" if hostname not in LOCAL else "http") + "://" + req.headers.get("host", "")
-            if (origin and origin != expected) or req.headers.get("sec-fetch-site") == "cross-site":
+            if ((req.state.anonymous_session or origin) and origin != expected
+                    or req.headers.get("sec-fetch-site") == "cross-site"):
                 return JSONResponse({"detail": "Same-origin requests are required."}, 403)
         response = await next_handler(req)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -409,8 +441,12 @@ def create_app(host: StudioHost, *, render_teams=False):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 
+    def session_status(req, s):
+        return {**host.status(s), "leadershipGateway": req.state.leadership_gateway,
+                "anonymousSession": req.state.anonymous_session, "requiresLogin": not s and not req.state.anonymous_session}
+
     def signed(req, token, s):
-        response = JSONResponse({**host.status(s), "leadershipGateway": req.state.leadership_gateway})
+        response = JSONResponse(session_status(req, s))
         response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, samesite="strict",
                             secure=req.url.hostname not in LOCAL, path="/")
         return response
@@ -457,14 +493,37 @@ def create_app(host: StudioHost, *, render_teams=False):
     @app.get("/api/session")
     def status(req: Request):
         s = host.lookup(req, False)
-        if s is None and host.local_auto:
+        if s is None and host.local_auto and not req.state.leadership_gateway:
             host.limit(req, "sessions", 20)
             token, s = host.new("user")
             return signed(req, token, s)
-        return {**host.status(s), "leadershipGateway": req.state.leadership_gateway}
+        return session_status(req, s)
+
+    def open_gateway_session(role, replace_token=None):
+        try:
+            return host.new(role, replace_token=replace_token)
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (sqlite3.Error, OSError):
+            raise HTTPException(503, "Presentation planning is temporarily unavailable.") from None
+
+    @app.post("/api/session")
+    async def open_anonymous(req: Request):
+        if not req.state.anonymous_session or host.local_auto or not host.evidence_config:
+            raise HTTPException(404, "Unknown Studio API route.")
+        if await payload(req, 32) != {}:
+            raise HTTPException(400, "Expected an empty session request.")
+        session = host.lookup(req, False)
+        if session:
+            return session_status(req, session)
+        host.limit(req, "sessions", 20)
+        token, session = await run_in_threadpool(open_gateway_session, "anonymous")
+        return signed(req, token, session)
 
     @app.post("/api/login")
     async def login(req: Request):
+        if req.state.anonymous_session:
+            raise HTTPException(404, "Unknown Studio API route.")
         host.limit(req, "login", 12)
         body = await payload(req)
         role, password = body.get("role", "user"), body.get("password")
@@ -475,18 +534,7 @@ def create_app(host: StudioHost, *, render_teams=False):
                     or not host.evidence_config or set(body) != {"role", "password"}
                     or not access.authenticate(password)):
                 raise HTTPException(401, "Check the leadership password.")
-            def open_leadership():
-                access.open(lambda: host.evaluation.verify_inputs(host.evidence()))
-                token, s = host.new("leadership")
-                if previous:
-                    host.remove(req)
-                return token, s
-            try:
-                token, session = await run_in_threadpool(open_leadership)
-            except (ValueError, RuntimeError) as exc:
-                raise HTTPException(409, str(exc)) from None
-            except (sqlite3.Error, OSError):
-                raise HTTPException(503, "Leadership planning is temporarily unavailable.") from None
+            token, session = await run_in_threadpool(open_gateway_session, "leadership", req.cookies[COOKIE] if previous else None)
             return signed(req, token, session)
         if (role == "user" and body.get("participantOnly") is not True and render_teams and host.evidence_config and not host.local_auto
                 and os.getenv("PPT_STUDIO_USE_CONTEXT") == "fao-internal-noncommercial-demo"
@@ -535,7 +583,7 @@ def create_app(host: StudioHost, *, render_teams=False):
             host.acceptance.close(previous)
         if previous:
             await run_in_threadpool(host.remove, req)
-        response = JSONResponse({**host.status(None), "leadershipGateway": req.state.leadership_gateway})
+        response = JSONResponse(session_status(req, None))
         response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
         return response
 
@@ -544,6 +592,9 @@ def create_app(host: StudioHost, *, render_teams=False):
         s = host.lookup(req)
         host.limit(req, "sessions", 20)
         await payload(req)
+        if host.leadership.holder(s):
+            token, fresh = await run_in_threadpool(open_gateway_session, s.role, req.cookies[COOKIE])
+            return signed(req, token, fresh)
         with s.lock, host.evaluation.lock:
             if s.retired:
                 raise HTTPException(401, "Session ended.")

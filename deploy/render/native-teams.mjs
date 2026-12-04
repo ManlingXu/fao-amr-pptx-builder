@@ -13,7 +13,7 @@ const evaluation = /^\/api\/evaluation\/(?:challenge|activate|audit|card|close)$
 export function leadershipRoute(method, url) {
   if (url.origin !== stagingOrigin || url.search) return false;
   return ['GET','HEAD'].includes(method) ? reads.test(url.pathname)
-    : method === 'POST' && /^\/api\/(?:chat|export|template|reset|login|logout)$/.test(url.pathname);
+    : method === 'POST' && /^\/api\/(?:session|chat|export|template|reset|login|logout)$/.test(url.pathname);
 }
 
 export function operatorRoute(method, url) {
@@ -35,6 +35,11 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
     const get=method==='GET'||method==='HEAD';
     const leadership = request.headers.has('x-amr-leadership-gateway');
     if (leadership && !leadershipRoute(method, url)) return new Response(null,{status:404});
+    const protocol = request.headers.get('x-amr-public-session');
+    const anonymous = leadership && protocol === 'anonymous-v1';
+    const startSession = method === 'POST' && url.pathname === '/api/session';
+    if (protocol !== null && !anonymous) return new Response(null,{status:403});
+    if ((startSession && !anonymous) || (anonymous && url.pathname === '/api/login')) return new Response(null,{status:404});
     const operator = operatorRoute(method, url) && url.origin === origin;
     const claim = url.pathname === '/api/owner-handoff/claim' && method === 'POST'
       && origin === stagingOrigin && url.origin === origin && !url.search;
@@ -45,7 +50,8 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
         || url.pathname.startsWith('/api/phase/')) && !operator) {
       return new Response(null,{status:404});
     }
-    if (!(operator || claim || get && (url.pathname==='/edition.js' || reads.test(url.pathname)) || method==='POST' && writes.test(url.pathname))) {
+    if (!(operator || claim || startSession || get && (url.pathname==='/edition.js' || reads.test(url.pathname)) ||
+        method==='POST' && writes.test(url.pathname))) {
       if(url.pathname.startsWith('/api/live/'))return new Response('Offline native slide workflow',{status:404});
       return null;
     }
@@ -59,6 +65,7 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
     }
     const headers=new Headers();
     if (leadership) headers.set('x-amr-leadership-gateway', request.headers.get('x-amr-leadership-gateway'));
+    if (anonymous) headers.set('x-amr-public-session', protocol);
     const cookie=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('ppt_studio_session='));
     if(cookie && !claim)headers.set('cookie',cookie);
     if(operator && request.headers.has('x-amr-evaluation')){
