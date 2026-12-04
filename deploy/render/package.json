@@ -7,8 +7,8 @@
     "node": ">=22 <25"
   },
   "scripts": {
-    "postinstall": "node scripts/prepare-template.mjs",
-    "start": "node build.mjs && node server.mjs"
+    "postinstall": "node launch.mjs prepare",
+    "start": "node launch.mjs"
   },
   "dependencies": {
     "esbuild": "0.25.12",
