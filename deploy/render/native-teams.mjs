@@ -82,6 +82,10 @@ export function nativeTeamsAdapter(upstream, publicOrigin, fetchImpl=fetch) {
       for(const name of ['content-type','content-disposition','retry-after']){
         if(response.headers.has(name))out.set(name,response.headers.get(name));
       }
+      if (url.pathname === '/api/preview/deck.pptx') {
+        const handle = response.headers.get('content-location');
+        if (/^\/api\/files\/draft-[a-f0-9]{64}\/brief\.pptx$/.test(handle || '')) out.set('content-location', handle);
+      }
       for(const value of response.headers.getSetCookie()){
         if(value.startsWith('ppt_studio_session='))out.append('set-cookie',value+(origin.startsWith('https://')?'; Secure':''));
       }

@@ -12,6 +12,16 @@ test('native adapter is opt-in and accepts a loopback origin', () => {
   assert.throws(() => nativeTeamsAdapter('https://other.example', site));
 });
 
+test('draft preparation forwards only an immutable same-origin PowerPoint snapshot', async () => {
+  const snapshot = '/api/files/draft-' + 'e'.repeat(64) + '/brief.pptx';
+  for (const [location, expected] of [[snapshot, snapshot], ['https://other.example/file', null]]) {
+    const adapter = nativeTeamsAdapter(upstream, site, async () =>
+      new Response(null, {headers: {'content-location': location}}));
+    const reply = await adapter(new Request(site + '/api/preview/deck.pptx', {method: 'HEAD'}));
+    assert.equal(reply.headers.get('content-location'), expected);
+  }
+});
+
 test('staging validates the leadership gateway before forwarding its browser requests to loopback', async t => {
   const stage = new URL('https://amr-teams-controlled-staging-uq1u.onrender.com');
   const publicOrigin = 'https://amr-studio-demo.onrender.com';
