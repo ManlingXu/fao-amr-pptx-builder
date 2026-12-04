@@ -6,6 +6,23 @@ Teams Mode opens directly in a browser at the original URL. Each visitor gets an
 
 The original Free Node gateway forwards Teams Mode to the Docker engine in Frankfurt. Retrieval searches 4,621 indexed pages in 179 verified files. Native copying is supported on 4,376 pages. Public native export is permitted for 459 pages across 26 editions. The public planner selects originals within that permission boundary, and exported source slides retain their original page numbers, edition identifiers and publisher links. The research and curation skills use GPT-6.2 Sol. [Deployment and budget controls](DEPLOYMENT.md) · [Publisher rights review](PUBLISHER_RIGHTS_REVIEW.md)
 
+## Password-free production acceptance on 4 December 2026
+
+Both existing Free Render services deployed application commit `fe6944c3d9ab1a6d713f6496763063f764bee2c8`. The engine deploy was `dep-dc9cvde7bikc73aeuc8g` and the public gateway deploy was `dep-dc9d04mq1p3s73d7bmmg`. The original hostname served Teams Mode, returned a healthy readiness check and continued to serve the evidence library. The direct staging route retained its participant access. Public sessions also passed a regression test with an expired legacy presenter deadline.
+
+| Browser and brief | Result | Verified original pages |
+|---|---|---|
+| Desktop Edge, 1440 × 900. Five-slide UK veterinary surveillance briefing for senior policy officials. | All five pages previewed. The source drawer resolved the publisher slide. NSA and an uploaded POTX both produced editable downloads. | UK-VARSS 2022, pages 3, 4, 10 and 18. |
+| Edge with a Pixel 7 mobile profile, 412 × 839. Five-slide briefing for senior education officials. | All five pages previewed. The source drawer resolved the publisher slide. NSA produced an editable download. | Antibiotic Resistance Awareness Initiative, pages 3, 14, 13 and 16. |
+
+Both briefs recorded the model's `SearchOutlineTopics` and `SelectSlides` tool calls and the research and curation skills. Independent comparison against the pinned source PPTX files passed all four content pages in each of the three downloads. Reordering the desktop deck with “Move slide 4 to slide 2” persisted the expected order. The initial comparison found zero mobile slides or exports while the desktop guest already had a five-slide deck. The cookies were distinct, secure, HttpOnly and SameSite Strict. Neither browser submitted a login request. Tests used browser emulation for the mobile device.
+
+One early mobile status check did not establish model readiness during simultaneous startup. A repeat on mobile passed. A second simultaneous desktop/mobile check synchronized on the application's own session and history responses. Both browsers then reported GPT available in separate, empty workspaces. Both paid briefs ran sequentially.
+
+Before deployment the cumulative ledger held 192 attempts, USD 1.47079455 in measured usage and USD 1.69 held for unresolved older calls. The two guest briefs used four model calls and USD 0.04389600. After template switches, revision and fresh session checks the ledger held 196 attempts, USD 1.51469055 measured, USD 1.69 held and USD 1.79530945 available under the same USD 5 cap. Authentication, navigation, preview, export and template checks used zero model calls. No funds or attempts were reset.
+
+Render listed the Free PostgreSQL ledger as expiring on 29 December 2026 at 22:51 China Standard Time. If the database becomes unavailable, guest session creation and model spending fail closed. Continued service beyond that hosting date depends on preserving the database and its ledger. This release adds no paid infrastructure.
+
 ## Previous password-based release and rollback
 
 Production candidate `33d11f5` passed five- and ten-slide English browser runs, direct mobile sign-in, a same-edition replacement, Chinese five-slide generation and original/NSA/custom export. The Arabic ten-slide plan then exposed a publisher notes action with an empty relationship ID. The export's attribution check raised an exception before publication. On 4 December the operator restored the exact historical tree from `1342671` to the canonical public URL in Render deployment `dep-dc99pjc9v7es739morf0`. The original homepage, library and health returned HTTP 200 after rollback. The corrected validator ignores unrelated action references and still requires an external link to the expected publisher URL. A missing or unrelated URL fails verification. No source XML was removed to accommodate the check.
