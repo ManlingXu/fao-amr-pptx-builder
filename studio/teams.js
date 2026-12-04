@@ -95,36 +95,7 @@
   document.querySelectorAll('[data-view]').forEach(btn => { btn.onclick = () => setView(btn.dataset.view); });
   $('mobile-menu').onclick = () => $('sidebar').classList.toggle('open');
   function editionText() {
-    if (current.evidence_mode) return 'Local workspace · Verified original pages';
     return browserEdition ? 'Browser demo · Public source sample' : 'Local workspace · ' + (settings.model === 'openai' ? 'OpenAI selected' : settings.model === 'ollama' ? 'Ollama selected' : 'Offline retrieval');
-  }
-  let nativeReaderScripts;
-  async function inspectNative() {
-    const pane=el('div'), view=el('div',null,'native-slide-preview'), nav=el('div',null,'prev-next');
-    const status=el('small','Opening the original slides…');
-    pane.append(view,nav,status);showDialog('PPT Builder','Complete presentation preview',pane);
-    try {
-      const script=src=>new Promise((ok,fail)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=fail;document.head.append(s);});
-      if(!nativeReaderScripts) nativeReaderScripts=(async()=>{
-        await script('/api/preview-assets/jszip.min.js');
-        window.StudioTemplates ||= {ensureZip:async()=>window.JSZip};
-        await script('/api/preview-assets/deck-reader.js');
-      })().catch(err=>{nativeReaderScripts=null;throw err;});
-      await nativeReaderScripts;
-      const reader=await window.DeckReader.open(current.preview_pptx_url);
-      let at=0, alive=true;
-      const previous=button('Previous',()=>draw(at-1)), next=button('Next',()=>draw(at+1));
-      $('modal').addEventListener('close',()=>{alive=false;reader.close();},{once:true});
-      async function draw(n){
-        at=n;previous.disabled=next.disabled=true;
-        const {paper}=await reader.render(n);
-        if(!alive || n!==at)return;
-        view.replaceChildren(paper);previous.disabled=n===0;next.disabled=n===reader.count-1;
-        status.textContent='Slide '+(n+1)+' / '+reader.count;
-      }
-      const original=el('a','Open PowerPoint preview');original.href=current.preview_pptx_url;original.download='preview.pptx';
-      nav.append(previous,original,next);await draw(0);
-    }catch(err){status.textContent=err.message || 'The PowerPoint preview could not be rendered.';}
   }
   function summary() {
     $('setting-summary').textContent = settings.count + ' slides · ' + String(settings.language).toUpperCase() + ' · ' + settings.mode[0].toUpperCase() + settings.mode.slice(1);
@@ -145,7 +116,6 @@
   }
   function inspect(slides, tab = 'preview') {
     let index = 0;
-    const selected = new Set(slides.map(s => s.id));
     function render() {
       const body = el('div');
       const tabs = el('div',null,'detail-nav');
@@ -155,59 +125,22 @@
       body.append(tabs);
       if (tab === 'preview') {
         const s = slides[index], slide = el('div',null,'preview-slide');
-        const ar = s.display_language?.split('-')[0] === 'ar';
-        const heading=el('h3',s.title), passage=el('p',formatted(s.body || s.evidence));
-        heading.dir='auto'; passage.dir='auto';
-        const material=el('div',null,'preview-material');
-        material.append(passage);
-        if (current.evidence_mode && s.visual && s.visual_url?.startsWith('/api/preview/')) {
-          const figure=el('figure'), img=el('img');
-          img.src=s.visual_url; img.alt=s.visual.credit;
-          figure.append(img,el('figcaption',s.visual.credit)); material.append(figure);
-        }
-        slide.append(el('small',(ar ? 'الشريحة ' : 'SLIDE ')+(index+1)+' / '+slides.length), heading, material);
+        slide.append(el('small','SLIDE '+(index+1)+' / '+slides.length), el('h3',s.title), el('p',formatted(s.body || s.evidence)));
         const pager = el('div',null,'prev-next');
         const prev = button('Previous', () => { index--; render(); }); prev.disabled = index === 0;
         const next = button('Next', () => { index++; render(); }); next.disabled = index === slides.length-1;
         pager.append(prev,el('small','Content preview'),next);
         body.append(slide,pager); detailText(body,'Speaker notes',s.notes);
-        detailText(body,'Source', [s.source,s.page ? 'Original page '+s.page : ''].filter(Boolean));
+        detailText(body,'Source', [s.source,s.page ? 'Original slide '+s.page : ''].filter(Boolean));
       } else if (tab === 'sources') {
         slides.forEach((s,i) => {
           const d = el('details',null,'list-detail'); d.open = i === 0;
           d.append(el('summary',(i+1)+'. '+s.title));
-          detailText(d,'Source',s.source); detailText(d,'Original page',s.page); detailText(d,'Issued',s.issued); detailText(d,'Evidence',s.evidence); detailText(d,'Method',s.method);
-          if (current.evidence_mode) {
-            detailText(d,'Source SHA-256',s.source_sha256);
-            for (const claim of s.claims || []) {
-              const block=el('details',null,'list-detail');
-              block.append(el('summary',claim.basis==='verbatim'?'Verbatim passage':'Native field transcription'));
-              for (const ref of claim.references) {
-                detailText(block,ref.kind+' · '+ref.field,ref.excerpt);
-                detailText(block,'Object',ref.object_id);
-              }
-              d.append(block);
-            }
-            if(s.visual) detailText(d,'Original picture',[s.visual.credit,s.visual.license,s.visual.asset_sha256]);
-            const label=el('label',null,'source-page-choice'), check=el('input');
-            check.type='checkbox'; check.checked=selected.has(s.id);
-            check.onchange=()=>{if(check.checked)selected.add(s.id);else selected.delete(s.id);};
-            label.append(check,document.createTextNode(' Include this original page'));d.append(label);
-          }
+          detailText(d,'Source',s.source); detailText(d,'Original slide',s.page); detailText(d,'Issued',s.issued); detailText(d,'Evidence',s.evidence); detailText(d,'Method',s.method);
           const href = safeLink(s.url);
           if (href) { const a = el('a','Open source ↗'); a.href=href; a.target='_blank'; a.rel='noopener noreferrer'; d.append(a); }
           body.append(d);
         });
-        if(current.evidence_mode) body.append(button('Use selected pages',async () => {
-          const selection=slides.filter(s=>selected.has(s.id)).map(s=>({source_id:s.source_id,source_sha256:s.source_sha256,page_number:s.page}));
-          if(!selection.length){info('Select at least one original page.');return;}
-          if(busy)return;
-          close();showWorking(true);
-          try{
-            const next=await api('POST','/api/chat',{message:current.topic,selection});
-            transcript.push({role:'assistant',text:next.reply});applyState(next);storeMessages();
-          }catch(err){info(err.message);}finally{showWorking(false);}
-        }));
       } else {
         body.append(el('p','These checks describe the outline currently on screen. Generating the PowerPoint also produces a downloadable QA report.'));
         for (const [label,test] of [['Slide title',s=>s.title],['Source attribution',s=>s.source],['Original slide number',s=>Number(s.page)>0],['Evidence excerpt',s=>formatted(s.evidence).trim()],['Speaker notes',s=>formatted(s.notes).trim()]]) {
@@ -277,45 +210,16 @@
       thread.append(item.row);
       if (turn.role !== 'user' && !turn.problem) lastBody=item.body;
     }
-    if ((current.storyline?.length || current.slides?.length || current.versions?.length || current.warnings?.length) && !lastBody) {
+    if ((current.slides?.length || current.versions?.length || current.warnings?.length) && !lastBody) {
       const item=bubble('assistant',current.reply || 'Your current draft'); thread.append(item.row); lastBody=item.body;
-    }
-    if (lastBody && current.storyline?.length) {
-      const card=el('section',null,'result-card');
-      card.append(el('h3','Planned source pages'));
-      const list=el('ol',null,'slide-list');
-      for(const page of current.storyline){
-        const item=el('li'), details=el('details');
-        details.append(el('summary',page.pageTitle+' · '+(page.outputPosition?'Editable slide '+page.outputPosition:'Source review')));
-        const source=page.sourceTitle+' · original page '+page.page;
-        const link=safeLink(page.sourceUrl);
-        if(link){
-          const anchor=el('a',source);anchor.href=link;anchor.target='_blank';anchor.rel='noopener noreferrer';
-          details.append(anchor);
-        }else details.append(el('p',source));
-        detailText(details,'Why selected',page.selectionReason);
-        detailText(details,'Whole-slide reuse',page.reuseStatus);
-        if(page.technicalStatus) detailText(details,'Native copy',page.technicalStatus);
-        if(page.rightsStatus) detailText(details,'Rights',page.rightsStatus);
-        if(page.reviewStatus) detailText(details,'Review',page.reviewStatus);
-        if(page.intendedUse) detailText(details,'Intended use',page.intendedUse);
-        detailText(details,'Source ID',page.sourceId);
-        detailText(details,'Edition (SHA-256)',page.sourceSha256);
-        item.append(details);list.append(item);
-      }
-      card.append(list,el('small','Use “explain planned page 1” or “move planned page 2 to planned page 1” to review this plan.','hint'));
-      lastBody.append(card);
     }
     if (lastBody && current.slides?.length) {
       const card=el('div',null,'result-card'), actions=el('div',null,'result-actions'), slides=current.slides;
-      const outline=current.cover?[current.cover,...slides]:slides;
-      card.append(el('h3',current.storyline?.length?'Editable PowerPoint outline':'Presentation outline'),el('div',[outline.length+' slides',settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
-      const alternatives=slides.filter(s=>s.selection_type==='editable alternative');
-      if(alternatives.length) card.append(el('p','Editable alternatives for planned pages awaiting review: '+alternatives.map(s=>'slide '+s.output_position+' · '+s.title).join(', ')));
-      const ol=el('ol',null,'slide-list'); outline.slice(0,3).forEach(s=>ol.append(el('li',s.title))); card.append(ol);
+      card.append(el('h3','Presentation outline'),el('div',[slides.length+' slides',settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
+      const ol=el('ol',null,'slide-list'); slides.slice(0,3).forEach(s=>ol.append(el('li',s.title))); card.append(ol);
       if(slides.length>3) card.append(el('small','+'+(slides.length-3)+' more in preview','hint'));
       const make=button('Generate PowerPoint',()=>requestTurn(true),'inline-btn primary','slide'); make.dataset.busy='true'; make.disabled=busy;
-      actions.append(make,button('Preview',()=>current.preview_pptx_url?inspectNative():inspect(slides),'inline-btn'),button('Sources & checks',()=>inspect(slides,'sources'),'inline-btn'));
+      actions.append(make,button('Preview',()=>inspect(slides),'inline-btn'),button('Sources & checks',()=>inspect(slides,'sources'),'inline-btn'));
       card.append(actions); lastBody.append(card);
     }
     if (lastBody) {
@@ -337,8 +241,7 @@
   function applyState(next) {
     current=next || {};
     settings={...defaults,...settings,...current.settings};
-    if (session.nativeAgent) settings.model='openai';
-    else if (settings.model==='openai' && !session.modelAvailable) settings.model='offline';
+    if (settings.model==='openai' && !session.modelAvailable) settings.model='offline';
     renderThread();
   }
   async function requestTurn(generate = false) {
@@ -383,9 +286,7 @@
     const lang=selectField('Output language',langOptions,settings.language,grid);
     const audience=field('Audience','text',settings.audience,grid);audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';
     const year=field('Earliest source year','number',settings.min_year,grid);year.min=1900;year.max=2099;year.placeholder='Any year';
-    const modes=current.evidence_mode ? [['hybrid','Original slides'],['compilation','Compilation'],['reconstruction','Editable excerpts']] :
-      [['hybrid','Hybrid'],['compilation','Compilation'],['reconstruction','Reconstruction']];
-    const mode=selectField('Generation mode',modes,settings.mode,grid);
+    const mode=selectField('Generation mode',[['hybrid','Hybrid'],['compilation','Compilation'],['reconstruction','Reconstruction']],settings.mode,grid);
     const templates=[['original','Standard'],['field','Field briefing · Warm']];
     if(!browserEdition) templates.push(['custom','Upload a template…']);
     const template=selectField('PowerPoint template',templates,settings.template,grid);
@@ -397,7 +298,7 @@
       template.onchange=()=>{upload.parentElement.hidden=template.value!=='custom';};
     }
     const models=[['offline','Offline · Slide retrieval']];
-    if(!browserEdition&&!current.evidence_mode) models.push(['ollama','Ollama · Local model']);
+    if(!browserEdition) models.push(['ollama','Ollama · Local model']);
     if(session.modelAvailable&&!browserEdition)models.push(['openai','OpenAI · Metered API']);
     const model=selectField('Model',models,settings.model,grid,true);
     const note=el('p','', 'form-note');
@@ -405,8 +306,7 @@
       const descriptions=browserEdition
         ? {hybrid:'Alternates source briefs and rewritten evidence in the public sample.',compilation:'Uses source-brief layouts tied to the original slide numbers.', reconstruction:'Builds new editable slides from the public evidence summaries.'}
         : {hybrid:'Combines source slides and reconstructed content when the source files support it.',compilation:'Prioritizes original slide content and visuals.',reconstruction:'Rebuilds editable slides from the retrieved evidence.'};
-      note.textContent=current.evidence_mode ? (mode.value==='reconstruction'?'Builds editable slides from original-language excerpts.':'Reuses complete original PowerPoint slides and their speaker notes.') :
-        descriptions[mode.value]+' '+(model.value==='openai'?'Selected requests use the host’s API budget.':model.value==='ollama'?'Requires Ollama running on the host.':browserEdition?'English and Chinese are available.':'Offline output follows the languages available in the source material.');
+      note.textContent=descriptions[mode.value]+' '+(model.value==='openai'?'Selected requests use the host’s API budget.':model.value==='ollama'?'Requires Ollama running on the host.':browserEdition?'English and Chinese are available.':'Offline output follows the languages available in the source material.');
     }; modeDescription();model.onchange=modeDescription;mode.onchange=modeDescription;
     const formError=el('p',null,'error-msg');formError.setAttribute('role','alert');
     const footer=el('div',null,'form-foot');

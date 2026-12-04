@@ -14,7 +14,6 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.client import IncompleteRead
 from pathlib import Path, PureWindowsPath
-from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
@@ -28,7 +27,6 @@ FIELDS = ("id", "title", "source_page", "download_url")
 CREDIT_FIELDS = ("author", "license", "issued", "publisher", "sector", "topic", "series", "language", "training_country", "evidence_slide")
 VERIFIED_FIELDS = (*FIELDS, *CREDIT_FIELDS, "zip_member", "sha256", "slide_count")
 SHA256 = re.compile(r"[0-9a-f]{64}")
-_publish_blob = Lock()
 
 
 def read_catalog(path: Path) -> list[dict]:
@@ -166,12 +164,7 @@ def download_deck(row, opener, cache, temporary, reuse_dirs=()):
     count = len(deck.slides)
     if not count:
         raise ValueError("PowerPoint has no slides")
-    blob = cache / (checksum + ".pptx")
-    # Different publishers can return identical bytes concurrently. Keep the
-    # immutable blob already in use by readers, including Windows hard links.
-    with _publish_blob:
-        if not blob.is_file() or digest(blob) != checksum:
-            path.replace(blob)
+    path.replace(cache / (checksum + ".pptx"))
     new_receipt = temporary / (row["id"] + ".receipt")
     new_receipt.write_text(json.dumps({"sha256": checksum, "slide_count": count}), encoding="utf-8")
     new_receipt.replace(receipt)
@@ -195,26 +188,13 @@ def publisher_lock(cache):
         yield
 
 
-def fetch_catalog(catalog, corpus_dir, *, limit=None, workers=3, opener=urlopen, reuse_dirs=(), progress=None,
-                  selection=None):
+def fetch_catalog(catalog, corpus_dir, *, limit=None, workers=3, opener=urlopen, reuse_dirs=(), progress=None):
     if limit is not None and limit < 1:
         raise ValueError("--limit must be positive")
     if not 1 <= workers <= 12:
         raise ValueError("--workers must be between 1 and 12")
     catalog_hash = digest(catalog)
-    rows = read_catalog(catalog)
-    if selection is not None:
-        if not isinstance(selection, dict) or not selection:
-            raise ValueError("Selection must map source IDs to pinned editions")
-        rows = [row for row in rows if row["id"] in selection]
-        if len(rows) != len(selection):
-            raise ValueError("Selection contains unknown source IDs")
-        for row in rows:
-            entry = selection[row["id"]]
-            if (not isinstance(entry, dict) or not SHA256.fullmatch(row["sha256"])
-                    or entry.get("sha256") != row["sha256"]):
-                raise ValueError(f"Selection digest differs from catalogue for {row['id']}")
-    rows = rows[:limit]
+    rows = read_catalog(catalog)[:limit]
     if digest(catalog) != catalog_hash:
         raise ValueError("Catalogue changed while being read. Please retry.")
     cache = corpus_dir / ".cache"
@@ -288,13 +268,10 @@ def main():
     parser.add_argument("--catalog", type=Path, default=ROOT / "examples" / "public_corpus" / "catalog.csv")
     parser.add_argument("--corpus-dir", type=Path, default=ROOT / ".local" / "public-corpus")
     parser.add_argument("--limit", type=int, help="Fetch only the first N catalogue rows")
-    parser.add_argument("--selection", type=Path, help="Only fetch editions in this pinned selection JSON")
     parser.add_argument("--workers", type=int, default=3, help="Concurrent downloads (default 3)")
     args = parser.parse_args()
     try:
-        selection = json.loads(args.selection.read_text(encoding="utf-8")) if args.selection else None
-        report = fetch_catalog(args.catalog, args.corpus_dir, limit=args.limit, workers=args.workers,
-                               selection=selection)
+        report = fetch_catalog(args.catalog, args.corpus_dir, limit=args.limit, workers=args.workers)
     except (ValueError, OSError) as exc:
         parser.exit(2, f"{exc}\n")
     print(

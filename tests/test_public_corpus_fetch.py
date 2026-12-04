@@ -14,21 +14,6 @@ from scripts.fetch_public_corpus import FIELDS, fetch_catalog, publisher_lock
 FIXTURES = Path(__file__).parents[1] / "data" / "presentations"
 
 
-def test_pinned_pilot_selection_skips_unselected_urls_and_rejects_changed_edition(tmp_path):
-    data = (FIXTURES / "One_Health_Methodology.pptx").read_bytes()
-    checksum = hashlib.sha256(data).hexdigest()
-    catalog = tmp_path / "catalog.csv"
-    write_catalog(catalog, [("unused", "unused", checksum), ("chosen", "chosen", checksum)])
-    selection = {"chosen": {"sha256": checksum, "pages": [1]}}
-    def serve(request, *, timeout):
-        assert urlsplit(request.full_url).path == "/chosen"
-        return Response(data)
-    assert fetch_catalog(catalog, tmp_path / "pilot", selection=selection, opener=serve)["verified"] == 1
-    selection["chosen"]["sha256"] = "0" * 64
-    with pytest.raises(ValueError, match="digest"):
-        fetch_catalog(catalog, tmp_path / "pilot", selection=selection, opener=serve)
-
-
 class Response(BytesIO):
     def __init__(self, data, headers=None):
         super().__init__(data)

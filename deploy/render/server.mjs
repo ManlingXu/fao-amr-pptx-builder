@@ -1,10 +1,9 @@
 import http from 'node:http';
-import {timingSafeEqual} from 'node:crypto';
-import { open, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { leadershipRoute, nativeTeamsAdapter, operatorRoute } from './native-teams.mjs';
+import { createDatabase } from './db.mjs';
 
 const libraryPath = /^\/(?:library\/?$|(?:sources|evidence|coverage|build|assets)(?:\/|$)|api\/(?:v1(?:\/|$)|health$|mcp$)|mcp$|openapi(?:-v2)?\.json$|mcp-connector\.swagger\.json$|robots\.txt$|sitemap\.xml$|404\.html$)/;
 const allowedHeaders = ['accept','accept-language','content-type','content-length','cookie','origin','sec-fetch-site','if-none-match','idempotency-key','mcp-protocol-version','mcp-method','mcp-name','mcp-session-id','last-event-id','authorization'];
@@ -37,31 +36,13 @@ export function createBindings(config, database, migrations) {
   };
 }
 
-export function createWebServer({origin,studio,library,bindings,nativeTeams=null,sealedCapsule=null}) {
+export function createWebServer({origin,studio,library,bindings}) {
   const canonical = new URL(origin);
   return http.createServer({headersTimeout:15_000, requestTimeout:90_000}, async (input, output) => {
     const fail = (code,message) => { output.writeHead(code,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}); output.end(message); };
     try {
-      if (input.url === '/healthz' && (input.method === 'GET' || input.method === 'HEAD')) {
-        if (nativeTeams && !await nativeTeams.ready()) return fail(503,'Evidence service warming or unavailable');
-        output.writeHead(200,{'cache-control':'no-store'});
-        output.end('ok');
-        return;
-      }
+      if (input.url === '/healthz' && (input.method === 'GET' || input.method === 'HEAD')) { output.writeHead(200,{'cache-control':'no-store'}); output.end('ok'); return; }
       if (input.headers.host?.toLowerCase() !== canonical.host.toLowerCase()) return fail(421,'Unknown host');
-      if (sealedCapsule && input.url.startsWith('/stage-capsule/')) {
-        if (!['GET','HEAD'].includes(input.method) || input.url !== '/stage-capsule/'+sealedCapsule.sha) {
-          return fail(404,'Unknown staging capsule');
-        }
-        const file = await open(sealedCapsule.file);
-        try {
-          output.writeHead(200,{'content-length':(await file.stat()).size,
-            'content-type':'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff'});
-          if (input.method === 'HEAD') output.end();
-          else await pipeline(file.createReadStream(),output);
-        } finally { await file.close(); }
-        return;
-      }
       if (!/^\/(?!\/)/.test(input.url) || input.url.includes('\\')) return fail(400,'Invalid request path');
       let u = new URL(input.url, canonical.origin);
       const studioEvidenceAsset = ['/evidence/notes.json','/evidence/knowledge.mjs'].includes(u.pathname);
@@ -73,26 +54,11 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
         const value = input.headers[name];
         if (typeof value === 'string') headers.set(name,value);
       }
-      if (nativeTeams && !libraryRequest && operatorRoute(input.method, u) &&
-          typeof input.headers['x-amr-evaluation'] === 'string') {
-        headers.set('x-amr-evaluation',input.headers['x-amr-evaluation']);
-      }
-      const offered = input.headers['x-amr-leadership-gateway'];
-      if (offered !== undefined && nativeTeams && leadershipRoute(input.method, u)) {
-        const expected = process.env.PPT_LEADERSHIP_GATEWAY_TOKEN || '';
-        const a = Buffer.from(typeof offered === 'string' ? offered : '');
-        const b = Buffer.from(expected);
-        if (expected.trim().length < 32 || a.length !== b.length || !timingSafeEqual(a,b)) {
-          return fail(403,'Unknown leadership gateway');
-        }
-        headers.set('x-amr-leadership-gateway',expected);
-      }
       // Only the configured origin defines the public scheme/host. Address headers
       // supplied by the visitor never become trusted quota identities.
       const hasBody = input.method !== 'GET' && input.method !== 'HEAD';
       const request = new Request(u,{method:input.method,headers,...(hasBody ? {body:Readable.toWeb(input),duplex:'half'} : {})});
-      const nativeResponse = nativeTeams ? await nativeTeams(request) : null;
-      const response = nativeResponse || (libraryRequest ? await library.fetch(request) : await studio.fetch(request,u.pathname.startsWith('/api/live/') ? await bindings() : {},{}));
+      const response = libraryRequest ? await library.fetch(request) : await studio.fetch(request,u.pathname.startsWith('/api/live/') ? await bindings() : {},{});
       output.statusCode = response.status;
       for (const [key,value] of response.headers) if (key !== 'set-cookie') output.setHeader(key,value);
       const cookies = response.headers.getSetCookie();
@@ -109,12 +75,7 @@ export function createWebServer({origin,studio,library,bindings,nativeTeams=null
 async function main(){
   const port = Number(process.env.PORT || 10000);
   const origin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${port}`;
-  const {default:studio} = await import('./built/studio.mjs');
-  // The standalone evidence library is large. Teams native sessions can start
-  // and render a PowerPoint before any visitor opens the library.
-  const library = process.env.PPT_NATIVE_TEAMS_UPSTREAM
-    ? {async fetch(request) { return (await import('./built/library.mjs')).default.fetch(request); }}
-    : (await import('./built/library.mjs')).default;
+  const [{default:studio},{default:library}] = await Promise.all([import('./built/studio.mjs'),import('./built/library.mjs')]);
   const canonical = new URL(origin).origin;
   // Both tools are in this process. Use the same published API without sending
   // publisher lookups through the hosting provider's external ingress.
@@ -127,23 +88,11 @@ async function main(){
     return nativeFetch(input,init);
   };
   let database;
-  try {
-    if (process.env.DATABASE_URL) {
-      const {createDatabase} = await import('./db.mjs');
-      database = createDatabase({connectionString:process.env.DATABASE_URL});
-    }
-  }
+  try { if (process.env.DATABASE_URL) database = createDatabase({connectionString:process.env.DATABASE_URL}); }
   catch { console.warn('The request database is not configured. Live GPT is paused.'); }
   const migrations = await Promise.all(['0000_live_quota.sql','0001_recent_turns.sql'].map(name =>
     readFile(new URL('./vendor/studio/drizzle/'+name,import.meta.url),'utf8')));
-  const nativeTeams=nativeTeamsAdapter(process.env.PPT_NATIVE_TEAMS_UPSTREAM,origin);
-  if(nativeTeams && !['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname)
-      && !process.env.PPT_STUDIO_USER_PASSWORD && process.env.PPT_STUDIO_PUBLIC_GUESTS !== '1'){
-    throw Error('Configure a guest password or explicitly enable public offline Teams sessions.');
-  }
-  const sealedSha = process.env.PPT_STAGE_SEALED_SHA256 || '';
-  const sealedCapsule = nativeTeams && /^[a-f0-9]{64}$/.test(sealedSha) ? {sha:sealedSha,file:'/app/staging.sealed'} : null;
-  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migrations),nativeTeams,sealedCapsule});
+  const server = createWebServer({origin,studio,library,bindings:createBindings(process.env,database,migrations)});
   server.listen(port,'0.0.0.0',()=>console.log(`Studio listening on port ${port}`));
   const stop = () => server.close(async ()=> { await database?.close(); });
   process.once('SIGTERM',stop);process.once('SIGINT',stop);

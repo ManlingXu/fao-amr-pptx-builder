@@ -2,7 +2,6 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const browserEdition = window.BROWSER_EDITION === true;
-  const nativeTeams = window.NATIVE_TEAMS === true;
   const live = browserEdition ? window.liveStudio : null;
   const defaults = {count: 5, mode: 'hybrid', template: browserEdition ? 'briefing' : 'original', language: 'en', audience: '', min_year: null, model: 'offline'};
   const suggestions = [
@@ -127,7 +126,6 @@
       return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
     } catch { return ''; }
   }
-  const pendingTurns=new Map();
   async function api(method, path, body) {
     if (browserEdition) {
       if(live&&!live.offlineSelected){
@@ -144,28 +142,12 @@
       if((path==='/api/chat'||path==='/api/export')&&body?.settings?.template==='custom')await usePrepared(body.settings);
       return live?live.offline(method,path,body):window.browserAPI(method,path,body);
     }
-    let pendingKey;
-    if(session.role==='leadership' && method==='POST' && ['/api/chat','/api/export'].includes(path)){
-      const inputs=new TextEncoder().encode(JSON.stringify([path,body]));
-      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',inputs)),b=>b.toString(16).padStart(2,'0')).join('');
-      pendingKey='ppt-builder.leadership.pending.'+session.sessionId+'.'+hash;
-      let id=pendingTurns.get(pendingKey);
-      try{id ||= sessionStorage.getItem(pendingKey);}catch{}
-      id ||= crypto.randomUUID();
-      pendingTurns.set(pendingKey,id);
-      try{sessionStorage.setItem(pendingKey,id);}catch{}
-      body={...body,requestId:id};
-    }
     const response = await fetch(path, {method, credentials: 'same-origin', cache:'no-store', headers:body ? {'Content-Type':'application/json'} : {}, body:body ? JSON.stringify(body) : undefined});
     if (!response.headers.get('content-type')?.includes('application/json')) throw Error('The presentation service is unavailable. Please try again.');
     const data = await response.json();
     if (!response.ok) {
       const error = Error(typeof data.detail === 'string' ? data.detail : data.error || 'The request could not be completed.');
       error.status = response.status; throw error;
-    }
-    if(pendingKey){
-      pendingTurns.delete(pendingKey);
-      try{sessionStorage.removeItem(pendingKey);}catch{}
     }
     return data;
   }
@@ -188,11 +170,6 @@
   document.querySelectorAll('[data-view]').forEach(btn => { btn.onclick = () => setView(btn.dataset.view); });
   $('mobile-menu').onclick = () => $('sidebar').classList.toggle('open');
   function editionText() {
-    if(nativeTeams){
-      if(session.leadershipGateway) return session.authenticated?'Leadership review · GPT-6.2 Sol':'Leadership review';
-      if(session.personalTrial) return 'Personal AI test · '+session.personalTrial.remainingTurns+' reasoning turns remaining';
-      return session.nativeAgent?'Teams staging · OpenAI evaluation':'Teams · Offline retrieval';
-    }
     if(live&&!live.offlineSelected)return live.active?'Live GPT · Source-linked answers':'Live GPT · Waiting for connection';
     return browserEdition ? 'Offline demo · Public source sample' : 'Local workspace · ' + (settings.model === 'openai' ? 'OpenAI selected' : settings.model === 'ollama' ? 'Ollama selected' : 'Offline retrieval');
   }
@@ -350,25 +327,6 @@
   }
   async function previewVersion(version){
     if(!version?.files?.pptx){info('Generate a PowerPoint to open its full preview.');return;}
-    if(nativeTeams){
-      const preview=version.id==='preview';
-      const rows=preview?version.rows:await fetch(version.files.sources,{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Source report unavailable.');return r.json();});
-      const sources=rows.map(row=>({...row,source:row.source||row.deckTitle,page:row.page||row.original_page,
-        sourceId:row.source_id,sourceSha256:row.source_sha256,citationUrl:row.url||row.sourcePage}));
-      const view={...version,rows:sources,template:version.template==='original'?'briefing':version.template};
-      await window.DeckReview.show(view,preview?async(id,choice,file)=>{
-        if(file){
-          const upload=await fetch('/api/template',{method:'POST',credentials:'same-origin',
-            headers:{'Content-Type':'application/octet-stream'},body:file});
-          if(!upload.ok)throw Error('This PowerPoint template could not be used.');
-        }
-        const next=await api('POST','/api/export',{template:choice.template==='briefing'?'original':choice.template});
-        applyState(next);storeMessages();
-        const saved=next.versions.at(-1);
-        return {...saved,rows:sources,template:choice.template};
-      }:null);
-      return;
-    }
     await window.DeckReview.show(version,async(id,choice,file)=>{
       if(file){await live.setTemplate(file);prepared=await window.preparedTemplate.save(file,{cover:false,closing:false});loadedPreparedId=prepared.id;}
       if(choice.template==='custom'){
@@ -381,13 +339,6 @@
   }
   async function previewCurrent(){
     if(busy)return;
-    if(nativeTeams&&current.preview_pptx_url){
-      const rows=current.cover?[{kind:"cover",title:current.cover.title||current.topic},...current.slides]:current.slides;
-      try{await previewVersion({id:'preview',template:current.settings?.template||settings.template,rows,slide_count:rows.length,
-        filename:'Presentation-preview.pptx',files:{pptx:current.preview_pptx_url}});}
-      catch(error){info(error.message);}
-      return;
-    }
     let v=current.versions?.at(-1);
     const matches=version=>version?.template===settings.template&&version.language===settings.language&&
       (settings.template!=='custom'||version.preparedId===settings.preparedId)&&
@@ -403,7 +354,7 @@
     const hasRows=window.SlideSources&&Array.isArray(v.rows)&&v.rows.length;
     const countText=hasRows?quantity(v.slide_count,'output slide'):slideCountLabel(v.slide_count);
     box.append(el('h3','Presentation · '+v.id),el('small',[countText,browserEdition?(v.template==='custom'?'Private template':templateLabel(v.template)):v.template,v.language?.toUpperCase()].filter(Boolean).join(' · ')));
-    if((browserEdition||nativeTeams)&&v.files?.pptx)box.append(button('Preview this version',()=>previewVersion(v).catch(error=>info(error.message)),'inline-btn','slide'));
+    if(browserEdition&&v.files?.pptx)box.append(button('Preview this version',()=>previewVersion(v),'inline-btn','slide'));
     box.append(downloadLinks(v));
     if(hasRows){const sources=versionSources(v);if(sources)box.append(sources);}
     row.append(avatar(),box);
@@ -474,46 +425,16 @@
       thread.append(item.row);
       if (turn.role !== 'user' && !turn.problem) lastBody=item.body;
     }
-    if ((current.storyline?.length || current.slides?.length || current.versions?.length || current.warnings?.length) && !lastBody) {
+    if ((current.slides?.length || current.versions?.length || current.warnings?.length) && !lastBody) {
       const item=bubble('assistant',current.reply || 'Your current draft'); thread.append(item.row); lastBody=item.body;
-    }
-    if (lastBody && current.storyline?.length) {
-      const card=el('section',null,'result-card');
-      card.append(el('h3','Planned source pages'));
-      const list=el('ol',null,'slide-list');
-      for(const page of current.storyline){
-        const item=el('li'), details=el('details');
-        details.append(el('summary',page.pageTitle+' · '+(page.outputPosition?'Editable slide '+page.outputPosition:'Source review')));
-        const source=page.sourceTitle+' · original page '+page.page;
-        const link=safeLink(page.sourceUrl);
-        if(link){
-          const anchor=el('a',source);anchor.href=link;anchor.target='_blank';anchor.rel='noopener noreferrer';
-          details.append(anchor);
-        }else details.append(el('p',source));
-        detailText(details,'Why selected',page.selectionReason);
-        detailText(details,'Whole-slide reuse',page.reuseStatus);
-        if(page.technicalStatus) detailText(details,'Native copy',page.technicalStatus);
-        if(page.rightsStatus) detailText(details,'Rights',page.rightsStatus);
-        if(page.reviewStatus) detailText(details,'Review',page.reviewStatus);
-        if(page.intendedUse) detailText(details,'Intended use',page.intendedUse);
-        detailText(details,'Source ID',page.sourceId);
-        detailText(details,'Edition (SHA-256)',page.sourceSha256);
-        item.append(details);list.append(item);
-      }
-      card.append(list,el('small','Use “explain planned page 1” or “move planned page 2 to planned page 1” to review this plan.','hint'));
-      lastBody.append(card);
     }
     if (lastBody && current.slides?.length && current.showDraft!==false) {
       const card=el('div',null,'result-card'), actions=el('div',null,'result-actions'), slides=current.slides;
-      card.append(el('h3',current.storyline?.length?'Editable PowerPoint outline':'Presentation outline'),el('div',[slideCountLabel(slides.length+(current.cover?1:0)),browserEdition?templateLabel(settings.template):settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
-      const alternatives=slides.filter(s=>s.selection_type==='editable alternative');
-      if(alternatives.length) card.append(el('p','Editable alternatives for planned pages awaiting review: '+alternatives.map(s=>'slide '+s.output_position+' · '+s.title).join(', ')));
+      card.append(el('h3','Presentation outline'),el('div',[slideCountLabel(slides.length),browserEdition?templateLabel(settings.template):settings.mode,settings.audience].filter(Boolean).join(' · '),'stats-line'));
       const ol=el('ol',null,'slide-list'); slides.slice(0,3).forEach(s=>ol.append(el('li',s.title))); card.append(ol);
       if(slides.length>3) card.append(el('small','+'+(slides.length-3)+' more in preview','hint'));
       const make=button('Generate PowerPoint',()=>requestTurn(true),'inline-btn primary','slide'); make.dataset.busy='true'; make.disabled=busy;
-      if(nativeTeams&&current.preview_pptx_url){
-        actions.append(button('Preview full PowerPoint',previewCurrent,'inline-btn primary','slide'),make);
-      }else if(browserEdition){
+      if(browserEdition){
         const full=button('Preview full PowerPoint',previewCurrent,'inline-btn primary','slide');full.dataset.busy='true';full.disabled=busy;
         actions.append(full,button('Review outline',()=>inspect(slides),'inline-btn'));
       }else actions.append(make,button('Preview',()=>inspect(slides),'inline-btn'));
@@ -542,9 +463,6 @@
     if(key) try {sessionStorage.removeItem(key);} catch {}
   }
   function applyState(next) {
-    if(nativeTeams && typeof next.nativeAgent==='boolean'){
-      session={...session,nativeAgent:next.nativeAgent,modelAvailable:next.nativeAgent,personalTrial:next.personalTrial};
-    }
     current=next || {};
     settings={...defaults,...settings,...current.settings,...(!current.topic&&!current.awaitingTopic&&!current.pendingBrief?restoreSetup():{})};
     if(browserEdition){
@@ -557,8 +475,7 @@
       settings.mode='hybrid';settings.min_year=null;
     }
     if(live?.active)settings.model='live';
-    if (session.nativeAgent) settings.model='openai';
-    else if (settings.model==='openai' && !session.modelAvailable) settings.model='offline';
+    if (settings.model==='openai' && !session.modelAvailable) settings.model='offline';
     renderThread();
   }
   async function requestTurn(generate = false) {
@@ -642,7 +559,7 @@
       }
       if(t.value==='custom'&&!prepared){problem.textContent='Select a .pptx or .potx file.';upload.focus();return null;}
       const selected=t.value==='custom'?prepared:null;
-      return {...defaults,count:Number(count.value),countExact:true,language,audience:audience.value.trim(),template:currentPreset(t.value),model:session.nativeAgent?'openai':live?.active?'live':'offline',
+      return {...defaults,count:Number(count.value),countExact:true,language,audience:audience.value.trim(),template:currentPreset(t.value),model:live?.active?'live':'offline',
         preparedId:selected?.id||'',templateCover:!!selected?.cover,templateClosing:!!selected?.closing};
     }
     const stencil=el('p',null,'prepared-card-note');
@@ -700,15 +617,14 @@
     const audience=field('Audience','text',settings.audience,grid);audience.maxLength=160;audience.placeholder='e.g. Veterinary officers';
     const year=field('Earliest source year','number',settings.min_year,grid);year.min=1900;year.max=2099;year.placeholder='Any year';
     const mode=selectField('Generation mode',[['hybrid','Hybrid'],['compilation','Compilation'],['reconstruction','Reconstruction']],settings.mode,grid);
-    const templates=nativeTeams?[['original','Source format'],['nsa','NSA template']]:[['original','Standard'],['field','Field briefing · Warm']];
+    const templates=[['original','Standard'],['field','Field briefing · Warm']];
     templates.push(['custom','Upload a template…']);
     const template=selectField('PowerPoint template',templates,settings.template,grid);
     const upload=field('Template file (.pptx)','file','',grid,true);
-    upload.accept='.pptx,.potx,application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    upload.accept='.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation';
     upload.parentElement.hidden=template.value!=='custom';
     template.onchange=()=>{upload.parentElement.hidden=template.value!=='custom';};
-    const models=[['offline','Offline · Slide retrieval']];
-    if(!nativeTeams)models.push(['ollama','Ollama · Local model']);
+    const models=[['offline','Offline · Slide retrieval'],['ollama','Ollama · Local model']];
     if(session.modelAvailable)models.push(['openai','OpenAI · Metered API']);
     const model=selectField('Model',models,settings.model,grid,true);
     const note=el('p','', 'form-note');
@@ -761,34 +677,21 @@
   function loginDialog() {
     const form=el('form'),grid=el('div',null,'form-grid'),error=el('p',null,'error-msg');
     error.setAttribute('role','alert');
-    const leadership=!!session.leadershipGateway;
-    const role=nativeTeams?{value:leadership?'leadership':'user'}:selectField('Your role',[['user','Participant'],['developer','Developer']], 'user',grid,true);
-    const access=nativeTeams&&!leadership?selectField('Session type',[
-      ['offline','Offline workspace'],['personal','Personal AI trial']
-    ],'offline',grid,true):null;
+    const role=selectField('Your role',[['user','Participant'],['developer','Developer']], 'user',grid,true);
     const pw=field('Access password','password','',grid,true);pw.required=true;pw.autocomplete='current-password';
     const footer=el('div',null,'form-foot'),submit=el('button','Sign in','regular-btn primary');submit.type='submit';
-    const hint=el('p',leadership?'Use your leadership password to open a private presentation workspace with GPT-6.2 Sol.':'Enter the access password provided by the person running this demo.');
-    if(access){
-      access.onchange=()=>{
-        hint.textContent=access.value==='personal'
-          ? 'Use the personal trial password only when your offer is active. Signing in starts its 45-minute window for up to four reasoning turns.'
-          : 'Use the participant password for offline search, preview and PowerPoint export. To use GPT-6.2 Sol, open your private owner access page on the prepared computer.';
-      };
-      access.onchange();
-    }
-    form.append(hint,grid,error,footer);footer.append(submit);
+    form.append(el('p','Enter the access password provided by the person running this demo.'),grid,error,footer);footer.append(submit);
     form.onsubmit=async e=>{
       e.preventDefault();submit.disabled=true;
       try {
-        const s=await api('POST','/api/login',{role:role.value,password:pw.value,...(access?{participantOnly:access.value==='offline',personalOnly:access.value==='personal'}:{})});
+        const s=await api('POST','/api/login',{role:role.value,password:pw.value});
         const same=!!s.sessionId && s.sessionId===session.sessionId;
         if(!same){forgetMessages();transcript=[];settings={...defaults};custom=false;}
         session=s;requiredLogin=false;close();
         await loadHistory();showAccount();
       } catch(ex) {error.textContent=ex.message;} finally {submit.disabled=false;}
     };
-    showDialog('Teams Mode',leadership?'Sign in to leadership review':'Sign in to this workspace',form);
+    showDialog('Teams Mode','Sign in to this workspace',form);
   }
   function showAccount(){
     $('account').textContent=browserEdition?'G':session.role==='developer'?'D':'U';
@@ -800,9 +703,8 @@
     body.append(el('p',live?.active?'Live GPT is connected to this conversation. Your brief is saved in this tab.':browserEdition?'You are using the public sample in this browser tab.':'Signed in as '+(session.role==='developer'?'a developer.':'a participant.')));
     if(!browserEdition){
       const controls=el('div',null,'form-foot');
-      if(!session.leadershipGateway)controls.append(button('Switch role',()=>{ loginDialog(); }));
-      controls.append(button('Sign out',async()=>{
-        try{const signedOut=await api('POST','/api/logout',{});forgetMessages();transcript=[];current={};settings={...defaults};session=signedOut;custom=false;renderThread();requiredLogin=true;loginDialog();}
+      controls.append(button('Switch role',()=>{ loginDialog(); }),button('Sign out',async()=>{
+        try{await api('POST','/api/logout',{});forgetMessages();transcript=[];current={};settings={...defaults};session={};custom=false;renderThread();requiredLogin=true;loginDialog();}
         catch(e){info(e.message);}
       }));body.append(controls);
     }
@@ -816,7 +718,7 @@
       reset.disabled=true;try{
         const result=await api('POST','/api/reset',{});forgetMessages();clearSetup();dismissSetup();
         if(result.sessionId) session={...session,sessionId:result.sessionId};
-        transcript=[];current={};settings={...defaults,model:session.nativeAgent?'openai':live?.active?'live':'offline'};custom=false;$('message').value='';close();setView('chat');renderThread();$('message').focus();
+        transcript=[];current={};settings={...defaults,model:live?.active?'live':'offline'};custom=false;$('message').value='';close();setView('chat');renderThread();$('message').focus();
       }catch(e){info(e.message);}finally{reset.disabled=false;}
     },'regular-btn primary');
     footer.append(button('Cancel',close),reset);panel.append(footer);showDialog('Current session','Start a new brief?',panel);

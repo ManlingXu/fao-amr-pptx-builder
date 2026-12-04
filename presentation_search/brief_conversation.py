@@ -34,10 +34,6 @@ _EXPLAIN = re.compile(r"(?:请问|请|能否|能不能)?\s*(?:为什么(?:要)?(
 _MOVE = re.compile(r"(?:请)?(?:把|将|move\s+)?\s*" + _SLOT + r"\s*(?:移(?:动)?到|调(?:整)?到|放到|挪到|放在|to)\s*" + _SLOT, re.I)
 _DELETE = re.compile(r"(?:请)?\s*(?:删除|删掉|去掉|移除|remove|delete|drop)\s*" + _SLOT, re.I)
 _REPLACE = re.compile(r"(?:请)?\s*(?:把|将|replace\s+)?\s*" + _SLOT + r"\s*(?:替换为|替换成|换成|换为|改成|改为|with)\s*(.+)", re.I)
-_ARABIC_REPLACE = re.compile(
-    r"(?:من فضلك\s+)?(?:استبدل|استبدال|بدّل)\s+(?:الشريحة|شريحة)\s*" + _NUMBER
-    + r"\s+ب(?:شريحة\s+(?:عن|حول)\s+)?(.+)"
-)
 _TOPIC_CHANGE = re.compile(r"(?:请)?\s*(?:把)?(?:主题|topic)\s*(?:改为|换成|改成|改到|[:：]|to\s+)\s*(.+)", re.I)
 _LENGTH_CHANGE = re.compile(r"(?:请)?\s*(?:(?:把)?(?:页数|长度|PPT))?(?:改成|改为|调整为|缩(?:短)?到|扩(?:展)?到|make it|change (?:it|length) to|resize to)\s*" + _COUNT.pattern, re.I)
 _CONFIRM = re.compile(
@@ -159,8 +155,7 @@ def _edit(state, text, corpus):
                       used_model=state.used_model or called, report=None)
         return new, f"目标调整为 {n} 页，当前有 {len(selected)} 页可核验的材料。请查看更新后的提纲。"
 
-    for intent, pattern in (("why", _EXPLAIN), ("move", _MOVE), ("delete", _DELETE),
-                            ("replace", _REPLACE), ("replace", _ARABIC_REPLACE)):
+    for intent, pattern in (("why", _EXPLAIN), ("move", _MOVE), ("delete", _DELETE), ("replace", _REPLACE)):
         match = pattern.fullmatch(text)
         if not match:
             continue

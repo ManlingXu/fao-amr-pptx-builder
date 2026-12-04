@@ -1,12 +1,11 @@
-# PPT Builder Studio on Render
+# PPT Builder Studio on Render Free
 
-This directory packages the public Teams-style chat and the Evidence Library for the leadership demo. The canonical [deployment and recovery guide](../../docs/DEPLOYMENT.md) covers the Blueprint, Node/Python prerequisites, pinned NSA template, required private original-page package, request ledger, budget constraints and expiry checks.
+Deploy `render.yaml` as a Blueprint to create one free Node web service and one free PostgreSQL database in Frankfurt. The Blueprint asks for `OPENAI_API_KEY` in the Render dashboard. Use a project key that can call `gpt-6.2-sol`. The key stays on the server. Render supplies `DATABASE_URL` and the public origin. The Teams view is at `/`, Developer at `/studio` and the original-file finder opens inside the conversation. Check `/api/live/status` for `available: true` before sharing the URL.
 
-| To inspect | Go to |
-|---|---|
-| Public Teams-style conversation | [Render demo](https://amr-studio-demo.onrender.com/) |
-| Public checked-source search and editable export | [Evidence Library](https://amr-studio-demo.onrender.com/library/) |
-| Developer configuration | [Local Studio developer guide](../../docs/studio/DEVELOPER.md). The leadership package redirects `/studio` to chat. |
-| Offline support, including the Studio asset routing defect | [Known issues](../../docs/KNOWN_ISSUES.md) and [test guide](../../docs/TESTING_GUIDE.md) |
+Live GPT uses the request database for idempotency, session isolation and a brief cooldown. The service has no application-level total or per-visitor turn allowance. Live model requests are billed to the host’s OpenAI project. The public evidence and offline browser mode remain available while live GPT is unavailable.
 
-For a configured **local rehearsal**, run `npm ci` and `npm start` from this directory after arranging the documented build inputs. The default preview is `http://127.0.0.1:10000/`. The no-key Node tests can run before installation. [Testing guide](../../docs/TESTING_GUIDE.md#repeat-the-inexpensive-checks)
+Render Free sleeps after 15 minutes of inactivity and wakes on the next visit, usually in about one minute. Free PostgreSQL expires 30 days after creation. For recurring live testing beyond that window, use the separate Cloudflare Workers + D1 deployment package or arrange durable database hosting before expiry. [Render free-service terms and limits](https://render.com/docs/free)
+
+Installation fetches the approved NSA presentation template over HTTPS, checks its fixed length and SHA-256, and packages it with the app. At runtime the browser loads that template from the Render service.
+
+For a local preview, run `npm ci` and `npm start`, then open `http://127.0.0.1:10000/`. To exercise the live path, supply a persistent `DATABASE_URL` and the model key as server environment variables.

@@ -3,32 +3,6 @@
   const node=(tag,cls,txt)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
   const btn=(label,fn,cls='')=>{const el=node('button',cls,label);el.type='button';el.onclick=fn;return el;};
   const templates={briefing:'Briefing',nsa:'NSA template',custom:'Uploaded template'};
-  async function loadRenderedImage(image,url,page,current,notify){
-    for(let attempt=0;attempt<2;attempt++){
-      image.src=url+(attempt?(url.includes('?')?'&':'?')+'retry=1':'');
-      try{
-        await image.decode();
-        if(attempt&&current())notify('Opening PowerPoint…');
-        return;
-      }
-      catch{
-        if(!current())return;
-        // Same-origin Resource Timing exposes the HTTP status without a second
-        // download. Older browsers may report zero or omit it.
-        const status=performance.getEntriesByName(image.src,'resource').at(-1)?.responseStatus||0;
-        const retryable=!status||(status>=200&&status<300)||[408,502,503,504].includes(status);
-        if(!attempt&&retryable){
-          notify('Waiting to retry the preview for slide '+page+'…');
-          await new Promise(resolve=>setTimeout(resolve,3000));
-          if(!current())return;
-          continue;
-        }
-        if(status>=400)throw Error('Slide '+page+' preview is unavailable (HTTP '+status+').');
-        if(status>=200&&status<300)throw Error('The image returned for slide '+page+' could not be decoded.');
-        throw Error('The preview image for slide '+page+' could not be loaded.');
-      }
-    }
-  }
   async function show(first,restyle){
     const dia=node('dialog','deck-review'),shell=node('div','review-shell');
     dia.setAttribute('aria-label','Full PowerPoint preview');
@@ -82,66 +56,27 @@
     };
     async function load(v){
       const token=++tokens;
-      delete dia.dataset.readyVersion;
       hideDrawer();notify('Opening PowerPoint…');choose.disabled=true;source.disabled=true;
       reader?.close();reader=null;active=v;toc.replaceChildren();pages.replaceChildren();papers=[];navs=[];
       versions.replaceChildren(...list.map(item=>{const op=node('option','','Version '+item.id.replace(/^v/,'')+' · '+(templates[item.template]||item.template));op.value=item.id;return op;}));versions.value=v.id;
       small.textContent=(templates[v.template]||v.template)+'  /  '+v.slide_count+' slides';
       download.href=v.files.pptx;download.download=v.filename||'AMR-'+v.template+'-'+v.id+'.pptx';
       try{
-        let count=v.slide_count;
-        if(window.NATIVE_RENDERED_PAGES && Number.isInteger(count) && count>0){
-          // Prepare the authenticated draft on its host. The server already
-          // renders the pages, so the browser only needs the PNGs for review.
-          if(v.id==='preview'){
-            const prepared=await fetch(v.files.pptx,{method:'HEAD',credentials:'same-origin'});
-            if(!prepared.ok)throw Error('The PowerPoint preview could not be prepared.');
-          }
-        }else{
-          const next=await window.DeckReader.open(v.files.pptx);
-          if(token!==tokens){next.close();return;}
-          reader=next;count=next.count;
-        }
-        if(token!==tokens)return;
-        // A draft's URL survives revisions. Chromium can reuse a decoded image
-        // from the document even when the response had Cache-Control: no-store.
-        const draftQuery=v.id==='preview'&&window.NATIVE_RENDERED_PAGES?'?view='+crypto.randomUUID():'';
-        for(let i=0;i<count;i++){
-          let paper,title,sourceLink;
-          if(window.NATIVE_RENDERED_PAGES){
-            paper=document.createElement('img');paper.className='native-preview-page';
-            paper.alt='Rendered PowerPoint slide '+(i+1);
-            await loadRenderedImage(paper,'/api/rendered/'+encodeURIComponent(v.id)+'/'+(i+1)+'.png'+draftQuery,
-              i+1,()=>token===tokens,notify);
-            title=v.rows?.[i]?.title||v.rows?.[i]?.deckTitle||(i===0?'Presentation':'Slide '+(i+1));
-          }else{
-            ({paper,title,sourceLink}=await reader.render(i));
-          }
+        const next=await window.DeckReader.open(v.files.pptx);
+        if(token!==tokens){next.close();return;}reader=next;
+        for(let i=0;i<next.count;i++){
+          const {paper,title,sourceLink}=await next.render(i);
           if(token!==tokens)return;
           const container=node('article','review-page');
-          container.setAttribute('aria-label','Slide '+(i+1)+' of '+count);container.append(paper);
+          container.setAttribute('aria-label','Slide '+(i+1)+' of '+next.count);container.append(paper);
           if(sourceLink)container.dataset.source=sourceLink;
-          const label=node('div','review-pagenum','Slide '+(i+1)+' of '+count);
+          const label=node('div','review-pagenum','Slide '+(i+1)+' of '+next.count);
           container.append(label);pages.append(container);papers.push(container);
-          if (window.NATIVE_WORKSTATION_RENDERER && v.rows?.[i]?.kind === 'cover' && /\p{Script=Arabic}/u.test(title)) {
-            const note=node('div','review-rtl-caption');
-            note.append(node('small','','This workstation preview can reverse Arabic words. The title below follows the PowerPoint reading order.'));
-            const actualTitle=node('p','',title);
-            actualTitle.dir='rtl';
-            actualTitle.lang='ar';
-            note.append(actualTitle);
-            container.append(note);
-          }
           const jump=btn('',()=>goto(i),'review-jump');jump.append(node('span','review-num',String(i+1).padStart(2,'0')),node('span','',title));
           jump.setAttribute('aria-label','Slide '+(i+1)+': '+title);navs.push(jump);toc.append(jump);
         }
-        notify(window.NATIVE_TEAMS&&!window.NATIVE_RENDERED_PAGES?'Simplified preview. Open the PowerPoint to review complex graphics.':'');
-        choose.disabled=!restyle;goto(0);dia.dataset.readyVersion=v.id;
-      }catch(err){
-        if(token!==tokens)return;
-        notify(err.message||'PowerPoint preview is unavailable.');
-        status.append(' ',btn('Retry preview',()=>load(v)));
-      }
+        notify('');choose.disabled=false;goto(0);
+      }catch(err){if(token===tokens)notify(err.message||'PowerPoint preview is unavailable.');}
     }
     function sourceToggle(){
       if(!drawer.hidden&&drawer.dataset.mode==='source'){hideDrawer();return;}
@@ -156,42 +91,6 @@
       }
       parent.append(title,bar);
     }
-    async function addEvidenceCard(marker,version,position,row){
-      try{
-        const response=await fetch('/api/preview/cards/'+encodeURIComponent(version)+'/'+position,
-          {credentials:'same-origin',cache:'no-store'});
-        if(!response.ok||response.status===204)return;
-        const card=await response.json(),loc=card.locator;
-        if(!marker.isConnected||loc?.sourceId!==row.source_id||loc.sha256!==row.source_sha256||
-           loc.originalSlide!==(row.original_page??row.page))return;
-        const section=node('section','review-evidence-card');
-        section.append(node('h4','','Checked source evidence'));
-        for(const field of card.checkedFields){
-          const quote=node('blockquote','',field.excerpt);
-          section.append(quote,node('small','',field.kind+' · '+field.objectId));
-        }
-        const cues=card.readingCues;
-        if(cues){
-          const more=node('details','additional-sources');
-          more.append(node('summary','','AI reading cues (unreviewed)'),node('p','','Model · '+cues.model));
-          const list=node('dl','review-reading-cues');
-          for(const [key,label] of [['visualKinds','Visual elements'],['layout','Layout'],['readability','Readability'],
-            ['relationship','Text and visuals'],['sequenceUse','Slide sequence'],['fieldSupport','Excerpt visibility'],
-            ['caveats','Cautions']]){
-            if(!cues[key])continue;
-            const values=Array.isArray(cues[key])?cues[key]:[cues[key]];
-            const item=node('div');
-            item.append(node('dt','',label),node('dd','',values.map(v=>v.replaceAll('-',' ')).join(', ')));
-            list.append(item);
-          }
-          more.append(list);
-          section.append(more);
-        }
-        marker.replaceWith(section);
-      }catch{
-        // The edition, notes and source links remain available if this optional read fails.
-      }
-    }
     function showSources(){
       hideDrawer();
       const row=rowAt(current),{primaryReference,supportingReferences}=window.SlideSources.rolesFor(row);
@@ -199,20 +98,6 @@
       drawer.hidden=false;drawer.dataset.mode='source';
       drawer.append(node('h3','','Primary source for output slide '+(current+1)));
       sourceEntry(drawer,primaryReference);
-      if(row?.source_id){
-        drawer.append(node('p','','Source edition · '+row.source_sha256));
-        if(window.NATIVE_TEAMS){
-          const marker=document.createComment('Pinned evidence card');
-          drawer.append(marker);
-          void addEvidenceCard(marker,active.id,current+1,row);
-        }
-        for(const claim of row.claims||[]){
-          const entry=node('details','additional-sources');
-          entry.append(node('summary','',claim.text));
-          for(const ref of claim.references||[])entry.append(node('p','',ref.object_id+' · '+ref.field+' · '+ref.excerpt));
-          drawer.append(entry);
-        }
-      }
       if(supportingReferences.length){
         const more=node('details','additional-sources');
         more.append(node('summary','','Additional references'));

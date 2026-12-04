@@ -15,7 +15,6 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import closing, contextmanager
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -28,7 +27,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from presentation_search.templates import MAX_TEMPLATE_BYTES
@@ -56,7 +55,7 @@ class Budget:
         self.path = path
         self.calls = positive_env("PPT_STUDIO_MAX_CALLS", 12)
         self.tokens = positive_env("PPT_STUDIO_TOKEN_BUDGET", 60000)
-        with closing(sqlite3.connect(path)) as db, db:
+        with sqlite3.connect(path) as db:
             db.execute("CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY, calls INTEGER, tokens INTEGER)")
             db.execute("INSERT OR IGNORE INTO ledger VALUES (1, 0, 0)")
 
@@ -65,7 +64,7 @@ class Budget:
             raise ValueError("Invalid model reservation.")
         # UTF-8 byte length conservatively bounds ordinary text token counts.
         amount = len(prompt.encode("utf-8")) + max_output_tokens + 256
-        with closing(sqlite3.connect(self.path)) as db, db:
+        with sqlite3.connect(self.path) as db:
             changed = db.execute(
                 "UPDATE ledger SET calls=calls+1, tokens=tokens+? WHERE id=1 AND calls<? AND tokens+?<=?",
                 (amount, self.calls, amount, self.tokens),
@@ -75,7 +74,7 @@ class Budget:
         return True
 
     def usage(self):
-        with closing(sqlite3.connect(self.path)) as db:
+        with sqlite3.connect(self.path) as db:
             calls, tokens = db.execute("SELECT calls,tokens FROM ledger WHERE id=1").fetchone()
         return {"model_calls": calls, "tokens_reserved": tokens}
 
@@ -94,16 +93,12 @@ class Session:
 
 
 class StudioHost:
-    def __init__(self, corpus, workspace, ledger_dir, *, tunnel=False, service_factory=None,
-                 evidence_manifest=None, originals_dir=None, evidence_catalogue=None):
+    def __init__(self, corpus, workspace, ledger_dir, *, tunnel=False, service_factory=None):
         self.corpus = Path(corpus)
         self.workspace = Path(workspace)
         self.workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
         ledger_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.budget = Budget(ledger_dir / "budget.sqlite3")
-        if os.getenv("PPT_STUDIO_USE_CONTEXT","public") == "fao-internal-noncommercial-demo":
-            if not os.getenv("PPT_STUDIO_USER_PASSWORD") or os.getenv("PPT_STUDIO_PUBLIC_GUESTS") == "1":
-                raise ValueError("Controlled demonstration use requires a guest password and private sessions.")
         self.passwords = {}
         self.local_auto = not tunnel and not os.environ.get("PPT_STUDIO_USER_PASSWORD")
         for role, key in (("user", "PPT_STUDIO_USER_PASSWORD"), ("developer", "PPT_STUDIO_ADMIN_PASSWORD")):
@@ -113,37 +108,11 @@ class StudioHost:
             self.passwords[role] = value
         if self.passwords["user"] == self.passwords["developer"]:
             raise ValueError("Set different user and developer passwords.")
-        self.personal_password = os.getenv("PPT_AGENT_PERSONAL_PASSWORD", "")
-        if self.personal_password and (len(self.personal_password) < 16 or self.personal_password in
-                {*self.passwords.values(), os.getenv("PPT_AGENT_EVALUATION_TOKEN"), os.getenv("PPT_STAGE_UPLOAD_TOKEN")}):
-            raise ValueError("Set a distinct personal trial password of at least 16 characters.")
         self.tunnel = tunnel
         self.remote_host = None
         self.service_factory = service_factory
-        self.shared_evidence = None
-        self.evidence_config = ({"evidence_manifest": evidence_manifest, "originals_dir": originals_dir,
-                                 "evidence_catalogue": evidence_catalogue} if evidence_manifest else {})
         self.lock = threading.RLock()
-        self.native_worker = threading.BoundedSemaphore(1)
-        self.native_capacity = threading.BoundedSemaphore(2)
         self.sessions = {}
-        from presentation_search.native_evaluation import NativeEvaluation
-        from presentation_search.acceptance_evaluation import AcceptanceEvaluation
-        from presentation_search.phase_evaluation import PhaseEvaluation
-        from presentation_search.leadership_access import LeadershipAccess
-        from presentation_search.personal_restore import PersonalRestore
-        self.evaluation = NativeEvaluation(ledger_dir/"agent-evaluation.sqlite",
-                ROOT/"examples/corpus_release/receipt.json", ROOT/"examples/corpus_release/integrated-holdouts.json",
-                continuation_path=(ROOT/"examples/corpus_release/staging-continuation.json" if
-                    os.getenv("RENDER") == "true" or os.getenv("PPT_AGENT_CONTINUATION_REQUIRED") == "1" else None))
-        self.acceptance = AcceptanceEvaluation(ledger_dir / "automated-acceptance.sqlite",
-                self.evaluation.receipt, ROOT / "examples/corpus_release/staging-acceptance.pub")
-        self.phase = PhaseEvaluation(ledger_dir / "staging-planning-cards.sqlite", self.evaluation.receipt)
-        self.leadership = LeadershipAccess(ledger_dir, self.phase, {
-            *self.passwords.values(), self.personal_password, os.getenv("PPT_AGENT_EVALUATION_TOKEN"),
-            os.getenv("PPT_STAGE_UPLOAD_TOKEN"), os.getenv("OPENAI_API_KEY")})
-        self.personal_restore = PersonalRestore(self.evaluation, ledger_dir / "restored-personal.sqlite",
-            ROOT / "examples/corpus_release/personal-restore-receipt.json", ROOT / "examples/corpus_release/personal-restore.pub")
         self.events = deque(maxlen=80)
         self.timestamps = {}
         self.rpm = positive_env("PPT_STUDIO_RPM", 30, 1)
@@ -152,45 +121,13 @@ class StudioHost:
         self.stop_token = secrets.token_urlsafe(36)
         self.shutdown = lambda: None
 
-    def evidence(self):
-        with self.lock:
-            if self.evidence_config and (self.shared_evidence is None or not self.shared_evidence.is_current()):
-                from presentation_search.studio_evidence import StudioEvidence
-                self.shared_evidence = StudioEvidence(
-                    self.evidence_config["evidence_manifest"],
-                    self.evidence_config["originals_dir"] or self.corpus / "presentations",
-                    self.evidence_config["evidence_catalogue"] or self.corpus / "verified.csv")
-            return self.shared_evidence
-
-    @contextmanager
-    def native_slot(self, needed):
-        if not needed:
-            yield
-            return
-        busy = HTTPException(503, "Another presentation is processing. Retry shortly.", headers={"Retry-After": "5"})
-        if not self.native_capacity.acquire(blocking=False):
-            raise busy
-        try:
-            if not self.native_worker.acquire(timeout=45):
-                raise busy
-            try:
-                yield
-            finally:
-                self.native_worker.release()
-        finally:
-            self.native_capacity.release()
-
     def enabled(self, role):
-        return bool(not self.evidence_config and os.getenv("PPT_STUDIO_ENABLE_OPENAI") == "1" and os.getenv("OPENAI_API_KEY")
+        return bool(os.getenv("PPT_STUDIO_ENABLE_OPENAI") == "1" and os.getenv("OPENAI_API_KEY")
                     and (role == "developer" or role == "user" and os.getenv("PPT_STUDIO_GUEST_OPENAI") == "1"))
 
-    def release(self, s, *, preserve_grant=False):
+    def release(self, s):
         # A file or turn already in progress may finish before its directory is reclaimed.
         with s.lock:
-            if not preserve_grant:
-                for grant in (self.acceptance, self.phase):
-                    if grant.holder(s):
-                        grant.close(s)
             s.retired = True
             shutil.rmtree(s.folder, ignore_errors=True)
 
@@ -211,9 +148,8 @@ class StudioHost:
                 factory = self.service_factory
                 if factory is None:
                     from presentation_search.studio_service import StudioService
-                    service = StudioService(self.corpus, folder, evidence=self.evidence())
-                else:
-                    service = factory(self.corpus, folder, **self.evidence_config)
+                    factory = StudioService
+                service = factory(self.corpus, folder)
                 s = Session(role, folder, service, service.new_session())
             except Exception:
                 shutil.rmtree(folder, ignore_errors=True)
@@ -225,8 +161,7 @@ class StudioHost:
     def lookup(self, request, required=True):
         with self.lock:
             s = self.sessions.get(request.cookies.get(COOKIE))
-            if (s and (s.role == "leadership") == getattr(request.state, "leadership_gateway", False)
-                    and s.touched + TTL >= time.monotonic()):
+            if s and s.touched + TTL >= time.monotonic():
                 s.touched = time.monotonic()
                 return s
         if required:
@@ -237,7 +172,8 @@ class StudioHost:
         # Changing mode should keep the conversation and its downloads. Rotate the
         # authentication cookie after successful password verification.
         previous = request.cookies.get(COOKIE)
-        s = self.lookup(request, False)
+        with self.lock:
+            s = self.sessions.get(previous)
         if s is not None:
             with s.lock, self.lock:
                 if self.sessions.get(previous) is s and s.touched + TTL >= time.monotonic():
@@ -249,13 +185,11 @@ class StudioHost:
                     return token, s
         return self.new(role)
 
-    def remove(self, request, *, preserve_grant=False):
+    def remove(self, request):
         with self.lock:
-            old = self.lookup(request, False)
-            if old:
-                self.sessions.pop(request.cookies[COOKIE])
+            old = self.sessions.pop(request.cookies.get(COOKIE), None)
         if old:
-            self.release(old, preserve_grant=preserve_grant)
+            self.release(old)
 
     def limit(self, request, bucket, ceiling):
         ip = request.client.host if request.client else "local"
@@ -280,26 +214,11 @@ class StudioHost:
 
     def status(self, s):
         role = s.role if s else None
-        native_agent = (self.evaluation.active(s) or self.acceptance.active(s) or self.phase.active(s)
-                        or self.leadership.active(s))
         return {"authenticated": bool(s), "role": role, "sessionId": s.session_id if s else None,
-                "requiresLogin": not bool(s), "modelAvailable": self.enabled(role) or native_agent,
-                "nativeAgent":native_agent,
-                "ownerBrowserHandoff":bool(s and s.role == "user" and self.phase.configured()),
-                "personalTrial":self.evaluation.personal_status(s),
+                "requiresLogin": not bool(s), "modelAvailable": self.enabled(role),
                 "runtime": "local", "tunnelEnabled": self.tunnel}
 
     def present(self, s, result):
-        if self.evidence_config:
-            status = self.status(s)
-            result.update(nativeAgent=status["nativeAgent"], personalTrial=status["personalTrial"])
-        if result.get("native_reuse") and result.get("slides"):
-            result["preview_pptx_url"]="/api/preview/deck.pptx"
-        for slide in result.get("slides", []):
-            if slide.get("visual") and self.evidence_config:
-                page_id = quote(slide["id"], safe="")
-                object_id = quote(slide["visual"]["object_id"], safe="")
-                slide["visual_url"] = f"/api/preview/{page_id}/{object_id}"
         versions = []
         for version in result.get("versions", []):
             vid = str(version["id"])
@@ -330,11 +249,11 @@ async def bounded_body(request, limit):
     return bytes(data)
 
 
-async def payload(request, limit=65536):
+async def payload(request):
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         raise HTTPException(415, "Send a JSON object.")
     try:
-        value = json.loads(await bounded_body(request, limit))
+        value = json.loads(await bounded_body(request, 65536))
     except (ValueError, UnicodeDecodeError):
         raise HTTPException(400, "Invalid JSON.")
     if not isinstance(value, dict):
@@ -342,60 +261,14 @@ async def payload(request, limit=65536):
     return value
 
 
-def create_app(host: StudioHost, *, render_teams=False):
+def create_app(host: StudioHost):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    assets = ROOT / "studio"
-    if render_teams:
-        if not host.evidence_config or host.tunnel:
-            raise ValueError("Render Teams staging requires a local evidence manifest and loopback host.")
-        assets = ROOT / "deploy/render/vendor/studio/dist"
-        from presentation_search.native_preview import renderer, rendered_page
-        preview_command = renderer()
-
-        @app.get("/internal/ready", include_in_schema=False)
-        def ready():
-            try:
-                evidence = host.evidence()
-                if not evidence.pages:
-                    raise ValueError("Empty release")
-            except (OSError, ValueError, KeyError, sqlite3.Error):
-                raise HTTPException(503, "Evidence release unavailable.")
-            return Response(status_code=204)
-
-        @app.get("/edition.js")
-        def native_edition():
-            return Response("window.BROWSER_EDITION=false;window.NATIVE_TEAMS=true;"
-                            + "window.NATIVE_RENDERED_PAGES=" + json.dumps(bool(preview_command)) + ";"
-                            + "window.NATIVE_WORKSTATION_RENDERER=" + json.dumps(bool(os.getenv("PPT_STUDIO_PREVIEW_ARTIFACT_MODULE"))) + ";",
-                            media_type="text/javascript", headers={"Cache-Control": "no-store"})
-
-        @app.get("/public-origins.js")
-        def local_origins():
-            return Response("window.PPT_PUBLIC_ORIGINS={};", media_type="text/javascript")
-
-        @app.get("/api/rendered/{version}/{page}.png")
-        def preview_image(req: Request, version: str, page: int):
-            session = host.lookup(req)
-            with session.lock, host.native_slot(True):
-                source = session.files.get((version, "brief.pptx"))
-                if session.retired or source is None or not source.is_file():
-                    raise HTTPException(404, "Presentation unavailable in this session.")
-                try:
-                    session.service.evidence.check_current()
-                    image = rendered_page(source, session.folder / "rendered", page, preview_command)
-                    return Response(image.read_bytes(), media_type="image/png")
-                except (ValueError, OSError, subprocess.SubprocessError):
-                    raise HTTPException(409, "Page rendering unavailable. Download the editable PowerPoint for inspection.")
 
     @app.middleware("http")
     async def boundary(req, next_handler):
         hostname = req.url.hostname
         if hostname not in LOCAL and (not host.remote_host or hostname != host.remote_host):
             return JSONResponse({"detail": "Unrecognized host."}, 403)
-        token = req.headers.get("x-amr-leadership-gateway")
-        req.state.leadership_gateway = bool(render_teams and host.leadership.gateway(token))
-        if token is not None and not req.state.leadership_gateway:
-            return JSONResponse({"detail": "Leadership gateway unavailable."}, 403)
         if req.method == "POST":
             origin = req.headers.get("origin")
             expected = ("https" if hostname not in LOCAL else "http") + "://" + req.headers.get("host", "")
@@ -410,48 +283,10 @@ def create_app(host: StudioHost, *, render_teams=False):
         return response
 
     def signed(req, token, s):
-        response = JSONResponse({**host.status(s), "leadershipGateway": req.state.leadership_gateway})
+        response = JSONResponse(host.status(s))
         response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, samesite="strict",
                             secure=req.url.hostname not in LOCAL, path="/")
         return response
-
-    if render_teams:
-        # A transfer only attaches a browser to an existing session on this boot.
-        # Losing this table cannot restore a session, a grant or its spend ledger.
-        transfers = {}
-
-        @app.post("/api/owner-handoff/prepare")
-        async def prepare_browser(req: Request):
-            session = host.lookup(req)
-            if (session.role != "user" or host.local_auto or not host.phase.configured()
-                    or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))
-                    or host.evaluation.personal_holder(session) or host.evaluation.operator_active(session)
-                    or host.acceptance.holder(session)):
-                raise HTTPException(403, "Owner browser handoff is unavailable.")
-            if await payload(req) != {}:
-                raise HTTPException(400, "Expected an empty handoff request.")
-            token = req.cookies[COOKIE]
-            with host.lock:
-                now = time.monotonic()
-                for code in [c for c, (t, expiry) in transfers.items() if expiry <= now or t == token]:
-                    del transfers[code]
-                code = secrets.token_urlsafe(32)
-                transfers[code] = (token, now + 60)
-            return {"code": code}
-
-        @app.post("/api/owner-handoff/claim")
-        async def claim_browser(req: Request):
-            if req.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
-                raise HTTPException(415, "Open the session from your owner access page.")
-            match = re.fullmatch(rb"code=([A-Za-z0-9_-]{43})", await bounded_body(req, 128))
-            with host.lock:
-                transfer = transfers.pop(match[1].decode("ascii"), None) if match else None
-                now = time.monotonic()
-                token = transfer[0] if transfer and transfer[1] > now else None
-                session = host.sessions.get(token)
-                if not session or session.retired or session.touched + TTL <= now:
-                    raise HTTPException(410, "This browser handoff has expired. Open your owner access page again.")
-            return signed(req, token, session)
 
     @app.get("/api/status")
     @app.get("/api/session")
@@ -461,67 +296,17 @@ def create_app(host: StudioHost, *, render_teams=False):
             host.limit(req, "sessions", 20)
             token, s = host.new("user")
             return signed(req, token, s)
-        return {**host.status(s), "leadershipGateway": req.state.leadership_gateway}
+        return host.status(s)
 
     @app.post("/api/login")
     async def login(req: Request):
         host.limit(req, "login", 12)
         body = await payload(req)
         role, password = body.get("role", "user"), body.get("password")
-        previous = host.lookup(req, False)
-        if req.state.leadership_gateway or role == "leadership":
-            access = host.leadership
-            if (not req.state.leadership_gateway or role != "leadership" or host.local_auto
-                    or not host.evidence_config or set(body) != {"role", "password"}
-                    or not access.authenticate(password)):
-                raise HTTPException(401, "Check the leadership password.")
-            def open_leadership():
-                access.open(lambda: host.evaluation.verify_inputs(host.evidence()))
-                token, s = host.new("leadership")
-                if previous:
-                    host.remove(req)
-                return token, s
-            try:
-                token, session = await run_in_threadpool(open_leadership)
-            except (ValueError, RuntimeError) as exc:
-                raise HTTPException(409, str(exc)) from None
-            except (sqlite3.Error, OSError):
-                raise HTTPException(503, "Leadership planning is temporarily unavailable.") from None
-            return signed(req, token, session)
-        if (role == "user" and body.get("participantOnly") is not True and render_teams and host.evidence_config and not host.local_auto
-                and os.getenv("PPT_STUDIO_USE_CONTEXT") == "fao-internal-noncommercial-demo"
-                and host.personal_password and isinstance(password, str)
-                and hmac.compare_digest(host.personal_password.encode(), password.encode())):
-            def claim():
-                if not host.evaluation.claimable():
-                    raise ValueError("The personal session is unavailable.")
-                host.evaluation.verify_inputs(host.evidence())
-                token, session = host.new("user")
-                try:
-                    host.evaluation.claim(session)
-                except Exception:
-                    with host.lock:
-                        host.sessions.pop(token, None)
-                    host.release(session)
-                    raise
-                host.remove(req)
-                return token, session
-            try:
-                token, session = await run_in_threadpool(claim)
-            except ValueError as exc:
-                raise HTTPException(409, str(exc)) from None
-            return signed(req, token, session)
-        if body.get("personalOnly") is True:
-            raise HTTPException(401, "Check the personal trial password and that your offer is active.")
         if role not in ("developer", "user") or not isinstance(password, str) or not hmac.compare_digest(
                 host.passwords[role].encode(), password.encode()):
             host.record("Sign in", "Declined")
             raise HTTPException(401, "Check the role and password.")
-        host.evaluation.end_personal(previous)
-        if host.acceptance.holder(previous):
-            host.acceptance.close(previous)
-        if host.phase.holder(previous):
-            host.phase.close(previous)
         token, s = await run_in_threadpool(host.sign_in, req, role)
         host.record("Sign in", "Accepted")
         return signed(req, token, s)
@@ -529,13 +314,8 @@ def create_app(host: StudioHost, *, render_teams=False):
     @app.post("/api/logout")
     async def logout(req: Request):
         await payload(req)
-        previous = host.lookup(req, False)
-        host.evaluation.end_personal(previous)
-        if host.acceptance.holder(previous):
-            host.acceptance.close(previous)
-        if previous:
-            await run_in_threadpool(host.remove, req)
-        response = JSONResponse({**host.status(None), "leadershipGateway": req.state.leadership_gateway})
+        await run_in_threadpool(host.remove, req)
+        response = JSONResponse(host.status(None))
         response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
         return response
 
@@ -544,191 +324,15 @@ def create_app(host: StudioHost, *, render_teams=False):
         s = host.lookup(req)
         host.limit(req, "sessions", 20)
         await payload(req)
-        with s.lock, host.evaluation.lock:
-            if s.retired:
-                raise HTTPException(401, "Session ended.")
-            operator = host.evaluation.operator_active(s)
-            personal = host.evaluation.personal_session(s)
-            signed_id = s.session_id if host.acceptance.holder(s) or host.phase.holder(s) else None
-            host.remove(req, preserve_grant=bool(signed_id))
-            token, s = host.new(s.role)
-            if operator:
-                host.evaluation.owner=s.session_id
-            if personal:
-                host.evaluation.personal_owner=s.session_id
-            if signed_id:
-                # The signed operator starts a fresh chat and rotates the HTTP cookie.
-                # Its grant remains bound to the same operator session and ledger.
-                s.session_id = signed_id
+        await run_in_threadpool(host.remove, req)
+        token, s = await run_in_threadpool(host.new, s.role)
         return signed(req, token, s)
 
-    @app.post("/api/evaluation/{operation}")
-    async def evaluate(req: Request, operation: str):
-        session=host.lookup(req)
-        if (not render_teams or not host.evidence_config or session.role!="user" or host.local_auto
-                or os.getenv("PPT_STUDIO_USE_CONTEXT")!="fao-internal-noncommercial-demo"
-                or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
-            raise HTTPException(403,"Operator authorization is required.")
-        body = await payload(req)
-        def run():
-            with session.lock:
-                if session.retired:
-                    raise HTTPException(401,"Session ended.")
-                if operation=="challenge":
-                    return host.evaluation.challenge(session)
-                if operation=="activate":
-                    if host.acceptance.holder(session) or host.phase.holder(session):
-                        raise HTTPException(403,"Use a separate session for the historical evaluation.")
-                    if not host.evaluation.operator_active(session) and not host.evaluation.closed:
-                        host.evaluation.verify_inputs(host.evidence())
-                    host.evaluation.activate(session,proof=body)
-                    return {"active":True}
-                # The operator token remains necessary to read this boot's ledger
-                # after handoff. Reading it never claims or reactivates a grant.
-                active = host.evaluation.operator_active(session)
-                if operation=="audit" and (active or host.evaluation.closed and host.evaluation.provider):
-                    return {**host.evaluation.provider.audit(),"releaseReceiptSha256":host.evaluation.scope["release_id"]}
-                if not active:
-                    raise HTTPException(403,"This session has no active evaluation.")
-                if operation=="card":
-                    return host.evaluation.next_card(session)
-                if operation=="close":
-                    from presentation_search.knowledge_cards import KnowledgeCardStore
-                    directory = os.getenv("PPT_AGENT_CARDS")
-                    cards = KnowledgeCardStore(directory).export_observations() if directory else []
-                    allow_personal=body.get("allowPersonal",True)
-                    if type(allow_personal) is not bool:
-                        raise HTTPException(400,"Invalid personal handoff option.")
-                    offer=host.evaluation.close(allow_personal=bool(host.personal_password) and allow_personal)
-                    return {**host.evaluation.provider.audit(),"releaseReceiptSha256":host.evaluation.scope["release_id"],
-                            "personalTrial":offer, "knowledgeCards":cards}
-                raise HTTPException(404,"Unknown evaluation operation.")
-        try:
-            return await run_in_threadpool(run)
-        except (ValueError,RuntimeError) as exc:
-            raise HTTPException(409,str(exc)) from exc
-
-    @app.post("/api/acceptance/{operation}")
-    async def accept(req: Request, operation: str):
-        session = host.lookup(req)
-        grant = host.acceptance
-        if (not render_teams or not host.evidence_config or host.local_auto or session.role != "user"
-                or not grant.configured() or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
-            raise HTTPException(403, "Staging operator authorization is required.")
-        body = await payload(req)
-
-        def run():
-            with session.lock:
-                if session.retired or session.role != "user":
-                    raise HTTPException(401, "Session ended.")
-                if operation == "audit" and not body:
-                    return grant.audit()
-                if operation == "close" and not body:
-                    grant.close(session)
-                    return grant.audit()
-                if (host.evaluation.personal_holder(session) or host.evaluation.owner == session.session_id
-                        or host.phase.holder(session)):
-                    raise HTTPException(403, "Use a separate operator session for this grant.")
-                if operation == "challenge" and not body:
-                    host.evaluation.verify_inputs(host.evidence())
-                    return grant.challenge(session)
-                if operation == "activate":
-                    host.evaluation.verify_inputs(host.evidence())
-                    grant.activate(session, body)
-                    return {"active": True}
-                raise HTTPException(400, "Invalid acceptance operation or parameters.")
-        try:
-            return await run_in_threadpool(run)
-        except (ValueError, RuntimeError) as exc:
-            raise HTTPException(409, str(exc)) from None
-        except (OSError, sqlite3.Error):
-            raise HTTPException(503, "Staging acceptance records are unavailable.") from None
-
-    @app.post("/api/phase/{operation}")
-    async def phase_control(req: Request, operation: str):
-        session = host.lookup(req)
-        grant = host.phase
-        if (not render_teams or not host.evidence_config or host.local_auto or session.role != "user"
-                or host.leadership.enabled and operation not in {"audit", "close"}
-                or not grant.configured() or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
-            raise HTTPException(403, "Staging operator authorization is required.")
-        if operation not in {"challenge", "activate", "models", "select", "estimate", "card", "audit", "close"}:
-            raise HTTPException(404, "Unknown phase operation.")
-        body = await payload(req, 4 * 1024 * 1024 if operation == "card" else 65536)
-
-        def run():
-            with session.lock, grant.lock:
-                if (session.retired or session.role != "user" or host.acceptance.holder(session)
-                        or host.evaluation.personal_holder(session) or host.evaluation.owner == session.session_id):
-                    raise HTTPException(403, "Use a separate signing session for this phase.")
-                if operation in {"challenge", "models", "audit", "close"} and body:
-                    raise HTTPException(400, "The operation requires an empty JSON object.")
-                if operation in {"challenge", "activate"}:
-                    host.evaluation.verify_inputs(host.evidence())
-                    if operation == "challenge":
-                        return grant.challenge(session)
-                    grant.activate(session, body)
-                    return {"active": True}
-                if operation == "audit":
-                    return grant.audit()
-                if operation == "close":
-                    grant.close(session)
-                    return grant.audit()
-                grant.require_owner(session)
-                if operation == "models":
-                    return grant.provider.check_models()
-                if operation == "select":
-                    return grant.select(body)
-                if operation == "estimate":
-                    return grant.provider.estimate(body)
-                return grant.card(body)
-        try:
-            return await run_in_threadpool(run)
-        except (ValueError, RuntimeError) as exc:
-            raise HTTPException(409, str(exc)) from None
-        except (OSError, sqlite3.Error):
-            raise HTTPException(503, "Staging phase records are unavailable.") from None
-
-    @app.post("/api/personal-restore/{operation}")
-    async def restore_personal(req: Request, operation: str):
-        session = host.lookup(req)
-        if (not render_teams or host.local_auto or not host.evidence_config or not host.personal_password
-                or not host.acceptance.configured() or session.role != "user" or host.acceptance.holder(session)
-                or host.phase.holder(session)
-                or not host.evaluation.authenticate(req.headers.get("x-amr-evaluation"))):
-            raise HTTPException(403, "Staging operator authorization is required.")
-        body = await payload(req)
-
-        def run():
-            with session.lock:
-                if (session.retired or session.role != "user" or host.acceptance.holder(session)
-                        or host.phase.holder(session)):
-                    raise HTTPException(403, "A separate operator session is required.")
-                host.evaluation.verify_inputs(host.evidence())
-                if operation == "challenge" and not body:
-                    return host.personal_restore.challenge(session)
-                if operation == "activate":
-                    return host.personal_restore.activate(session, body)
-                raise HTTPException(400, "Invalid personal restore operation.")
-        try:
-            return await run_in_threadpool(run)
-        except ValueError as exc:
-            raise HTTPException(409, str(exc)) from None
-        except (OSError, sqlite3.Error):
-            raise HTTPException(503, "Personal restore records are unavailable.") from None
-
-    def present_turn(s, action, message, settings, selection=None, *, admitted=False):
-        with s.lock, host.native_slot(render_teams and action != "history" and not admitted):
+    def present_turn(s, action, message, settings):
+        with s.lock:
             if s.retired:
                 raise HTTPException(401, "This session has ended.")
-            # The personal owner can finish a deterministic export even after the last
-            # planning turn. The callback below checks the entitlement before any reasoning.
-            acceptance_session = host.acceptance.holder(s)
-            phase_planner = host.leadership if host.leadership.holder(s) else host.phase
-            phase_session = phase_planner.holder(s)
-            native_session = (host.evaluation.operator_active(s) or host.evaluation.personal_holder(s)
-                              or acceptance_session or phase_session)
-            if settings.get("model") == "openai" and not (host.enabled(s.role) or native_session):
+            if settings.get("model") == "openai" and not host.enabled(s.role):
                 raise HTTPException(403, "OpenAI is disabled for this role.")
             custom = s.folder / "template.pptx"
             def authorize_model(prompt, max_output_tokens):
@@ -739,15 +343,8 @@ def create_app(host: StudioHost, *, render_teams=False):
                 if action == "history":
                     data = s.service.snapshot(s.state)
                 else:
-                    extras = {"selection": selection} if selection is not None else {}
-                    if phase_session:
-                        extras["agent_call"] = phase_planner.for_turn(s)
-                    elif acceptance_session:
-                        extras["agent_call"] = host.acceptance.for_turn(s)
-                    elif native_session:
-                        extras["agent_call"] = host.evaluation.for_turn(s,message)
                     data = s.service.turn(s.state, message, settings, action=action, reserve_model=authorize_model,
-                                          template_path=custom if custom.is_file() else None, **extras)
+                                          template_path=custom if custom.is_file() else None)
                 response = host.present(s, data)
             except ValueError as exc:
                 host.record(action, "Declined")
@@ -763,80 +360,6 @@ def create_app(host: StudioHost, *, render_teams=False):
     def history(req: Request):
         return present_turn(host.lookup(req), "history", "", {})
 
-    @app.get("/api/preview/cards/{version}/{page}")
-    def preview_card(req: Request, version: str, page: int):
-        from presentation_search.phase_cards import PhaseCardStore
-        s = host.lookup(req)
-        with s.lock:
-            if s.retired or not host.evidence_config or not 1 <= page <= 20:
-                raise HTTPException(404, "Presentation page unavailable in this session.")
-            if version == "preview":
-                index = page - 1 - s.service._cover_count(s.state)
-                if not s.service._native(s.state) or not 0 <= index < len(s.state.selected):
-                    return Response(status_code=204)
-                row = s.state.selected[index]
-                locator = row["deck_id"], row["source_hash"], row["slide_number"]
-            else:
-                ledger = s.files.get((version, "source-report.json"))
-                if ledger is None or not ledger.is_file():
-                    raise HTTPException(404, "Presentation version unavailable in this session.")
-                rows = json.loads(ledger.read_bytes())
-                if page > len(rows) or rows[page-1].get("outputSlide") != page:
-                    raise HTTPException(404, "Presentation page unavailable in this version.")
-                row = rows[page-1]
-                if row.get("kind") != "source_slide":
-                    return Response(status_code=204)
-                locator = row["source_id"], row["source_sha256"], row["original_page"]
-            if not row.get("reuse_eligibility", {}).get("nativeReuse"):
-                return Response(status_code=204)
-            store = PhaseCardStore(os.getenv("PPT_AGENT_CARDS"), read_only=True)
-            card = store.preview_card(*locator)
-            if card is None:
-                return Response(status_code=204)
-            return JSONResponse(card, headers={"Cache-Control": "private, no-store"})
-
-    @app.get("/api/preview/{page_id}/{object_id}")
-    def picture(req: Request, page_id: str, object_id: str):
-        from fastapi.responses import Response
-        s = host.lookup(req)
-        with s.lock:
-            if s.retired or not host.evidence_config:
-                raise HTTPException(404, "Picture unavailable in this session.")
-            row = next((r for r in s.state.selected if r["slide_id"] == page_id and
-                        (r.get("visual") or {}).get("object_id") == object_id), None)
-            if row is None:
-                raise HTTPException(404, "Picture unavailable in this session.")
-            try:
-                content = s.service.evidence.preview_picture(row)
-            except (ValueError, OSError) as exc:
-                raise HTTPException(409, "The approved original picture could not be verified.") from exc
-            return Response(content, media_type=row["visual"]["asset_mime_type"], headers={"Cache-Control":"private, no-store"})
-
-    @app.api_route("/api/preview/deck.pptx", methods=["GET","HEAD"])
-    def preview_deck(req: Request):
-        s=host.lookup(req)
-        with s.lock, host.native_slot(render_teams):
-            if s.retired or not host.evidence_config:
-                raise HTTPException(404,"No native preview in this session.")
-            try:
-                from presentation_search.presentation_tools import execute_presentation_tool
-                upload=s.folder/"template.pptx"
-                preview=execute_presentation_tool(s.service,s.state,"PreviewPresentation",{},
-                         authorized_action="PreviewPresentation",template_path=upload if upload.is_file() else None)
-                s.files[("preview","brief.pptx")]=s.folder/preview["artifact"]
-            except (ValueError,OSError) as exc:
-                raise HTTPException(409,str(exc)) from exc
-            return download(req,"preview","brief.pptx")
-
-    @app.get("/api/preview-assets/{name}")
-    def preview_asset(req: Request,name: str):
-        host.lookup(req)
-        assets={"jszip.min.js":ROOT/"deploy/render/vendor/library/web/vendor/jszip.min.js",
-                "deck-reader.js":ROOT/"deploy/render/vendor/studio/dist/deck-reader.js"}
-        if name not in assets:
-            raise HTTPException(404,"Unknown preview component.")
-        return FileResponse(assets[name],media_type="application/javascript")
-
     @app.post("/api/export")
     @app.post("/api/chat")
     async def chat(req: Request):
@@ -849,21 +372,7 @@ def create_app(host: StudioHost, *, render_teams=False):
             raise HTTPException(400, "Check the message, settings and action.")
         if "template" in body:
             settings["template"] = body["template"]
-        args = (s, action, msg.strip(), settings, body.get("selection"))
-        planner = host.leadership if host.leadership.holder(s) else host.phase
-        if planner is host.leadership and "requestId" not in body:
-            raise HTTPException(400, "A request ID is required for a leadership turn.")
-        if "requestId" in body and planner.holder(s):
-            def identified():
-                # Reject busy admission before creating the durable request ID.
-                with s.lock, host.native_slot(render_teams):
-                    return planner.run_identified_turn(s, body["requestId"], args[1:],
-                                                          lambda: present_turn(*args, admitted=True))
-            try:
-                return await run_in_threadpool(identified)
-            except ValueError as exc:
-                raise HTTPException(409, str(exc)) from None
-        return await run_in_threadpool(present_turn, *args)
+        return await run_in_threadpool(present_turn, s, action, msg.strip(), settings)
 
     @app.get("/api/files/{version}/{name}")
     def download(req: Request, version: str, name: str):
@@ -872,11 +381,6 @@ def create_app(host: StudioHost, *, render_teams=False):
             path = s.files.get((version, name))
             if s.retired or path is None or not path.is_file():
                 raise HTTPException(404, "File unavailable in this session.")
-            if host.evidence_config:
-                try:
-                    s.service.evidence.check_current()
-                except ValueError as exc:
-                    raise HTTPException(409, "The release or its permissions changed. Create a new draft.") from exc
             stream = path.open("rb")
             length = path.stat().st_size
         def chunks():
@@ -957,7 +461,7 @@ def create_app(host: StudioHost, *, render_teams=False):
             if Path(path).name.casefold() == "studio-config.json":
                 raise HTTPException(403, "Sign in with the developer password.")
             return await super().get_response(path, scope)
-    app.mount("/", PublicAssets(directory=assets, html=True), name="studio")
+    app.mount("/", PublicAssets(directory=ROOT / "studio", html=True), name="studio")
     return app
 
 
@@ -978,13 +482,7 @@ def select_corpus(explicit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", default=os.getenv("PPT_STUDIO_CORPUS"))
-    parser.add_argument("--evidence-manifest", default=os.getenv("PPT_STUDIO_EVIDENCE_MANIFEST"),
-                        help="Use a versioned original-page index for offline Studio drafts")
-    parser.add_argument("--originals-dir", default=os.getenv("PPT_STUDIO_ORIGINALS_DIR"))
-    parser.add_argument("--evidence-catalogue", default=os.getenv("PPT_STUDIO_EVIDENCE_CATALOGUE"),
-                        help="Trusted verified.csv or local source catalogue JSON with pinned SHA-256 values")
     parser.add_argument("--port", type=int, default=8768)
-    parser.add_argument("--render-teams", action="store_true", help="Serve the Render Teams web assets with the local evidence backend")
     parser.add_argument("--tunnel", action="store_true", help="Start a password-protected Cloudflare Quick Tunnel")
     parser.add_argument("--stop", action="store_true", help="Stop this project's server and its tunnel")
     args = parser.parse_args()
@@ -1006,12 +504,7 @@ def main():
         parser.exit(1, "Install Cloudflare's cloudflared on PATH first, then rerun with --tunnel.\n")
     import uvicorn
     try:
-        if args.evidence_manifest and args.evidence_catalogue:
-            corpus = Path(args.corpus or args.evidence_catalogue).resolve()
-            if corpus.is_file():
-                corpus = corpus.parent
-        else:
-            corpus = select_corpus(args.corpus)
+        corpus = select_corpus(args.corpus)
     except (OSError, ValueError) as exc:
         parser.exit(1, str(exc) + "\n")
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1023,9 +516,8 @@ def main():
             parser.exit(1, f"Port {args.port} is occupied. Use the running host or choose --port.\n")
         listener.listen(128)
         listener.setblocking(False)
-        host = StudioHost(corpus, Path(workspace), base, tunnel=args.tunnel, evidence_manifest=args.evidence_manifest,
-                          originals_dir=args.originals_dir, evidence_catalogue=args.evidence_catalogue)
-        app = create_app(host, render_teams=args.render_teams)
+        host = StudioHost(corpus, Path(workspace), base, tunnel=args.tunnel)
+        app = create_app(host)
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, proxy_headers=False, log_level="warning"))
         def stop():
             server.should_exit = True
