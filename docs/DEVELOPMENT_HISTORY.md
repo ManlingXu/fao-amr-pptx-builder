@@ -27,3 +27,7 @@ Dates and revisions below identify which runtime produced the evidence. Keep new
 ### 3 December 2026 · Hosted Teams acceptance
 
 The programme-director brief reached ten slides after each outline topic could search the presenter’s own wording. A Chinese single-source brief reached five slides after the search respected the named edition. Both tests produced editable presentations on controlled staging. [Test cases, limitations and expenditure](TEAMS_BROWSER_ACCEPTANCE.md)
+
+### 4 December 2026 · Original public hostname
+
+Promoted the reviewed native Teams engine with direct presenter sign-in, expiry and durable per-call spending control. [Production release, acceptance and recovery](PUBLIC_LEADERSHIP_RELEASE.md)

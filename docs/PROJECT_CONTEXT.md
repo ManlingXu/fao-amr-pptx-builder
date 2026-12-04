@@ -1,6 +1,6 @@
 # Project context
 
-The public demonstration and the candidate have different runtimes and inventories. Start with the [integrated Teams candidate](INTEGRATED_TEAMS_AGENT.md) for active development; the November audit below identifies the deployed baseline.
+Since 4 December 2026, the original public Render hostname serves the authenticated Teams experience through a gateway to the reviewed Docker engine. The November audit below describes the historical application. [Current public deployment, acceptance and rollback](PUBLIC_LEADERSHIP_RELEASE.md)
 
 The AMR PowerPoint Builder helps a presenter turn a public antimicrobial resistance source into a briefing whose claims can be checked slide by slide. The audience for the current Render prototype is a demonstration audience. A future FAO Teams and Copilot Studio pilot is a product objective. No institutional production approval, tenant permissions, licences or formal corpus/template approvers have been established in this handover. [Provisional decisions and open questions](DECISIONS.md)
 

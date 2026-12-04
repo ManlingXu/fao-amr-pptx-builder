@@ -1,5 +1,7 @@
 # Known issues and verification gaps
 
+The [4 December public leadership release](PUBLIC_LEADERSHIP_RELEASE.md) supersedes the earlier deployment limits below. Its rollback rehearsal and publisher hyperlink regression were verified against the original public URL.
+
 The integrated branch still has 245 pages with native-copy failures and 3,917 technically copyable pages held from demonstration export. The offline baseline retrieved one of three labelled evidence groups in each holdout. The hosted comparison scores evidence coverage and source preservation independently. [Integrated release](INTEGRATED_TEAMS_AGENT.md) · [Evaluation procedure](TESTING_GUIDE.md#native-teams-evaluation-runner)
 
 The active candidate tracks free-host resource headroom, cold publishers, unsupported EMF appearances, open scientific judgements and slide-specific reuse exclusions. [Current release gates](LEADERSHIP_READINESS.md) · [Publisher terms](PUBLISHER_RIGHTS_REVIEW.md)

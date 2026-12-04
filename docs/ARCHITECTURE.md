@@ -1,5 +1,7 @@
 # Architecture
 
+The original Render hostname serves the Teams UI and proxies its authenticated operations to the reviewed Docker engine. The public Node service enforces reservations and settlement in its existing private Postgres database. The engine executes the Sol planner, tools, evidence search, native assembly and previews. [Public leadership release](PUBLIC_LEADERSHIP_RELEASE.md)
+
 For the signed-in Teams release, the full index feeds the storyline planner and a page-specific permission check governs native preview and export. The same Python engine serves the Node front door and future authenticated tools. [Controlled Teams release](CONTROLLED_DEMONSTRATION.md)
 
 

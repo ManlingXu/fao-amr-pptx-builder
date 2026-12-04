@@ -1,6 +1,6 @@
 # Deployment and operator handover
 
-## Leadership browser access on the candidate
+## Leadership browser access on the public demonstration
 
 The public Node gateway serves the Teams browser workspace at `https://amr-studio-demo.onrender.com/`. It forwards permitted requests to the fixed Docker staging origin with its server credential. A presenter opens the public URL on a desktop or phone and enters the leadership password. Each sign-in creates a private, temporary draft. The presenter should download completed files before signing out or before the engine restarts.
 
