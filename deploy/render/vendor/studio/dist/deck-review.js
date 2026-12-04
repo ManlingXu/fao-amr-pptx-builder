@@ -38,7 +38,7 @@
     const close=btn('×',()=>dia.close(),'review-close');close.setAttribute('aria-label','Close full preview');
     header.append(identity,close);
     const workspace=node('div','review-workspace'),toc=node('nav','review-toc'),pages=node('section','review-pages');
-    toc.setAttribute('aria-label','All slides');pages.tabIndex=0;pages.setAttribute('aria-label','Full slide pages');
+    toc.setAttribute('aria-label','All slides');pages.tabIndex=0;pages.setAttribute('aria-label','Selected PowerPoint slide');
     workspace.append(toc,pages);
     const controls=node('div','review-controls'),source=btn('View source',sourceToggle),choose=btn('Change template',design,'review-primary'),download=node('a','review-download','Download PPTX');
     const versions=node('select','review-versions');versions.setAttribute('aria-label','Preview version');
@@ -47,83 +47,120 @@
     const drawer=node('section','review-drawer');drawer.hidden=true;
     const status=node('p','review-status');status.setAttribute('role','status');status.hidden=true;
     shell.append(header,workspace,drawer,status,controls);dia.showModal();close.focus();
-    let active=first,reader=null,current=0,papers=[],tokens=0,observer=null,applying=false;
-    const list=[first];let navs=[];
+    let active=first,reader=null,current=0,papers=[],tokens=0,applying=false;
+    const list=[first],draftHandles=new Map();let navs=[],loadImages=[],selection=0;
     const notify=message=>{status.textContent=message;status.hidden=!message;};
     const hideDrawer=()=>{drawer.hidden=true;drawer.replaceChildren();};
-    dia.addEventListener('close',()=>{tokens++;observer?.disconnect();reader?.close();dia.remove();},{once:true});
-    function goto(i){
-      const n=papers[i];if(!n)return;
-      pages.scrollTo({top:pages.scrollTop+n.getBoundingClientRect().top-pages.getBoundingClientRect().top-10,behavior:'instant'});select(i);
+    dia.addEventListener('close',()=>{tokens++;reader?.close();dia.remove();},{once:true});
+    async function goto(i){
+      if(!papers[i])return;
+      const selected=++selection,token=tokens;
+      const changed=current!==i;
+      if(papers[current])papers[current].hidden=true;
+      papers[i].hidden=false;
+      current=i;
+      navs.forEach((b,k)=>{b.classList.toggle('review-current',i===k);if(i===k)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+      navs[i].scrollIntoView({block:'nearest',inline:'nearest'});
+      const row=rowAt(i),{primaryReference}=window.SlideSources.rolesFor(row);
+      const preserved=row?.template_decision?.status==='source-preserved';
+      source.disabled=!primaryReference&&!preserved;
+      source.textContent=primaryReference?'Source · slide '+primaryReference.page:preserved?'Slide details':'View source';
+      if(changed&&!drawer.hidden&&drawer.dataset.mode==='source')showSources();
+      delete dia.dataset.readyVersion;delete dia.dataset.readyPage;
+      try{
+        if(loadImages[i]){
+          notify('Opening PowerPoint…');
+          await loadImages[i]();
+        }
+        if(token!==tokens||selected!==selection)return;
+        notify(window.NATIVE_TEAMS&&!window.NATIVE_RENDERED_PAGES?'Simplified preview. Open the PowerPoint to review complex graphics.':'');
+        dia.dataset.readyVersion=active.id;dia.dataset.readyPage=String(i+1);
+      }catch(err){
+        if(token!==tokens||selected!==selection)return;
+        notify(err.message||'PowerPoint preview is unavailable.');
+        status.append(' ',btn('Retry preview',()=>goto(i)));
+      }
     }
     function rowAt(i){
-      return active.rows?.[i-Number(active.template==='custom'&&!!active.templateCover)];
+      const addedCover=active.rows?.length!==active.slide_count&&active.template==='custom'&&active.templateCover;
+      return active.rows?.[i-Number(!!addedCover)];
     }
-    function select(i){
-      const changed=current!==i;
-      current=i;navs.forEach((b,k)=>{b.classList.toggle('review-current',i===k);if(i===k)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-      const {primaryReference}=window.SlideSources.rolesFor(rowAt(i));
-      source.disabled=!primaryReference;
-      source.textContent=primaryReference?'Source · slide '+primaryReference.page:'View source';
-      if(changed&&!drawer.hidden&&drawer.dataset.mode==='source')showSources();
-    }
-    pages.onscroll=()=>{
-      if(!papers.length)return;
-      const target=pages.getBoundingClientRect().top+pages.clientHeight*.44;
-      let i=papers.findIndex(p=>p.getBoundingClientRect().bottom>target);
-      if(pages.scrollHeight-pages.scrollTop-pages.clientHeight<3)i=papers.length-1;
-      if(i>=0)select(i);
-    };
     dia.onkeydown=event=>{
       if(drawer.contains(event.target)||['SELECT','INPUT','A'].includes(event.target.tagName))return;
       if(['ArrowRight','ArrowLeft','PageDown','PageUp'].includes(event.key)){
         event.preventDefault();goto(Math.max(0,Math.min(papers.length-1,current+(['ArrowRight','PageDown'].includes(event.key)?1:-1))));
+        if(toc.contains(event.target))navs[current]?.focus({preventScroll:true});
       }
     };
     async function load(v){
       const token=++tokens;
-      delete dia.dataset.readyVersion;
+      delete dia.dataset.readyVersion;delete dia.dataset.readyPage;
       hideDrawer();notify('Opening PowerPoint…');choose.disabled=true;source.disabled=true;
-      reader?.close();reader=null;active=v;toc.replaceChildren();pages.replaceChildren();papers=[];navs=[];
+      reader?.close();reader=null;active=v;toc.replaceChildren();pages.replaceChildren();papers=[];navs=[];loadImages=[];
       versions.replaceChildren(...list.map(item=>{const op=node('option','','Version '+item.id.replace(/^v/,'')+' · '+(templates[item.template]||item.template));op.value=item.id;return op;}));versions.value=v.id;
       small.textContent=(templates[v.template]||v.template)+'  /  '+v.slide_count+' slides';
-      download.href=v.files.pptx;download.download=v.filename||'AMR-'+v.template+'-'+v.id+'.pptx';
+      download.download=v.filename||'AMR-'+v.template+'-'+v.id+'.pptx';
+      const preparingDraft=v.id==='preview'&&(window.NATIVE_TEAMS||window.NATIVE_RENDERED_PAGES);
+      if(preparingDraft)download.removeAttribute('href');
+      else download.href=v.files.pptx;
       try{
-        let count=v.slide_count;
-        if(window.NATIVE_RENDERED_PAGES && Number.isInteger(count) && count>0){
-          // Prepare the authenticated draft on its host. The server already
-          // renders the pages, so the browser only needs the PNGs for review.
-          if(v.id==='preview'){
+        let count=v.slide_count,renderVersion=v.id;
+        if(preparingDraft){
+          if(!draftHandles.has(v)){
             const prepared=await fetch(v.files.pptx,{method:'HEAD',credentials:'same-origin'});
             if(!prepared.ok)throw Error('The PowerPoint preview could not be prepared.');
+            const location=prepared.headers?.get('content-location')||'';
+            const match=/^\/api\/files\/(draft-[a-f0-9]{64})\/brief\.pptx$/.exec(location);
+            if(match)draftHandles.set(v,{url:location,id:match[1]});
           }
-        }else{
-          const next=await window.DeckReader.open(v.files.pptx);
+          if(token!==tokens)return;
+          const handle=draftHandles.get(v);
+          download.href=handle?.url||v.files.pptx;
+          if(handle)renderVersion=handle.id;
+        }
+        if(!window.NATIVE_RENDERED_PAGES||!Number.isInteger(count)||count<=0){
+          const next=await window.DeckReader.open(download.href);
           if(token!==tokens){next.close();return;}
           reader=next;count=next.count;
         }
         if(token!==tokens)return;
+        small.textContent=(templates[v.template]||v.template)+'  /  '+count+' slides';
         // A draft's URL survives revisions. Chromium can reuse a decoded image
         // from the document even when the response had Cache-Control: no-store.
-        const draftQuery=v.id==='preview'&&window.NATIVE_RENDERED_PAGES?'?view='+crypto.randomUUID():'';
+        const draftQuery=renderVersion==='preview'&&window.NATIVE_RENDERED_PAGES?'?view='+crypto.randomUUID():'';
         for(let i=0;i<count;i++){
+          const canvas=node('div','review-canvas');
           let paper,title,sourceLink;
           if(window.NATIVE_RENDERED_PAGES){
             paper=document.createElement('img');paper.className='native-preview-page';
             paper.alt='Rendered PowerPoint slide '+(i+1);
-            await loadRenderedImage(paper,'/api/rendered/'+encodeURIComponent(v.id)+'/'+(i+1)+'.png'+draftQuery,
-              i+1,()=>token===tokens,notify);
-            title=v.rows?.[i]?.title||v.rows?.[i]?.deckTitle||(i===0?'Presentation':'Slide '+(i+1));
+            paper.hidden=true;
+            const url='/api/rendered/'+encodeURIComponent(renderVersion)+'/'+(i+1)+'.png'+draftQuery;
+            async function decodePage(){
+              await loadRenderedImage(paper,url,i+1,()=>token===tokens,message=>{if(token===tokens&&current===i)notify(message);});
+              canvas.style.setProperty('--review-aspect',String(paper.naturalWidth/paper.naturalHeight));
+              paper.hidden=false;
+            }
+            let pending;
+            loadImages[i]=()=>{
+              if(!pending)pending=decodePage().catch(err=>{pending=null;throw err;});
+              return pending;
+            };
+            title=rowAt(i)?.title||rowAt(i)?.deckTitle||(i===0?'Presentation':'Slide '+(i+1));
           }else{
             ({paper,title,sourceLink}=await reader.render(i));
+            const bounds=paper.viewBox.baseVal;
+            canvas.style.setProperty('--review-aspect',String(bounds.width/bounds.height));
           }
           if(token!==tokens)return;
           const container=node('article','review-page');
-          container.setAttribute('aria-label','Slide '+(i+1)+' of '+count);container.append(paper);
+          container.hidden=i!==current;
+          canvas.append(paper);
+          container.setAttribute('aria-label','Slide '+(i+1)+' of '+count);container.append(canvas);
           if(sourceLink)container.dataset.source=sourceLink;
           const label=node('div','review-pagenum','Slide '+(i+1)+' of '+count);
           container.append(label);pages.append(container);papers.push(container);
-          if (window.NATIVE_WORKSTATION_RENDERER && v.rows?.[i]?.kind === 'cover' && /\p{Script=Arabic}/u.test(title)) {
+          if (window.NATIVE_WORKSTATION_RENDERER && rowAt(i)?.kind === 'cover' && /\p{Script=Arabic}/u.test(title)) {
             const note=node('div','review-rtl-caption');
             note.append(node('small','','This workstation preview can reverse Arabic words. The title below follows the PowerPoint reading order.'));
             const actualTitle=node('p','',title);
@@ -135,8 +172,7 @@
           const jump=btn('',()=>goto(i),'review-jump');jump.append(node('span','review-num',String(i+1).padStart(2,'0')),node('span','',title));
           jump.setAttribute('aria-label','Slide '+(i+1)+': '+title);navs.push(jump);toc.append(jump);
         }
-        notify(window.NATIVE_TEAMS&&!window.NATIVE_RENDERED_PAGES?'Simplified preview. Open the PowerPoint to review complex graphics.':'');
-        choose.disabled=!restyle;goto(0);dia.dataset.readyVersion=v.id;
+        choose.disabled=!restyle;await goto(Math.min(current,count-1));
       }catch(err){
         if(token!==tokens)return;
         notify(err.message||'PowerPoint preview is unavailable.');
@@ -195,10 +231,14 @@
     function showSources(){
       hideDrawer();
       const row=rowAt(current),{primaryReference,supportingReferences}=window.SlideSources.rolesFor(row);
-      if(!primaryReference)return;
+      const decision=row?.template_decision;
+      if(!primaryReference&&decision?.status!=='source-preserved')return;
       drawer.hidden=false;drawer.dataset.mode='source';
-      drawer.append(node('h3','','Primary source for output slide '+(current+1)));
-      sourceEntry(drawer,primaryReference);
+      drawer.append(node('h3','',(primaryReference?'Primary source for output slide ':'Output slide ')+(current+1)));
+      if(decision?.status==='source-preserved'){
+        drawer.append(node('h4','','Original layout retained'),node('p','',decision.reason));
+      }
+      if(primaryReference)sourceEntry(drawer,primaryReference);
       if(row?.source_id){
         drawer.append(node('p','','Source edition · '+row.source_sha256));
         if(window.NATIVE_TEAMS){
@@ -247,7 +287,13 @@
         try{
           const next=await restyle(active.id,choice,chosen);
           if(!dia.open)return;
-          list.push(next);await load(next);
+          // Older native hosts expose one mutable draft URL. Once restyled,
+          // only saved exports on those hosts still address their original bytes.
+          if(first.id==='preview'&&window.NATIVE_TEAMS&&!draftHandles.has(first)&&list.includes(first)){
+            list.splice(list.indexOf(first),1);
+          }
+          if(!list.some(version=>version.id===next.id))list.push(next);
+          await load(next);
         }catch(err){problem.textContent=err.message||'Could not apply this design.';apply.textContent='Apply & preview';apply.disabled=cancel.disabled=false;}
         finally{applying=false;versions.disabled=choose.disabled=false;}
       };

@@ -30,7 +30,12 @@ const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
     const snapshot = await (await history).json();
     if (snapshot.slides.length+1 !== count) throw Error('Cached history page count differs');
     await page.getByRole('button',{name:'Preview full PowerPoint',exact:true}).last().click();
-    await page.locator('.review-page').nth(count-1).waitFor({timeout:180000});
+    await page.locator('dialog[data-ready-version="preview"]').waitFor({timeout:180000});
+    for(let i=0;i<count;i++){
+      await page.locator('.review-jump').nth(i).click();
+      await page.locator('dialog[data-ready-page="'+(i+1)+'"]').waitFor({timeout:180000});
+    }
+    await page.locator('.review-jump').first().click();
     await page.waitForFunction(n => {
       const images = [...document.querySelectorAll('.review-page img')];
       return images.length===n && images.every(i => i.complete && i.naturalWidth>0 && i.naturalHeight>0);

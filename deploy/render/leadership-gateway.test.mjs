@@ -172,6 +172,14 @@ test('rendered draft and retry image URLs reach the engine on its signed canonic
   assert.equal(calls.length,3);
 });
 
+test('draft preparation returns its immutable session download path', async t => {
+  const location='/api/files/draft-'+'a'.repeat(64)+'/brief.pptx';
+  const visit=await fixture(t,{fetchEngine: async()=>new Response(null,{headers:{'content-location':location}})});
+  const head=await visit('/api/preview/deck.pptx',{method:'HEAD'});
+  assert.equal(head.status,200);
+  assert.equal(head.headers['content-location'],location);
+});
+
 test('budget is a local service-to-service handler, liveness stays local and readiness checks signed anonymous mode', async t => {
   let calls = [], budgetCalls = 0, compatible = true;
   const visit = await fixture(t,{budget:(req,res)=>{budgetCalls++;res.writeHead(401);res.end();},

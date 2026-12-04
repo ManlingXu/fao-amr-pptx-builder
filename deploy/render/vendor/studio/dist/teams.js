@@ -370,15 +370,22 @@
     }
     return links;
   }
+  async function nativePreviewVersion(version){
+    let rows=version.rows||[];
+    if(version.files.sources){
+      const report=await sessionFetch(version.files.sources,{credentials:'same-origin'});
+      if(!report.ok)throw Error('Source report unavailable.');
+      rows=await report.json();
+    }
+    return {...version,template:version.template==='original'?'briefing':version.template,
+      rows:rows.map(row=>({...row,source:row.source||row.deckTitle,page:row.page||row.original_page,
+        sourceId:row.source_id,sourceSha256:row.source_sha256,citationUrl:row.url||row.sourcePage}))};
+  }
   async function previewVersion(version){
     if(!version?.files?.pptx){info('Generate a PowerPoint to open its full preview.');return;}
     if(nativeTeams){
       const preview=version.id==='preview';
-      const rows=preview?version.rows:await sessionFetch(version.files.sources,{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('Source report unavailable.');return r.json();});
-      const sources=rows.map(row=>({...row,source:row.source||row.deckTitle,page:row.page||row.original_page,
-        sourceId:row.source_id,sourceSha256:row.source_sha256,citationUrl:row.url||row.sourcePage}));
-      const view={...version,rows:sources,template:version.template==='original'?'briefing':version.template};
-      await window.DeckReview.show(view,preview?async(id,choice,file)=>{
+      await window.DeckReview.show(await nativePreviewVersion(version),preview?async(id,choice,file)=>{
         if(file){
           const upload=await sessionFetch('/api/template',{method:'POST',credentials:'same-origin',
             headers:{'Content-Type':'application/octet-stream'},body:file});
@@ -386,8 +393,7 @@
         }
         const next=await api('POST','/api/export',{template:choice.template==='briefing'?'original':choice.template});
         applyState(next);storeMessages();
-        const saved=next.versions.at(-1);
-        return {...saved,rows:sources,template:choice.template};
+        return nativePreviewVersion(next.versions.at(-1));
       }:null);
       return;
     }

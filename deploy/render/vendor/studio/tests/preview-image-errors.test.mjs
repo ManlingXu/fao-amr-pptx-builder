@@ -6,15 +6,15 @@ import {webcrypto} from 'node:crypto';
 
 const script=readFileSync(new URL('../dist/deck-review.js',import.meta.url),'utf8');
 
-async function preview(replies,{closeDuringBackoff=false,version='v-one'}={}){
+async function preview(replies,{closeDuringBackoff=false,version='v-one',count=1,snapshot,inspectRow}={}){
   const elements=[],requests=[],delays=[];
   function element(tag){
-    const node={tag,dataset:{},classList:{toggle(){}},children:[],
+    const node={tag,dataset:{},classList:{toggle(){}},style:{setProperty(){}},children:[],naturalWidth:1280,naturalHeight:720,
       append(...children){this.children.push(...children);},
       replaceChildren(...children){this.children=children;},
       addEventListener(name,fn){this[name+'Listener']=fn;},
       getBoundingClientRect(){return {top:0};},
-      setAttribute(){},removeAttribute(){},showModal(){},remove(){},focus(){},scrollTo(){}};
+      setAttribute(){},removeAttribute(){},showModal(){},remove(){},focus(){},scrollIntoView(){}};
     if(tag==='img')node.decode=async function(){
       requests.push(this.src);
       if(!replies[requests.length-1]?.decoded)throw Error('The source image cannot be decoded.');
@@ -22,8 +22,8 @@ async function preview(replies,{closeDuringBackoff=false,version='v-one'}={}){
     elements.push(node);
     return node;
   }
-  const runtime={window:{NATIVE_RENDERED_PAGES:true,SlideSources:{rolesFor:()=>({})}},
-    document:{createElement:element,body:element('body')},crypto:webcrypto,fetch:async()=>({ok:true}),
+  const runtime={window:{NATIVE_RENDERED_PAGES:true,SlideSources:{rolesFor:()=>({supportingReferences:[]})}},
+    document:{createElement:element,body:element('body')},crypto:webcrypto,fetch:async()=>({ok:true,headers:{get:()=>snapshot}}),
     performance:{getEntriesByName:()=>[{responseStatus:replies[requests.length-1]?.status}]},
     setTimeout(run,delay){
       delays.push(delay);
@@ -31,10 +31,28 @@ async function preview(replies,{closeDuringBackoff=false,version='v-one'}={}){
       run();
     }};
   runInNewContext(script,runtime);
-  await runtime.window.DeckReview.show({id:version,slide_count:1,files:{pptx:'/deck.pptx'},template:'original'});
+  await runtime.window.DeckReview.show({id:version,slide_count:count,files:{pptx:'/deck.pptx'},template:'original',
+    rows:inspectRow?[inspectRow]:[]});
+  if(inspectRow)elements.find(e=>e.textContent==='Slide details').onclick();
   return {requests,delays,status:elements.find(e=>e.className==='review-status').textContent,
+    download:elements.find(e=>e.className==='review-download').href,
+    details:elements.find(e=>e.className==='review-drawer').children.map(e=>e.textContent),
     ready:elements.find(e=>e.tag==='dialog').dataset.readyVersion};
 }
+
+test('opening a multi-page draft reads only the selected PNG from the snapshot linked for download',async()=>{
+  const version='draft-'+'a'.repeat(64),snapshot='/api/files/'+version+'/brief.pptx';
+  const result=await preview([{status:200,decoded:true}],{version:'preview',snapshot,count:5});
+  assert.equal(result.download,snapshot);
+  assert.deepEqual(result.requests,['/api/rendered/'+version+'/1.png']);
+});
+
+test('a saved slide can disclose its layout fallback even without a source reference',async()=>{
+  const decision={status:'source-preserved',reason:'The template has no compatible content layout.'};
+  const result=await preview([{status:200,decoded:true}],{inspectRow:{template_decision:decision}});
+  assert.ok(result.details.includes('Original layout retained'));
+  assert.ok(result.details.includes(decision.reason));
+});
 
 test('a gateway failure retries the same page after backoff and can recover',async()=>{
   const result=await preview([{status:502},{status:200,decoded:true}]);

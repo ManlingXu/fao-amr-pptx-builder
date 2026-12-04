@@ -210,6 +210,10 @@ export function createGateway({token, fetchEngine=fetch, budget, checkWrite, now
         return reply(res,503,'Presentation engine is temporarily unavailable');
       }
       const type = upstream.headers.get('content-type') || '';
+      if (path === '/api/preview/deck.pptx') {
+        const snapshot = upstream.headers.get('content-location');
+        if (/^\/api\/files\/draft-[a-f0-9]{64}\/brief\.pptx$/.test(snapshot || '')) res.setHeader('content-location',snapshot);
+      }
       const rewrite = (library || path === '/public-origins.js') && /(?:^text\/|json|javascript|xml)/i.test(type);
       for (const key of ['content-type','content-disposition','retry-after','cache-control','etag','accept-ranges','content-range','referrer-policy','mcp-protocol-version','mcp-session-id']) {
         if (upstream.headers.has(key)) res.setHeader(key,upstream.headers.get(key));

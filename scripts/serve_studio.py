@@ -36,6 +36,7 @@ from presentation_search.templates import MAX_TEMPLATE_BYTES
 COOKIE = "ppt_studio_session"
 LOCAL = {"localhost", "127.0.0.1", "::1"}
 TTL = 4 * 3600
+MAX_PREVIEW_SNAPSHOTS = 4
 
 
 def utc():
@@ -409,7 +410,7 @@ def create_app(host: StudioHost, *, render_teams=False):
                     raise HTTPException(404, "Presentation unavailable in this session.")
                 try:
                     session.service.evidence.check_current()
-                    image = rendered_page(source, session.folder / "rendered", page, preview_command)
+                    image = rendered_page(source, source.parent / "rendered", page, preview_command)
                     return Response(image.read_bytes(), media_type="image/png")
                 except (ValueError, OSError, subprocess.SubprocessError):
                     raise HTTPException(409, "Page rendering unavailable. Download the editable PowerPoint for inspection.")
@@ -870,14 +871,38 @@ def create_app(host: StudioHost, *, render_teams=False):
             if s.retired or not host.evidence_config:
                 raise HTTPException(404,"No native preview in this session.")
             try:
-                from presentation_search.presentation_tools import execute_presentation_tool
-                upload=s.folder/"template.pptx"
-                preview=execute_presentation_tool(s.service,s.state,"PreviewPresentation",{},
-                         authorized_action="PreviewPresentation",template_path=upload if upload.is_file() else None)
-                s.files[("preview","brief.pptx")]=s.folder/preview["artifact"]
+                from presentation_search.presentation_tools import execute_presentation_tool, presentation_signature
+                upload = s.folder / "template.pptx"
+                template = upload if upload.is_file() else None
+                signature = presentation_signature(s.state, s.service._slides(s.state), template)
+                version = "draft-" + signature
+                key = (version, "brief.pptx")
+                if key not in s.files:
+                    preview = execute_presentation_tool(s.service,s.state,"PreviewPresentation",{},
+                              authorized_action="PreviewPresentation",template_path=template)
+                    source = s.folder / preview["artifact"]
+                    snapshots = [item for item in s.files if item[0].startswith("draft-") and item[1]=="brief.pptx"]
+                    if len(snapshots) >= MAX_PREVIEW_SNAPSHOTS:
+                        expired = snapshots[0]
+                        directory = s.files[expired].parent.resolve()
+                        if directory.parent != (s.folder/"preview").resolve() or directory.name != expired[0]:
+                            raise ValueError("Invalid draft snapshot directory.")
+                        shutil.rmtree(directory)
+                        del s.files[expired]
+                    folder = source.parent / version
+                    folder.mkdir(exist_ok=True)
+                    snapshot = folder / "brief.pptx"
+                    source.replace(snapshot)
+                    s.files[key] = snapshot
+                # Refresh this handle's position in the bounded session cache.
+                snapshot = s.files.pop(key)
+                s.files[key] = snapshot
+                s.files[("preview","brief.pptx")] = snapshot
             except (ValueError,OSError) as exc:
                 raise HTTPException(409,str(exc)) from exc
-            return download(req,"preview","brief.pptx")
+            response = download(req,version,"brief.pptx")
+            response.headers["Content-Location"] = f"/api/files/{version}/brief.pptx"
+            return response
 
     @app.get("/api/preview-assets/{name}")
     def preview_asset(req: Request,name: str):
@@ -935,8 +960,11 @@ def create_app(host: StudioHost, *, render_teams=False):
                 while block := stream.read(131072):
                     yield block
         media = "application/vnd.openxmlformats-officedocument.presentationml.presentation" if name.endswith(".pptx") else "application/json" if name.endswith(".json") else "application/octet-stream"
-        return StreamingResponse(chunks(), media_type=media, headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}", "Content-Length": str(length)})
+        headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}", "Content-Length": str(length)}
+        if req.method == "HEAD":
+            stream.close()
+            return Response(media_type=media, headers=headers)
+        return StreamingResponse(chunks(), media_type=media, headers=headers)
 
     @app.post("/api/template")
     async def upload(req: Request):

@@ -24,6 +24,10 @@ On the earlier build the Arabic ten-slide brief drew seven UK-VARSS pages headed
 
 ## Repeat the checks
 
+The full-slide viewer displays one selected page. On the 4 December 2026 candidate, the archived UK-VARSS 2022 NSA export lost 196 CSS pixels below slide 3 at 1366 × 550 in the previous viewer. The corrected viewer fit the same page within both axes, including after rotating to 844 × 390. Edge 158 also displayed the corrected UK-VARSS output slide 5 (publisher page 18), a portrait custom slide and a 4:3 SVG slide with all four edges visible. The mobile check used Pixel 7 emulation.
+
+The browser verifier now checks five viewport sizes, both drawers, arrow and page keys, the active slide number and the image aspect ratio for each design. It compares the bytes downloaded before and after restoring the original draft from the version selector. The native host retains the four most recently prepared draft snapshots in each session. Each handle resolves its PowerPoint and rendered pages together. Older saved export versions retain their existing download URLs. [Viewport measurements](../scripts/check_preview_viewports.cjs) · [Snapshot isolation and eviction test](../tests/test_preview_snapshots.py)
+
 Start the candidate with the final SQLite release, eligibility file, verified source manifest, originals and renderer. Run the HTTP verifier from the checkout root. It opens new sessions, writes the plans, previews, sample custom template, nine PPTXs, source reports and QA reports under the output directory, and compares them with the indicated original files.
 
 ```powershell
