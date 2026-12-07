@@ -449,3 +449,30 @@ def test_original_source_passages_can_be_assessed_without_shared_vocabulary(plan
     checked = active.validate([key], [{"question":"Q1", "page":key, "evidence":proof["key"]}])["coverage"][0]
     assert checked["topicFit"] == "model-attested" and checked["sourceVerified"]
     assert checked["evidenceIds"] and checked["evidenceKeys"] == [proof["key"]]
+
+
+@pytest.mark.parametrize(("brief", "year"), [
+    ('Create a briefing from the UK-VARSS report for "2025"', "2025"),
+    ('Use the UK-VARSS report “2022” for a five-slide briefing.', "2022"),
+    ('استخدم تقرير UK-VARSS لعام «٢٠٢٤».', "2024"),
+    ('请根据 UK-VARSS 2022 年报告整理简报。', "2022"),
+])
+def test_report_year_is_an_edition_even_when_quoted(planning, brief, year):
+    from presentation_search.native_research import AdaptiveResearch
+
+    svc, state, _ = planning
+    state.topic = brief
+    research = AdaptiveResearch(NativePlanner(svc, state, brief), lambda **_: None)
+    expected = "vmd-uk-varss-" + year
+    assert research.scope == {expected}
+    assert not research.unresolved_edition
+    hits = svc.evidence.discover(brief)
+    if expected in svc.evidence.sources:
+        assert hits and all(hit["sourceId"] == expected for hit in hits)
+    else:
+        assert hits == []  # The fixture has no 2025 edition.
+
+
+def test_observation_year_does_not_pin_a_report(planning):
+    svc, _, _ = planning
+    assert not svc.evidence.edition_scope('Find UK-VARSS charts for "2025" sales.')
