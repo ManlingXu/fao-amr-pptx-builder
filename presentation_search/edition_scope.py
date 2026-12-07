@@ -30,6 +30,21 @@ _DASHES = str.maketrans("‐‑‒–—", "-----")
 _UNRESOLVED = "!unresolved-source-title"
 
 
+_YEAR = r"(?:19|20)[0-9]{2}"
+_VARSS = r"(?:UK[\s‐‑–—-]*)?VARSS"
+_YEAR_QUOTES = "'’‘“”«»\""
+_REPORT_YEAR = re.compile(
+    rf"\b{_VARSS}[\s‐‑–—-]*(?:(?:report|edition)(?:\s+for)?|تقرير|لعام|عام)?\s*"
+    rf"[{_YEAR_QUOTES}]?(?P<after>{_YEAR})\b|\b(?P<before>{_YEAR})\s+{_VARSS}\b", re.I)
+_AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def varss_report_years(brief):
+    """Yield each explicit edition year and its digit span in the original brief."""
+    for match in _REPORT_YEAR.finditer(brief.translate(_AR_DIGITS)):
+        yield match.group(match.lastgroup), match.span(match.lastgroup)
+
+
 def _normalized(text):
     return " ".join(_fold(unicodedata.normalize("NFKC", text)).translate(_DASHES).split())
 

@@ -7,7 +7,7 @@ import re
 from . import planning_skills
 from .agent_provider import _json, _matches
 from .evidence_metadata import publication_year
-from .edition_scope import title_key
+from .edition_scope import title_key, varss_report_years
 from .evidence_search import _fold, _terms
 from .native_agent import DESTINATIONS, FLAG, INSTRUCTIONS, PAGES, TEXT, TOOLS, tool
 from .presentation_tools import parse_template_request
@@ -81,7 +81,10 @@ def named_editions(brief, sources):
     normalized = " " + title_key(brief) + " "
     found = {sid for sid, title in titles.items() if len(title) >= 12 and " " + title + " " in normalized}
     unresolved = False
+    edition_year_spans = {span for _, span in varss_report_years(brief)}
     for match in QUOTED_TITLE.finditer(brief):
+        if match.span(match.lastindex) in edition_year_spans:
+            continue
         stated = title_key(next(s for s in match.groups() if s))
         exact = {sid for sid, title in titles.items() if title == stated}
         source_cue = SOURCE_CUE.search(_fold(brief[:match.start()]))

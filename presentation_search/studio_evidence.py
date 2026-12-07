@@ -15,7 +15,7 @@ from pathlib import Path, PureWindowsPath
 from .brief_index import read_verified_manifest
 from .evidence_ingest import extract_pages, read_visual_asset
 from .evidence_metadata import publication_year, validate_source_uri
-from .edition_scope import explicit_title_scope
+from .edition_scope import explicit_title_scope, varss_report_years
 from .evidence_disk import open_evidence_index
 from datetime import date
 from .demo_permissions import CONTROLLED_DEMO, PUBLIC_USE, load_demo_register
@@ -34,9 +34,6 @@ _ARABIC_TERMS = {
     "توعية": "awareness outreach", "الصحة الواحدة": "One Health",
     "الماشية": "livestock", "بيطري": "veterinary",
 }
-_YEAR = r"(?:19|20)\d{2}"
-_VARSS = r"(?:UK[\s‐‑–—-]*)?VARSS"
-_REPORT_YEAR = re.compile(rf"\b{_VARSS}[\s‐‑–—-]*(?:(?:report|edition|تقرير|لعام|عام)\s*)?({_YEAR})\b|\b({_YEAR})\s+{_VARSS}\b", re.I)
 _AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _OUTCOMES = tuple(re.compile(p, re.I) for p in (
     r"\bmortalit\w*\b|\bdeaths?\b|\bfatalit\w*\b|الوفيات",
@@ -476,9 +473,7 @@ class StudioEvidence:
         named = explicit_title_scope(query, self.sources)
         if named:
             return scope or named
-        years = {next(v for v in match.groups() if v) for match in _REPORT_YEAR.finditer(query)}
-        if years:
-            scope.update("vmd-uk-varss-" + year for year in years)
+        scope.update("vmd-uk-varss-" + year for year, _ in varss_report_years(query))
         return scope
 
     def _read(self, source, digest, numbers, *, native=False):
